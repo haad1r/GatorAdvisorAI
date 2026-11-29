@@ -6,8 +6,8 @@ Owner: `haad1r`. Checked against GitHub and git on 2026-11-29 (`main` at `3f165f
 
 ## Do first
 
-1. **Supabase Preview fails on `main`:** "Remote migration versions not found in local migrations directory". Likely cause (unverified): the `feat/ai-storage` migrations were applied to the shared database before merging. Owner: `BraydinPG` with `haad1r`; check with `supabase migration list`.
-2. **Open PRs for `feat/ai-storage`, then `feat/api-live`.** Neither has one, so `api-live` has never run in CI. Its usage-limit and feedback code needs the `ai-storage` migrations.
+1. **Supabase Preview fails on `main`:** "Remote migration versions not found in local migrations directory". Likely cause (unverified): the `feat/ai-storage` migrations were applied to the shared database before merging. Next: `BraydinPG` runs `supabase migration list` and confirms the remote versions match #41 before it merges.
+2. **Review and merge #41 (`feat/ai-storage`), then open a PR for `feat/api-live`.** `api-live` has no PR, so it has never run in CI. Its usage-limit and feedback code needs the #41 migrations.
 3. **Real majors in onboarding** before `/api/profile` goes live with `api-live`; placeholder majors are rejected.
 4. **Give `zain-khan07` the Clerk development key** (PR #39 says they were still waiting).
 
@@ -15,6 +15,7 @@ Owner: `haad1r`. Checked against GitHub and git on 2026-11-29 (`main` at `3f165f
 
 | PR | Author | State | Waits on | Next step |
 |---|---|---|---|---|
+| #41 AI storage migrations (#10, #11), branch `feat/ai-storage` | `haad1r` (commit by `BraydinPG`) | Opened 2026-11-29; CI and schema checks green, Supabase Preview skipped, no review yet, merges cleanly | One approving review; `BraydinPG`'s `supabase migration list` check | `BraydinPG` checks and reviews, then merge |
 | #39 Survey step (#19) | `zain-khan07` | CI green, changes requested, merges cleanly | 28px touch targets to 40px (no commit since the review) | Author fixes, `BraydinPG` re-reviews |
 | #38 UI redesign | `Nav400` | CI green, conflicts with `main`, no formal review | Conflict fixes (3 files) and the bugs in `BraydinPG`'s comment; also conflicts with `api-live` | Author rebases; agree merge order with `api-live` |
 | #37 Synthetic advisor (#10) | `rgons15` | Approved by `haad1r`, still draft, CI green | Marked ready | Author marks ready, `haad1r` merges |
@@ -26,8 +27,7 @@ Owner: `haad1r`. Checked against GitHub and git on 2026-11-29 (`main` at `3f165f
 
 | Branch | Author | Contents | Next step |
 |---|---|---|---|
-| `feat/api-live` | `BraydinPG` | 18 commits: real routes, import parsing, plan page, eligibility, account deletion, `docs/api-contracts.md`; no survey, ranking or advisor | PR after `ai-storage`; add `LIVE_DB=1` evidence. Merges cleanly with `main` today; conflicts with #39 and #38 |
-| `feat/ai-storage` | `BraydinPG` | Migrations for idempotent events and AI usage limits | Open PR |
+| `feat/api-live` | `BraydinPG` | 18 commits: real routes, import parsing, plan page, eligibility, account deletion, `docs/api-contracts.md`; no survey, ranking or advisor | Open a PR after #41; add `LIVE_DB=1` evidence. Merges cleanly with `main` today; conflicts with #39 and #38 |
 | `Ryan-Branch` | `RyanXi11` | `docs/ml/evaluation-design.md`, `docs/ml/data-sufficiency.md` (2026-10-18) | Open PR; #11 step 13 depends on this spec |
 | `Zain` | `zain-khan07` | Early auth/onboarding work (2026-10-11) | Author confirms whether it is superseded (unverified) |
 
@@ -39,7 +39,7 @@ Owner: `haad1r`. Checked against GitHub and git on 2026-11-29 (`main` at `3f165f
 | #7 Coordination, QA, release | `haad1r` | Test plan, checklist and this tracker drafted | Items below | Board, access, budget, pilot |
 | #8 Data, audit, eligibility, planning | `mariaden13`, `shaunalon` | Engines merged (PR #30); database hookup on `api-live` | `api-live` merge; second review of fixtures | Review `api-live`'s engine use |
 | #9 Transcript import | `mariaden13`, `shaunalon` | Parser and upload on `api-live` only | `api-live` merge; synthetic layouts checked against real UF formats (unverified) | Review parser |
-| #10 Grounded advisor | `SidVal123`, `fanggs`, `RyanXi11` | Synthetic slice in #37; storage on unmerged branches; no provider calls or screen | Gemini project and key; engine routes; history storage | Merge #37; agree the live tool contract |
+| #10 Grounded advisor | `SidVal123`, `fanggs`, `RyanXi11` | Synthetic slice in #37; storage in #41 and on `api-live` (unmerged); no provider calls or screen | Gemini project and key; engine routes; history storage | Merge #37; agree the live tool contract |
 | #11 Recommendations | `fanggs`, `SidVal123`, `RyanXi11`, `haad1r` | `scoring_v1` on `main` (preliminary); #36 open; no API or screen | Engine flags, event storage, survey API; real feedback for learned model | Merge #36 and `Ryan-Branch`; confirm the review asked for on 2026-11-04 |
 | #12 Shared UI, API client, sign-in | `BraydinPG`, `zain-khan07` | Steps 1 to 7 checked | "Private data through the authenticated path" (only profile on `main`) | Close after `api-live`, or split the remainder |
 | #19 Survey and transcript review | `BraydinPG`, `zain-khan07` | Survey in #39; transcript review on `main` (mocked) | #39; keyboard evidence | Merge #39, then check acceptance boxes |

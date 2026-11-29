@@ -84,7 +84,7 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 | E9 | No valid plan or schedule | Plan: `planner.test.ts`; api-live: `e2e/plan.spec.ts`. Schedule: none | Schedule builder |
 | E10 | Stale results | Versions: `planner.test.ts`, api-live plan route test; PR #37: `synthetic-flow.test.ts` | Advisor, recommendations |
 | E11 | AI timeout and fallback | PR #37 only (synthetic) | #10 |
-| E12 | Usage exhausted | Mock `quota` panel: `e2e/loading-failures.spec.ts`; api-live: conversation route tests; `ai-storage` branch: `schema_checks.sql` | #10; `feat/ai-storage` merge |
+| E12 | Usage exhausted | Mock `quota` panel: `e2e/loading-failures.spec.ts`; api-live: conversation route tests; #41: `schema_checks.sql` | #10; #41 merge |
 
 | ID | Preconditions | Steps | Expected |
 |---|---|---|---|

@@ -89,7 +89,7 @@ Do **not** roll back by turning mocks on in production: students would see synth
 | Needs review by kind | majors 2, minors 13, certificates 14 | |
 | Exam credit awards | 444 (59 with assumed credit values) | 2026-10-04 |
 | Schedule of courses | 17 terms, Fall 2021 to Spring 2027; Spring 2027 has 10,759 sections | 2026-10-04 |
-| RMP professors | 6,630; 1,854 of 5,551 UF instructor names matched | 2026-11-18 |
+| RMP professors | 6,630; 1,852 of 5,551 UF instructor names matched | 2026-11-18 |
 
 Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratings.csv`. No scheduled refresh job exists in `.github/workflows/`.
 
