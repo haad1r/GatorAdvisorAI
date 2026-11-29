@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { FormField } from "@/components/forms/form-field"
 import { DELIVERY_LABEL, formatCredits } from "@/components/courses/labels"
+import { InstructorRating } from "@/components/ratings/instructor-rating"
 import type { MeetingEntry, MeetingKind, SavedSection, Weekday } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import { fieldError, type FormState } from "@/lib/forms"
@@ -29,7 +30,6 @@ export function SectionEditor({
   onRemove: () => void
 }) {
   const code = formatCourseCode(section.courseCode)
-  const teachers = section.instructors.map((t) => t.name).join(", ") || "Staff (not named yet)"
   const update = (j: number, patch: Partial<MeetingEntry>) => onChange(section.meetings.map((m, k) => (k === j ? { ...m, ...patch } : m)))
 
   return (
@@ -45,8 +45,17 @@ export function SectionEditor({
           <p className="text-sm text-muted-foreground">
             Section {section.section} · class #{section.classNumber}
             {section.credits ? ` · ${formatCredits(section.credits)}` : ""}
-            {section.delivery ? ` · ${DELIVERY_LABEL[section.delivery]}` : ""} · {teachers}
+            {section.delivery ? ` · ${DELIVERY_LABEL[section.delivery]}` : ""}
           </p>
+          {section.instructors.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">Instructor not announced yet.</p>
+          ) : (
+            <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+              {section.instructors.map((t) => (
+                <InstructorRating key={t.name} instructor={t} />
+              ))}
+            </div>
+          )}
         </div>
         <Button variant="ghost" className="h-10" onClick={onRemove}>
           <Trash2Icon aria-hidden="true" />

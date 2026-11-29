@@ -19,8 +19,12 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()
   await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
+  await expect(page.getByText("Best-rated first. Ratings come from RateMyProfessors")).toBeVisible()
+  await expect(page.getByRole("list", { name: "COP 3502C sections in Spring 2027" }).getByText(/on RateMyProfessors|No RateMyProfessors match/).first()).toBeVisible()
   await page.getByRole("button", { name: /Add section 128O/ }).click()
-  await expect(page.getByRole("group", { name: "COP 3502C section 128O" })).toBeVisible()
+  const card = page.getByRole("group", { name: "COP 3502C section 128O" })
+  await expect(card).toBeVisible()
+  await expect(card.getByRole("link", { name: /RateMyProfessors for/ }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: /Added: section 128O/ })).toBeDisabled()
 
   await page.getByRole("button", { name: "Add meeting time for COP 3502C" }).click()
@@ -55,6 +59,7 @@ test("duplicating, comparing and changing the primary schedule", async ({ page }
 
   const compare = page.getByRole("region", { name: "Compare schedules" })
   await expect(compare.getByRole("row", { name: /Classes only in this one/ })).toContainText("PHI 1680")
+  await expect(compare.getByRole("row", { name: /Instructors \(RateMyProfessors quality\)/ })).toContainText("COT 3100: Alireza Entezari")
 
   await page.getByRole("button", { name: "Make primary" }).click()
   await expect(page.getByRole("button", { name: /Copy of My schedule \(primary\)/ })).toBeVisible()

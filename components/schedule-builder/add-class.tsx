@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { DELIVERY_LABEL, formatCredits } from "@/components/courses/labels"
+import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rating"
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, CourseDetail, CourseSummary, SavedSection, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
@@ -91,12 +92,25 @@ export function AddClass({ term, taken, onAdd }: { term: ScheduleTerm; taken: st
             {groups.length === 0 ? (
               <p className="text-sm text-muted-foreground">Not in the published {term.name} schedule.</p>
             ) : (
+              <>
+              {SHOW_RMP && (
+                <p className="text-sm text-muted-foreground">
+                  Best-rated first. Ratings come from RateMyProfessors and describe the professor, not this exact class.
+                </p>
+              )}
               <ul className="flex flex-col gap-3" aria-label={`${course.code} sections in ${term.name}`}>
                 {groups.map((g, gi) => {
-                  const teachers = g.instructors.map((t) => t.name).join(", ") || "Staff (not named yet)"
                   return (
-                    <li key={gi} className="flex flex-col gap-1">
-                      <p className="text-sm font-medium">{teachers}</p>
+                    <li key={gi} className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                      {g.instructors.length === 0 ? (
+                        <p className="text-sm font-medium">Instructor not announced yet</p>
+                      ) : (
+                        <div className="grid gap-3 text-sm sm:grid-cols-2">
+                          {g.instructors.map((t) => (
+                            <InstructorRating key={t.name} instructor={t} />
+                          ))}
+                        </div>
+                      )}
                       <ul className="flex flex-wrap gap-2">
                         {g.sections.map((s) => {
                           const added = taken.includes(s.classNumber)
@@ -130,6 +144,7 @@ export function AddClass({ term, taken, onAdd }: { term: ScheduleTerm; taken: st
                   )
                 })}
               </ul>
+              </>
             )}
           </div>
         )}

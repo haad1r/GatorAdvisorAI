@@ -4,7 +4,8 @@ import * as React from "react"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { formatCredits } from "@/components/courses/labels"
-import type { SavedSchedule } from "@/lib/api/types"
+import { SHOW_RMP } from "@/components/ratings/instructor-rating"
+import type { Instructor, SavedSchedule } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import { dayName, formatTime } from "@/lib/schedule"
 import { scheduleFacts } from "@/lib/schedules"
@@ -17,6 +18,12 @@ export function CompareSchedules({ schedules }: { schedules: SavedSchedule[] }) 
   const codes = pair.map((s) => new Set(s.sections.map((x) => x.courseCode)))
   const only = (i: number) => [...codes[i]].filter((c) => !codes[1 - i].has(c)).map(formatCourseCode)
   const hours = (m: number) => `${Math.floor(m / 60)} h ${m % 60} min`
+  const rated = (t: Instructor) =>
+    !t.rating || t.rating.quality == null
+      ? `${t.name} (no rating)`
+      : `${t.name} ${t.rating.quality.toFixed(1)}/5 from ${t.rating.numRatings}${t.rating.numRatings < 5 ? ", too few to rely on" : ""}`
+  const instructors = (i: number) =>
+    pair[i].sections.map((s) => `${formatCourseCode(s.courseCode)}: ${s.instructors.length ? s.instructors.map(rated).join(", ") : "not announced"}`)
 
   const rows: [string, (i: number) => string][] = [
     ["Classes", (i) => String(facts[i].classes)],
@@ -29,13 +36,17 @@ export function CompareSchedules({ schedules }: { schedules: SavedSchedule[] }) 
     ["Blocked times", (i) => String(facts[i].blocks)],
     ["Classes only in this one", (i) => only(i).join(", ") || "None"],
   ]
+  if (SHOW_RMP) rows.push(["Instructors (RateMyProfessors quality)", (i) => instructors(i).join("; ") || "None"])
 
   return (
     <section aria-labelledby="compare-heading" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4 lg:px-6 lg:py-5">
       <h2 id="compare-heading" className="text-base font-semibold lg:text-lg">
         Compare schedules
       </h2>
-      <p className="text-sm text-muted-foreground">Saved versions only. Times are the ones you entered.</p>
+      <p className="text-sm text-muted-foreground">
+        Saved versions only. Times are the ones you entered.
+        {SHOW_RMP ? " Ratings come from RateMyProfessors and describe the professor, not this exact class." : ""}
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {[0, 1].map((i) => (
           <div key={i} className="flex flex-col gap-1.5">
