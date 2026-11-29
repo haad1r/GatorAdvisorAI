@@ -20,7 +20,7 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 
 **Database**
 - [ ] Every file in `supabase/migrations/` is applied to the target project, and no extra versions exist there
-- [ ] Supabase Preview check on `main` is green (**failing now:** "Remote migration versions not found in local migrations directory")
+- [ ] Supabase Preview check on `main` is green (**failing now:** "Remote migration versions not found in local migrations directory"; tracked in #42)
 - [ ] `catalog` schema exposed in the API settings
 - [ ] Catalog loaded with `tools/db/load_catalog.py`, including the two RMP tables (`docs/database.md` records them as not loaded on 2026-11-19; current state unverified)
 - [ ] Backup and restore options for the project's plan confirmed (unverified)
