@@ -55,3 +55,7 @@ tools/db/out/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Supabase CLI link state and catalog loader scratch SQL
+supabase/.temp/
+tools/db/out/
