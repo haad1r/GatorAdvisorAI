@@ -1,0 +1,126 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+
+/*
+ * Two made-up students against the real database and the real route handlers
+ * (only Clerk is faked). Student B must never read or change student A's data.
+ * Every row it writes belongs to the two ids below and is deleted afterwards.
+ *
+ *   LIVE_DB=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/server/ownership.live.test.ts
+ */
+const session = vi.hoisted(() => ({ userId: null as string | null }))
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: session.userId }),
+  currentUser: async () => ({ primaryEmailAddress: { emailAddress: `${session.userId}@example.test` } }),
+  clerkClient: async () => ({ users: { deleteUser: async () => {} } }),
+}))
+
+const run = Date.now().toString(36)
+const A = `test_owner_a_${run}`
+const B = `test_owner_b_${run}`
+
+const profile = (name: string) => ({
+  preferredName: name,
+  classStanding: "sophomore",
+  major: "ugeng-cps_bscs",
+  catalogYear: "2026-2027",
+  entryTerm: "Fall 2025",
+  expectedGraduation: "Spring 2029",
+})
+const attempt = {
+  id: "new-1", courseCode: "COP3502C", grade: "A", credits: 4, term: "Fall 2025", source: "uf", institution: null,
+  status: "completed", reviewStatus: "confirmed", enteredVia: "manual", originalLabel: null,
+}
+const record = (version: number) => ({ version, rows: [attempt], examCredits: [], electiveCredits: [], facts: { hasFloridaAA: null, languageProficiency: null } })
+
+const request = (path: string, method = "GET", body?: unknown) =>
+  new Request(`http://test${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body) }) })
+
+describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
+  async function load() {
+    return {
+      db: (await import("./db")).db,
+      profile: await import("../../app/api/profile/route"),
+      coursework: await import("../../app/api/coursework/route"),
+      audit: await import("../../app/api/audit/route"),
+      tracking: await import("../../app/api/tracking/route"),
+      schedule: await import("../../app/api/schedule/route"),
+      account: await import("../../app/api/account/route"),
+    }
+  }
+  let api: Awaited<ReturnType<typeof load>>
+  const as = (id: string | null) => (session.userId = id)
+
+  beforeAll(async () => {
+    api = await load()
+    as(A)
+    expect((await api.profile.PUT(request("/api/profile", "PUT", profile("Student A")))).status).toBe(200)
+    expect((await api.coursework.PUT(request("/api/coursework", "PUT", record(0)))).status).toBe(200)
+    const schedule = await api.db().from("schedules").insert({ user_id: A, term: "2271", is_primary: true }).select("id").single()
+    expect(schedule.error).toBeNull()
+    const section = await api.db().from("schedule_sections").insert({ user_id: A, schedule_id: schedule.data!.id, course_code: "COP3530", section: "1" })
+    expect(section.error).toBeNull()
+  }, 60_000)
+
+  afterAll(async () => {
+    if (!api) return
+    for (const table of ["profiles", "account_deletions"]) {
+      const { error } = await api.db().from(table).delete().in("user_id", [A, B])
+      expect(error).toBeNull()
+    }
+  }, 60_000)
+
+  it("refuses every private route without a session", async () => {
+    as(null)
+    const responses = await Promise.all([
+      api.profile.GET(),
+      api.profile.PUT(request("/api/profile", "PUT", profile("x"))),
+      api.coursework.GET(),
+      api.coursework.PUT(request("/api/coursework", "PUT", record(0))),
+      api.audit.GET(),
+      api.tracking.GET(),
+      api.schedule.GET(request("/api/schedule?week=2027-02-15")),
+      api.account.DELETE(),
+    ])
+    expect(responses.map((r) => r.status)).toEqual(Array(8).fill(401))
+  })
+
+  it("shows student B nothing of student A's", async () => {
+    as(B)
+    expect((await api.profile.GET()).status).toBe(404)
+    expect(await (await api.coursework.GET()).json()).toMatchObject({ version: 0, rows: [] })
+    expect((await api.audit.GET()).status).toBe(404)
+    expect((await api.tracking.GET()).status).toBe(404)
+    expect((await (await api.schedule.GET(request("/api/schedule?week=2027-02-15"))).json()).meetings).toEqual([])
+  }, 60_000)
+
+  it("keeps B's writes away from A, even when B names A", async () => {
+    as(B)
+    expect((await api.profile.PUT(request("/api/profile", "PUT", { ...profile("Student B"), userId: A }))).status).toBe(200)
+    expect((await api.coursework.PUT(request("/api/coursework", "PUT", { ...record(0), rows: [], userId: A }))).status).toBe(200)
+    as(A)
+    expect(await (await api.profile.GET()).json()).toMatchObject({ preferredName: "Student A" })
+    expect((await (await api.coursework.GET()).json()).rows).toHaveLength(1)
+  }, 60_000)
+
+  it("rejects a stale save without changing anything", async () => {
+    as(A)
+    expect((await api.coursework.PUT(request("/api/coursework", "PUT", { ...record(0), rows: [] }))).status).toBe(409)
+    expect((await (await api.coursework.GET()).json()).rows).toHaveLength(1)
+  })
+
+  it("has the database refuse B's section on A's schedule", async () => {
+    const mine = await api.db().from("schedules").select("id").eq("user_id", A).single()
+    const { error } = await api.db().from("schedule_sections").insert({ user_id: B, schedule_id: mine.data!.id, course_code: "MAC2311", section: "9" })
+    expect(error?.code).toBe("23503")
+  })
+
+  it("deletes only the student who asked, and nothing can bring the data back", async () => {
+    as(B)
+    expect((await api.account.DELETE()).status).toBe(200)
+    expect((await api.profile.PUT(request("/api/profile", "PUT", profile("Again")))).status).toBe(403)
+    expect((await api.coursework.PUT(request("/api/coursework", "PUT", record(0)))).status).toBe(404)
+    as(A)
+    expect((await api.profile.GET()).status).toBe(200)
+    expect((await (await api.coursework.GET()).json()).rows).toHaveLength(1)
+  }, 60_000)
+})
