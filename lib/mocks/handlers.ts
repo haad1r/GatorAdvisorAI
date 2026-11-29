@@ -10,6 +10,7 @@ import type {
 import { hasErrors, type FieldErrors } from "@/lib/forms"
 import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
 import { profileErrors } from "@/lib/programs"
+import { emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
   examFixture,
@@ -60,21 +61,7 @@ function invalid(fieldErrors: FieldErrors): ApiResult<never> {
   })
 }
 
-const COURSE_CODE = /^[A-Z]{3}\d{4}[A-Z]?$/
 
-function validateCoursework(body: Coursework): FieldErrors {
-  const errors: FieldErrors = {}
-  body.rows.forEach((row, i) => {
-    const add = (field: string, msg: string) =>
-      (errors[`rows.${i}.${field}`] ??= []).push(msg)
-    if (!COURSE_CODE.test(row.courseCode))
-      add("courseCode", "Use the course code without spaces, like COP3502.")
-    if (!row.grade.trim()) add("grade", "Enter a grade.")
-    if (!(row.credits > 0)) add("credits", "Credits must be more than 0.")
-    if (!row.term.trim()) add("term", "Enter a term.")
-  })
-  return errors
-}
 
 const QUESTION_IDS: SurveyQuestionId[] = [
   "interests",
@@ -167,7 +154,7 @@ export const routes: Record<string, Handler> = {
   "DELETE /api/account": () => {
     store = {
       profile: structuredClone(emptyProfile),
-      coursework: { version: store.coursework.version + 1, rows: [] },
+      coursework: { ...emptyCoursework(), version: store.coursework.version + 1 },
       survey: null,
     }
     return ok(null)
@@ -185,7 +172,7 @@ export const routes: Record<string, Handler> = {
     }
     const errors = validateCoursework(next)
     if (hasErrors(errors)) return invalid(errors)
-    store.coursework = { version: next.version + 1, rows: structuredClone(next.rows) }
+    store.coursework = { ...structuredClone(next), version: next.version + 1 }
     return ok(store.coursework)
   },
 }

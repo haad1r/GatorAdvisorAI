@@ -41,6 +41,7 @@ import {
 } from "@/lib/onboarding"
 import { announceProfile } from "@/lib/profile-events"
 import { profileErrors, programLabel, UNDECLARED } from "@/lib/programs"
+import { reviewCount } from "@/lib/coursework"
 
 /* Settings (#21): profile and program, survey, courses, theme, delete account. */
 export function SettingsView() {
@@ -249,15 +250,18 @@ function CoursesSection() {
 
 function CourseSummary({ coursework }: { coursework: Coursework }) {
   const total = coursework.rows.length
-  const review = coursework.rows.filter((r) => r.status === "needs-review").length
+  const credit = coursework.examCredits.length + coursework.electiveCredits.length
+  const review = reviewCount(coursework)
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-sm">
-        {total === 0 ? "No courses on record." : `${total} ${total === 1 ? "course" : "courses"} on record.`}
+        {total + credit === 0
+          ? "No courses on record."
+          : `${total} ${total === 1 ? "course" : "courses"}${credit ? ` and ${credit} exam or transfer ${credit === 1 ? "credit" : "credits"}` : ""} on record.`}
         {review > 0 ? ` ${review} ${review === 1 ? "needs" : "need"} review.` : ""}
       </p>
       <Button variant="outline" render={<Link href="/import" />} nativeButton={false}>
-        {total === 0 ? "Import courses" : "Re-import or edit courses"}
+        {total + credit === 0 ? "Import courses" : "Re-import or edit courses"}
       </Button>
     </div>
   )

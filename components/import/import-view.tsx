@@ -23,10 +23,11 @@ import { FormErrorSummary } from "@/components/forms/form-error-summary"
 import { FormField } from "@/components/forms/form-field"
 import { SubmitButton } from "@/components/forms/submit-button"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, Coursework, CourseworkRow } from "@/lib/api/types"
+import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
-import { errorState, fieldError, hasErrors, initialFormState, type FieldErrors, type FormState } from "@/lib/forms"
+import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
+import { COURSE_CODE, GRADES, normalizeCourseCode, reviewCount, validateCoursework } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 
 /*
@@ -43,47 +44,41 @@ export const IMPORT_COPY = {
   manualFallback: "Scanned or unsupported file? Add your courses by hand with “Add course” below.",
 }
 
-/** Same rule as the API: three letters, four digits, optional lab letter. */
-const COURSE_CODE = /^[A-Z]{3}\d{4}[A-Z]?$/
-
-/** "cop 3502" -> "COP3502". */
-export function normalizeCourseCode(value: string) {
-  return value.toUpperCase().replace(/\s+/g, "")
-}
-
-const FIELDS = ["courseCode", "grade", "credits", "term"] as const
+const FIELDS = ["courseCode", "source", "institution", "term", "grade", "credits"] as const
 type Field = (typeof FIELDS)[number]
 
 const FIELD_LABEL: Record<Field, string> = {
   courseCode: "Course",
+  source: "Taken at",
+  institution: "School",
+  term: "Term",
   grade: "Grade",
   credits: "Credits",
-  term: "Term",
 }
 
-const key = (i: number, field: Field) => `rows.${i}.${field}`
+const key = (i: number, field: string) => `rows.${i}.${field}`
 
 const SOURCE_LABEL: Record<CourseworkRow["source"], string> = {
-  transcript: "From transcript",
-  manual: "Added by hand",
-  exam: "Exam credit (AP, IB, etc.)",
+  uf: "UF",
+  transfer: "Another school (transfer)",
+  dual_enrollment: "Dual enrollment",
 }
 
-/** Client-side check, mirroring the API's so errors show before a round trip. */
-function validateRows(rows: CourseworkRow[]): FieldErrors {
-  const errors: FieldErrors = {}
-  rows.forEach((r, i) => {
-    if (!COURSE_CODE.test(r.courseCode)) errors[key(i, "courseCode")] = ["Use a course code like COP3502."]
-    if (!r.grade.trim()) errors[key(i, "grade")] = ["Enter a grade."]
-    if (!(r.credits > 0)) errors[key(i, "credits")] = ["Credits must be more than 0."]
-    if (!r.term.trim()) errors[key(i, "term")] = ["Enter a term, like Fall 2025."]
-  })
-  return errors
+const ELECTIVE_SOURCE_LABEL: Record<ElectiveCreditRow["source"], string> = {
+  transfer: "Transfer",
+  dual_enrollment: "Dual enrollment",
+  exam: "Exam",
 }
+
+const CREDIT_CHOICES = Array.from({ length: 13 }, (_, n) => n)
 
 /** Rows that need review first, otherwise the saved order (#19 step 6). */
-function reviewFirst(rows: CourseworkRow[]) {
-  return [...rows].sort((a, b) => Number(b.status === "needs-review") - Number(a.status === "needs-review"))
+function reviewFirst<T extends { reviewStatus: string }>(rows: T[]) {
+  return [...rows].sort((a, b) => Number(b.reviewStatus === "needs-review") - Number(a.reviewStatus === "needs-review"))
+}
+
+function sorted(c: Coursework): Coursework {
+  return { ...c, rows: reviewFirst(c.rows), examCredits: reviewFirst(c.examCredits), electiveCredits: reviewFirst(c.electiveCredits) }
 }
 
 /* Import (#19, part B): review, edit, and save the courses you've taken. */
@@ -131,9 +126,8 @@ type SaveState =
 
 function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => void }) {
   const api = useApi()
-  const [rows, setRows] = React.useState(() => reviewFirst(saved.rows))
-  const [baseline, setBaseline] = React.useState(() => reviewFirst(saved.rows))
-  const [version, setVersion] = React.useState(saved.version)
+  const [draft, setDraft] = React.useState(() => sorted(saved))
+  const [baseline, setBaseline] = React.useState(() => sorted(saved))
   const [form, setForm] = React.useState<FormState>(initialFormState)
   const [save, setSave] = React.useState<SaveState>({ kind: "idle" })
   const [pending, setPending] = React.useState(false)
@@ -141,23 +135,27 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   const [announce, setAnnounce] = React.useState("")
   const addRef = React.useRef<HTMLButtonElement>(null)
 
-  const dirty = JSON.stringify(rows) !== JSON.stringify(baseline)
-  const changes = summarize(baseline, rows)
-  const toReview = rows.filter((r) => r.status === "needs-review").length
+  const { rows } = draft
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const changes = summarize(baseline, draft)
+  const toReview = reviewCount(draft)
 
   function touch() {
     if (save.kind === "saved") setSave({ kind: "idle" })
   }
 
-  function update(i: number, patch: Partial<CourseworkRow>) {
-    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-    const changed = Object.keys(patch) as Field[]
+  function clearErrors(keys: string[]) {
     setForm((f) => {
       if (!f.fieldErrors) return f
       const next = { ...f.fieldErrors }
-      for (const field of changed) delete next[key(i, field)]
+      for (const k of keys) delete next[k]
       return { ...f, fieldErrors: next }
     })
+  }
+
+  function update(i: number, patch: Partial<CourseworkRow>) {
+    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
+    clearErrors(Object.keys(patch).map((f) => key(i, f)))
     touch()
   }
 
@@ -172,17 +170,27 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         [key(i, "courseCode")]: !code
           ? f.fieldErrors?.[key(i, "courseCode")]
           : !COURSE_CODE.test(code)
-            ? ["Use a course code like COP3502."]
+            ? ["Use a course code like COP3502C."]
             : undefined,
       },
     }))
   }
 
   function add() {
-    setRows((rs) => [
-      ...rs,
-      { id: `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, courseCode: "", grade: "", credits: 3, term: "", source: "manual", status: "confirmed" },
-    ])
+    const row: CourseworkRow = {
+      id: `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      courseCode: "",
+      grade: null,
+      credits: 3,
+      term: null,
+      source: "uf",
+      institution: null,
+      status: "completed",
+      reviewStatus: "confirmed",
+      enteredVia: "manual",
+      originalLabel: null,
+    }
+    setDraft((d) => ({ ...d, rows: [...d.rows, row] }))
     setForm(initialFormState)
     touch()
     requestAnimationFrame(() => document.getElementById(key(rows.length, "courseCode"))?.focus())
@@ -190,15 +198,33 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
 
   function remove(i: number) {
     const code = rows[i].courseCode || "the new course"
-    setRows((rs) => rs.filter((_, j) => j !== i))
+    setDraft((d) => ({ ...d, rows: d.rows.filter((_, j) => j !== i) }))
     setForm(initialFormState)
     setAnnounce(`Removed ${formatCourseCode(code)}. Not saved yet.`)
     touch()
     requestAnimationFrame(() => addRef.current?.focus())
   }
 
+  function updateCredit<K extends "examCredits" | "electiveCredits">(list: K, i: number, patch: Partial<Coursework[K][number]>) {
+    setDraft((d) => ({ ...d, [list]: d[list].map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
+    touch()
+  }
+
+  function removeCredit(list: "examCredits" | "electiveCredits", i: number, name: string) {
+    setDraft((d) => ({ ...d, [list]: d[list].filter((_, j) => j !== i) }))
+    setForm(initialFormState)
+    setAnnounce(`Removed ${name}. Not saved yet.`)
+    touch()
+    requestAnimationFrame(() => addRef.current?.focus())
+  }
+
+  function setFact(fact: keyof Coursework["facts"], value: boolean | null) {
+    setDraft((d) => ({ ...d, facts: { ...d.facts, [fact]: value } }))
+    touch()
+  }
+
   function review() {
-    const errors = validateRows(rows)
+    const errors = validateCoursework(draft)
     if (hasErrors(errors)) return setForm(errorState(errors, "Fix these before saving."))
     setForm(initialFormState)
     setConfirming(true)
@@ -207,14 +233,13 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   async function confirmSave(e: React.FormEvent) {
     e.preventDefault()
     setPending(true)
-    const result = await api.saveCoursework({ version, rows })
+    const result = await api.saveCoursework(draft)
     setPending(false)
     setConfirming(false)
     if (result.ok) {
-      const next = reviewFirst(result.data.rows)
-      setRows(next)
+      const next = sorted(result.data)
+      setDraft(next)
       setBaseline(next)
-      setVersion(result.data.version)
       setSave({ kind: "saved" })
       setAnnounce("Courses saved.")
       return
@@ -263,7 +288,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
       <FormErrorSummary state={form} labels={labels} />
 
       {rows.length === 0 ? (
-        <EmptyState title="No courses yet" description="Import your transcript, or add courses by hand." />
+        <EmptyState title="No courses yet" description="Import your degree audit or transcript, or add courses by hand." />
       ) : (
         <ul className="flex flex-col gap-3">
           {rows.map((r, i) => (
@@ -273,6 +298,41 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
           ))}
         </ul>
       )}
+
+      {draft.examCredits.length > 0 && (
+        <CreditList title="Exam credit (AP, IB, AICE, CLEP)" headingId="import-exam">
+          {draft.examCredits.map((e, i) => {
+            const name = e.originalLabel ?? e.awardId
+            return (
+              <CreditItem
+                key={e.id}
+                name={name}
+                detail={`Score ${e.score} · ${e.credits} credits${e.courseCodes.length ? ` · counts as ${e.courseCodes.map(formatCourseCode).join(", ")}` : ""}`}
+                review={e.reviewStatus === "needs-review"}
+                onConfirm={() => updateCredit("examCredits", i, { reviewStatus: "confirmed" })}
+                onRemove={() => removeCredit("examCredits", i, name)}
+              />
+            )
+          })}
+        </CreditList>
+      )}
+
+      {draft.electiveCredits.length > 0 && (
+        <CreditList title="Elective credit with no UF equivalent" headingId="import-elective" description="These count toward your total credits only.">
+          {draft.electiveCredits.map((e, i) => (
+            <CreditItem
+              key={e.id}
+              name={e.label}
+              detail={`${e.credits} credits · ${ELECTIVE_SOURCE_LABEL[e.source]}${e.institution ? ` · ${e.institution}` : ""}`}
+              review={e.reviewStatus === "needs-review"}
+              onConfirm={() => updateCredit("electiveCredits", i, { reviewStatus: "confirmed" })}
+              onRemove={() => removeCredit("electiveCredits", i, e.label)}
+            />
+          ))}
+        </CreditList>
+      )}
+
+      <Facts facts={draft.facts} onChange={setFact} />
 
       <p aria-live="polite" className="sr-only">
         {announce}
@@ -304,6 +364,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
               {changes.added > 0 && <li>{changes.added} added</li>}
               {changes.edited > 0 && <li>{changes.edited} changed</li>}
               {changes.removed > 0 && <li>{changes.removed} removed</li>}
+              {changes.facts && <li>Your record details changed</li>}
             </ul>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" disabled={pending} />}>Keep editing</DialogClose>
@@ -318,14 +379,24 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   )
 }
 
-function summarize(before: CourseworkRow[], after: CourseworkRow[]) {
-  const old = new Map(before.map((r) => [r.id, JSON.stringify(r)]))
-  const now = new Set(after.map((r) => r.id))
+function summarize(before: Coursework, after: Coursework) {
+  const all = (c: Coursework) => [...c.rows, ...c.examCredits, ...c.electiveCredits]
+  const old = new Map(all(before).map((r) => [r.id, JSON.stringify(r)]))
+  const now = new Set(all(after).map((r) => r.id))
   return {
-    added: after.filter((r) => !old.has(r.id)).length,
-    edited: after.filter((r) => old.has(r.id) && old.get(r.id) !== JSON.stringify(r)).length,
-    removed: before.filter((r) => !now.has(r.id)).length,
+    added: all(after).filter((r) => !old.has(r.id)).length,
+    edited: all(after).filter((r) => old.has(r.id) && old.get(r.id) !== JSON.stringify(r)).length,
+    removed: all(before).filter((r) => !now.has(r.id)).length,
+    facts: JSON.stringify(before.facts) !== JSON.stringify(after.facts),
   }
+}
+
+function ReviewTag({ review }: { review: boolean }) {
+  return review ? (
+    <span className="rounded-full border border-brand-orange/60 bg-brand-orange/20 px-2 text-xs font-medium">Needs review</span>
+  ) : (
+    <span className="text-xs text-muted-foreground">Confirmed</span>
+  )
 }
 
 function RowEditor({
@@ -343,7 +414,8 @@ function RowEditor({
   onBlurCode: () => void
   onRemove: () => void
 }) {
-  const review = row.status === "needs-review"
+  const review = row.reviewStatus === "needs-review"
+  const inProgress = row.status === "in_progress"
   const name = row.courseCode ? formatCourseCode(row.courseCode) : "new course"
   return (
     <fieldset className={review ? "rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-4" : "rounded-xl border border-border bg-card p-4"}>
@@ -352,15 +424,12 @@ function RowEditor({
         {review ? ", needs review" : ""}
       </legend>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        {review ? (
-          <span className="rounded-full border border-brand-orange/60 bg-brand-orange/20 px-2 text-xs font-medium">Needs review</span>
-        ) : (
-          <span className="text-xs text-muted-foreground">Confirmed</span>
-        )}
-        <span className="text-xs text-muted-foreground">· {SOURCE_LABEL[row.source]}</span>
+        <ReviewTag review={review} />
+        <span className="text-xs text-muted-foreground">· {row.enteredVia === "import" ? "Imported" : "Added by hand"}</span>
+        {row.originalLabel && <span className="text-xs text-muted-foreground">· listed as “{row.originalLabel}”</span>}
         <div className="ml-auto flex items-center gap-1">
           {review && (
-            <Button variant="ghost" size="sm" onClick={() => onChange({ status: "confirmed" })}>
+            <Button variant="ghost" size="sm" onClick={() => onChange({ reviewStatus: "confirmed" })}>
               Mark as correct<span className="sr-only"> for {name}</span>
             </Button>
           )}
@@ -370,30 +439,153 @@ function RowEditor({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <FormField id={key(i, "courseCode")} label={FIELD_LABEL.courseCode} error={fieldError(form, key(i, "courseCode"))} required>
           {(p) => (
-            <Input {...p} value={row.courseCode} placeholder="e.g. COP3502" autoCapitalize="characters" onChange={(e) => onChange({ courseCode: e.target.value })} onBlur={onBlurCode} />
+            <Input {...p} value={row.courseCode} placeholder="e.g. COP3502C" autoCapitalize="characters" onChange={(e) => onChange({ courseCode: e.target.value })} onBlur={onBlurCode} />
           )}
         </FormField>
-        <FormField id={key(i, "grade")} label={FIELD_LABEL.grade} error={fieldError(form, key(i, "grade"))} required>
-          {(p) => <Input {...p} value={row.grade} placeholder="e.g. B+" maxLength={3} onChange={(e) => onChange({ grade: e.target.value.toUpperCase() })} />}
-        </FormField>
-        <FormField id={key(i, "credits")} label={FIELD_LABEL.credits} error={fieldError(form, key(i, "credits"))} required>
+        <FormField id={key(i, "source")} label={FIELD_LABEL.source} error={fieldError(form, key(i, "source"))} required>
           {(p) => (
-            <NativeSelect {...p} value={String(row.credits)} onChange={(e) => onChange({ credits: Number(e.target.value) })}>
-              {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-                <option key={n} value={n} disabled={n === 0}>
-                  {n === 0 ? "Select…" : n}
+            <NativeSelect
+              {...p}
+              value={row.source}
+              onChange={(e) => {
+                const source = e.target.value as CourseworkRow["source"]
+                onChange({ source, institution: source === "uf" ? null : row.institution })
+              }}>
+              {(Object.keys(SOURCE_LABEL) as CourseworkRow["source"][]).map((s) => (
+                <option key={s} value={s}>
+                  {SOURCE_LABEL[s]}
                 </option>
               ))}
             </NativeSelect>
           )}
         </FormField>
-        <FormField id={key(i, "term")} label={FIELD_LABEL.term} error={fieldError(form, key(i, "term"))} required>
-          {(p) => <Input {...p} value={row.term} placeholder="e.g. Fall 2025" onChange={(e) => onChange({ term: e.target.value })} />}
+        {row.source !== "uf" && (
+          <FormField id={key(i, "institution")} label={FIELD_LABEL.institution} error={fieldError(form, key(i, "institution"))} required>
+            {(p) => <Input {...p} value={row.institution ?? ""} placeholder="e.g. Santa Fe College" onChange={(e) => onChange({ institution: e.target.value })} />}
+          </FormField>
+        )}
+        <FormField
+          id={key(i, "term")}
+          label={FIELD_LABEL.term}
+          description={row.source === "uf" ? undefined : "Optional for transfer credit"}
+          error={fieldError(form, key(i, "term"))}
+          required={row.source === "uf"}>
+          {(p) => <Input {...p} value={row.term ?? ""} placeholder="e.g. Fall 2025" onChange={(e) => onChange({ term: e.target.value.trim() ? e.target.value : null })} />}
+        </FormField>
+        <FormField id={key(i, "grade")} label={FIELD_LABEL.grade} description={inProgress ? "No grade until the term ends" : undefined} error={fieldError(form, key(i, "grade"))}>
+          {(p) => (
+            <NativeSelect {...p} value={row.grade ?? ""} disabled={inProgress} onChange={(e) => onChange({ grade: e.target.value || null })}>
+              <option value="">{inProgress ? "In progress" : "No grade shown"}</option>
+              {GRADES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
+        <FormField id={key(i, "credits")} label={FIELD_LABEL.credits} error={fieldError(form, key(i, "credits"))} required>
+          {(p) => (
+            <NativeSelect {...p} value={String(row.credits)} onChange={(e) => onChange({ credits: Number(e.target.value) })}>
+              {CREDIT_CHOICES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
         </FormField>
       </div>
+      <label className="mt-3 flex min-h-10 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={inProgress}
+          onChange={(e) => onChange(e.target.checked ? { status: "in_progress", grade: null } : { status: "completed" })}
+        />
+        I&apos;m taking this now (in progress)<span className="sr-only">: {name}</span>
+      </label>
     </fieldset>
+  )
+}
+
+function CreditList({ title, headingId, description, children }: { title: string; headingId: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h3 id={headingId} className="text-sm font-semibold">
+        {title}
+      </h3>
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      <ul className="flex flex-col gap-2">{children}</ul>
+    </section>
+  )
+}
+
+function CreditItem({ name, detail, review, onConfirm, onRemove }: { name: string; detail: string; review: boolean; onConfirm: () => void; onRemove: () => void }) {
+  return (
+    <li className={review ? "flex flex-wrap items-center gap-2 rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-3" : "flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3"}>
+      <div className="flex min-w-0 flex-col">
+        <span className="text-sm font-medium">{name}</span>
+        <span className="text-xs text-muted-foreground">{detail}</span>
+      </div>
+      <ReviewTag review={review} />
+      <div className="ml-auto flex items-center gap-1">
+        {review && (
+          <Button variant="ghost" size="sm" onClick={onConfirm}>
+            Mark as correct<span className="sr-only"> for {name}</span>
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={onRemove}>
+          <Trash2Icon aria-hidden="true" />
+          Remove<span className="sr-only"> {name}</span>
+        </Button>
+      </div>
+    </li>
+  )
+}
+
+const FACT_CHOICES = [
+  { value: "unknown", label: "Not sure" },
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+]
+
+function Facts({ facts, onChange }: { facts: Coursework["facts"]; onChange: (fact: keyof Coursework["facts"], value: boolean | null) => void }) {
+  const toValue = (v: boolean | null) => (v === null ? "unknown" : v ? "yes" : "no")
+  const fromValue = (v: string) => (v === "unknown" ? null : v === "yes")
+  return (
+    <section aria-labelledby="import-facts" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <h3 id="import-facts" className="text-sm font-semibold">
+        About your record
+      </h3>
+      <p className="text-sm text-muted-foreground">These change which requirements apply. &ldquo;Not sure&rdquo; is never treated as no.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField id="facts.hasFloridaAA" label="Florida Associate of Arts (AA) degree?" description="A Florida AA covers UF's general education.">
+          {(p) => (
+            <NativeSelect {...p} value={toValue(facts.hasFloridaAA)} onChange={(e) => onChange("hasFloridaAA", fromValue(e.target.value))}>
+              {FACT_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
+        <FormField id="facts.languageProficiency" label="Foreign language requirement met?" description="For example, two years of one language in high school.">
+          {(p) => (
+            <NativeSelect {...p} value={toValue(facts.languageProficiency)} onChange={(e) => onChange("languageProficiency", fromValue(e.target.value))}>
+              {FACT_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
+      </div>
+    </section>
   )
 }

@@ -39,21 +39,26 @@ export const profileFixture: Profile = {
   expectedGraduation: "Spring 2029",
 }
 
+const uf = (id: string, courseCode: string, grade: string, credits: number, term: string, reviewStatus: "confirmed" | "needs-review" = "confirmed", enteredVia: "import" | "manual" = "import") =>
+  ({ id, courseCode, grade, credits, term, source: "uf", institution: null, status: "completed", reviewStatus, enteredVia, originalLabel: null }) as const
+
 export const courseworkFixture: Coursework = {
   version: 1,
   rows: [
-    { id: "row-1", courseCode: "COP3502C", grade: "A", credits: 4, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    { id: "row-2", courseCode: "MAC2311", grade: "B+", credits: 4, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    { id: "row-3", courseCode: "ENC1101", grade: "A-", credits: 3, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    // AP Psychology (4) and AP US History (4). UF shows exam credit without a
-    // letter grade; "CR" is a placeholder until #9 decides how imports show it.
-    { id: "row-4", courseCode: "PSY2012", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-5", courseCode: "AMH2010", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-6", courseCode: "AMH2020", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-7", courseCode: "COP3503C", grade: "B", credits: 4, term: "Spring 2026", source: "transcript", status: "needs-review" },
-    { id: "row-8", courseCode: "MAC2312", grade: "S", credits: 4, term: "Spring 2026", source: "transcript", status: "needs-review" },
-    { id: "row-9", courseCode: "CHM2045", grade: "B-", credits: 3, term: "Spring 2026", source: "manual", status: "confirmed" },
+    uf("row-1", "COP3502C", "A", 4, "Fall 2025"),
+    uf("row-2", "MAC2311", "B+", 4, "Fall 2025"),
+    uf("row-3", "ENC1101", "A-", 3, "Fall 2025"),
+    uf("row-7", "COP3503C", "B", 4, "Spring 2026", "needs-review"),
+    uf("row-8", "MAC2312", "S", 4, "Spring 2026", "needs-review"),
+    uf("row-9", "CHM2045", "B-", 3, "Spring 2026", "confirmed", "manual"),
   ],
+  // AP Psychology (score 4) and AP US History (score 4), as data/exam_credit/awards.csv grants them.
+  examCredits: [
+    { id: "exam-1", awardId: "ap-psychology-3-5", score: 4, courseCodes: ["PSY2012"], credits: 3, reviewStatus: "confirmed", enteredVia: "import", originalLabel: "AP Psychology" },
+    { id: "exam-2", awardId: "ap-united-states-history-4-5", score: 4, courseCodes: ["AMH2010", "AMH2020"], credits: 6, reviewStatus: "confirmed", enteredVia: "import", originalLabel: "AP United States History" },
+  ],
+  electiveCredits: [],
+  facts: { hasFloridaAA: null, languageProficiency: null },
 }
 
 export const surveyFixture: SurveySubmission | null = null

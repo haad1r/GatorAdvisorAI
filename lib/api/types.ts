@@ -74,24 +74,68 @@ export type SurveySubmission = {
   answers: SurveyAnswer[]
 }
 
-export type CourseworkStatus = "confirmed" | "needs-review"
+/** Whether the student has checked an imported row. Rows they type in are confirmed. */
+export type ReviewStatus = "confirmed" | "needs-review"
 
-export type CourseworkSource = "transcript" | "manual" | "exam"
+/** How a row got into the app. */
+export type EnteredVia = "import" | "manual"
 
+/** Where the course was taken. */
+export type CourseworkSource = "uf" | "transfer" | "dual_enrollment"
+
+/** One attempt at a course; a repeat is another row (UF counts both grades). Matches `public.coursework`. */
 export type CourseworkRow = {
   id: string
+  /** "COP3502C": uppercase, no space. For a transfer course, UF's equivalent. */
   courseCode: string
-  grade: string
+  /** null while in progress, or for a transfer grade UF doesn't show. */
+  grade: string | null
   credits: number
-  term: string
+  /** "Fall 2025". Required for UF courses. */
+  term: string | null
   source: CourseworkSource
-  status: CourseworkStatus
+  /** Required unless source is "uf". */
+  institution: string | null
+  status: "completed" | "in_progress"
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+  /** The import's wording, e.g. how the sending school listed a transfer course. */
+  originalLabel: string | null
 }
 
+/** AP, IB, AICE, CLEP...: the credit UF granted. `awardId` names a catalog.exam_awards row. */
+export type ExamCreditRow = {
+  id: string
+  awardId: string
+  score: number
+  courseCodes: string[]
+  credits: number
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+  originalLabel: string | null
+}
+
+/** Hours with no UF course equivalent, e.g. "CGS L000 - Transfer CGS Course". They count toward total credits only. */
+export type ElectiveCreditRow = {
+  id: string
+  label: string
+  credits: number
+  source: "transfer" | "dual_enrollment" | "exam"
+  institution: string | null
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+}
+
+/** null = unknown, never "no". */
+export type CourseworkFacts = { hasFloridaAA: boolean | null; languageProficiency: boolean | null }
+
 export type Coursework = {
-  /** Saving with an old version returns STALE_WRITE. */
+  /** 0 until the first save. Saving with an old version returns STALE_WRITE. */
   version: number
   rows: CourseworkRow[]
+  examCredits: ExamCreditRow[]
+  electiveCredits: ElectiveCreditRow[]
+  facts: CourseworkFacts
 }
 
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
