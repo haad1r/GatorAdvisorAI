@@ -84,6 +84,11 @@ export async function PUT(request: Request) {
   const email = user?.primaryEmailAddress?.emailAddress
   if (!email) return fail("VALIDATION_ERROR", "Your account needs an email address.")
 
+  // A session can outlive a deletion for a moment; it must not recreate the student's data.
+  const deletion = await db().from("account_deletions").select("user_id").eq("user_id", userId).maybeSingle()
+  if (deletion.error) return fail("SERVER", "We couldn't save your profile.")
+  if (deletion.data) return fail("FORBIDDEN", "This account is being deleted, so nothing new can be saved to it.")
+
   const { data, error } = await db()
     .from("profiles")
     .upsert(

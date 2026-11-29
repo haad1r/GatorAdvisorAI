@@ -87,15 +87,21 @@ describe("PUT /api/profile", () => {
     expect((await placeholder.json()).error.fieldErrors.major).toBeTruthy()
     const oldYear = await put({ ...profile, catalogYear: "2023-2024" })
     expect((await oldYear.json()).error.fieldErrors.catalogYear).toBeTruthy()
-    database.respond = () => ({ data: { ...row, program_id: "undeclared" } })
+    database.respond = (q) => ({ data: q.table === "profiles" ? { ...row, program_id: "undeclared" } : null })
     expect((await put({ ...profile, major: "undeclared" })).status).toBe(200)
   })
 
   it("takes the user id and email from Clerk, never from the body", async () => {
-    database.respond = () => ({ data: row })
+    database.respond = (q) => ({ data: q.table === "profiles" ? row : null })
     const res = await put({ ...profile, userId: "user_b", email: "b@ufl.edu" })
     expect(res.status).toBe(200)
-    const [, [values]] = database.queries[0].calls.find(([m]) => m === "upsert")!
+    const [, [values]] = database.queries.find((q) => q.table === "profiles")!.calls.find(([m]) => m === "upsert")!
     expect(values).toMatchObject({ user_id: "user_a", email: "a@ufl.edu" })
+  })
+
+  it("refuses to recreate a profile for an account that is being deleted", async () => {
+    database.respond = (q) => ({ data: q.table === "account_deletions" ? { user_id: "user_a" } : null })
+    expect((await put(profile)).status).toBe(403)
+    expect(database.queries.some((q) => q.table === "profiles")).toBe(false)
   })
 })
