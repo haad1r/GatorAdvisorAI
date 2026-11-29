@@ -8,13 +8,15 @@ import type {
   SurveySubmission,
 } from "@/lib/api/types"
 import { hasErrors, type FieldErrors } from "@/lib/forms"
-import { emptyProfile, validateProfile } from "@/lib/onboarding"
+import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
+import { profileErrors } from "@/lib/programs"
 import {
   courseworkFixture,
   examFixture,
   examWeekStart,
   freshnessFixture,
   profileFixture,
+  programsFixture,
   surveyFixture,
   termFor,
   weeklyMeetingsFixture,
@@ -139,9 +141,14 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/profile": () => ok(store.profile),
 
+  "GET /api/programs": () => ok(programsFixture),
+
   "PUT /api/profile": (body) => {
     const profile = body as Profile
-    const errors = validateProfile(profile)
+    const errors = profileErrors(profile, programsFixture)
+    // Until onboarding uses /api/programs (Zain, task 3), the mock also takes its placeholder values; the real route doesn't.
+    if (PLACEHOLDER_MAJOR_OPTIONS.some((o) => o.value === profile.major)) delete errors.major
+    if (PLACEHOLDER_CATALOG_YEARS.some((o) => o.value === profile.catalogYear)) delete errors.catalogYear
     if (hasErrors(errors)) return invalid(errors)
     store.profile = structuredClone(profile)
     return ok(store.profile)

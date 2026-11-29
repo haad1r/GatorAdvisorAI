@@ -2,8 +2,11 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 import { db } from "@/lib/server/db"
 import { fail, ok } from "@/lib/server/responses"
 import { hasErrors } from "@/lib/forms"
-import { validateProfile } from "@/lib/onboarding"
+import { profileErrors } from "@/lib/programs"
+import { listPrograms } from "@/lib/server/programs"
 import type { Profile } from "@/lib/api/types"
+
+export const runtime = "nodejs"
 
 const COLUMNS = "preferred_name, class_standing, program_id, catalog_year, entry_term, expected_graduation"
 
@@ -74,7 +77,7 @@ export async function PUT(request: Request) {
     expectedGraduation: text(body.expectedGraduation),
   }
 
-  const errors = validateProfile(profile)
+  const errors = profileErrors(profile, listPrograms())
   if (hasErrors(errors)) return fail("VALIDATION_ERROR", "Some fields need fixing.", errors)
 
   const user = await currentUser()

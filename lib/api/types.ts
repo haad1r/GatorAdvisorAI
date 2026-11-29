@@ -29,6 +29,27 @@ export type ApiError = {
 
 export type Profile = OnboardingProfile
 
+/** A major from the catalog. `id` is what `Profile.major` stores ("ugeng-cps_bscs"); "undeclared" is the one non-catalog value. */
+export type ProgramOption = {
+  id: string
+  name: string
+  /** As the catalog prints it: "BSCS", "BA". */
+  degree: string | null
+  /** null when the college's name isn't confirmed. */
+  college: string | null
+  /** A UF Online version of a program that also runs on campus. */
+  online: boolean
+  /** needs_review: the catalog data couldn't be verified, so audits for it come back unknown. */
+  status: "published" | "needs_review"
+}
+
+export type ProgramList = {
+  /** The catalog years there is data for. */
+  catalogYears: string[]
+  /** Majors only, sorted by name. */
+  programs: ProgramOption[]
+}
+
 export type SurveyQuestionId =
   | "interests"
   | "lower_interest_topics"

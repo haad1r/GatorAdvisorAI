@@ -18,16 +18,16 @@ const { GET, PUT } = await import("./route")
 const row = {
   preferred_name: "Alex",
   class_standing: "sophomore",
-  program_id: "computer-science",
-  catalog_year: "2025-2026",
+  program_id: "ugeng-cps_bscs",
+  catalog_year: "2026-2027",
   entry_term: "Fall 2025",
   expected_graduation: "Spring 2029",
 }
 const profile = {
   preferredName: "Alex",
   classStanding: "sophomore",
-  major: "computer-science",
-  catalogYear: "2025-2026",
+  major: "ugeng-cps_bscs",
+  catalogYear: "2026-2027",
   entryTerm: "Fall 2025",
   expectedGraduation: "Spring 2029",
 }
@@ -79,6 +79,16 @@ describe("PUT /api/profile", () => {
     expect(res.status).toBe(400)
     expect((await res.json()).error.fieldErrors.classStanding).toBeTruthy()
     expect(database.queries).toHaveLength(0)
+  })
+
+  it("only accepts a real catalog major or undeclared, never a placeholder id", async () => {
+    const placeholder = await put({ ...profile, major: "computer-science" })
+    expect(placeholder.status).toBe(400)
+    expect((await placeholder.json()).error.fieldErrors.major).toBeTruthy()
+    const oldYear = await put({ ...profile, catalogYear: "2023-2024" })
+    expect((await oldYear.json()).error.fieldErrors.catalogYear).toBeTruthy()
+    database.respond = () => ({ data: { ...row, program_id: "undeclared" } })
+    expect((await put({ ...profile, major: "undeclared" })).status).toBe(200)
   })
 
   it("takes the user id and email from Clerk, never from the body", async () => {

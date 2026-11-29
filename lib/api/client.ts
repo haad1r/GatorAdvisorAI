@@ -9,6 +9,7 @@ import type {
   DataFreshness,
   WeekSchedule,
   Profile,
+  ProgramList,
   SurveySubmission,
   TrackingResult,
   Transport,
@@ -50,6 +51,9 @@ export function createApiClient(transport: Transport) {
     getCourse: (id: string) => call<CourseDetail>({ method: "GET", path: `/api/courses/${encodeURIComponent(id)}` }),
 
     getDataFreshness: () => call<DataFreshness>({ method: "GET", path: "/api/meta/freshness" }),
+
+    /** The majors and catalog years a profile can use. */
+    getPrograms: () => call<ProgramList>({ method: "GET", path: "/api/programs" }),
 
     /**
      * Deletes the account and every private record. Only resolves ok once

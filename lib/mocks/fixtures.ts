@@ -2,11 +2,11 @@
  * Synthetic data only. No real students, transcripts or grades.
  */
 
-import type { Coursework, DataFreshness, Profile, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import type { Coursework, DataFreshness, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
- * site: a Computer Science (B.S.) student on the 2025-2026 catalog who started
+ * site: a Computer Science (BSCS, Engineering) student on the 2026-2027 catalog who started
  * Fall 2025 and is in their third semester (Fall 2026). Course codes, titles,
  * credits and AP awards are real (data/catalog, data/exam_credit); the person
  * and grades are not. Keep these in sync with audit-fixtures.ts.
@@ -14,11 +14,27 @@ import type { Coursework, DataFreshness, Profile, ScheduleMeeting, SurveySubmiss
  * Earned: 22 credits of classes + 9 of AP credit = 31, which is why they're a
  * sophomore (UF: 30-59 earned credits). In progress this term: 13 credits.
  */
+/** A slice of the real majors (data/programs/programs.csv), including the two Computer Science programs and a UF Online twin. */
+export const programsFixture: ProgramList = {
+  catalogYears: ["2026-2027"],
+  programs: [
+    { id: "ugart-art_bfa", name: "Art", degree: "BFA", college: "The Arts", online: false, status: "published" },
+    { id: "ugart-vas_ba", name: "Art", degree: "BA", college: "The Arts", online: false, status: "needs_review" },
+    { id: "ugeng-cpe_bsco", name: "Computer Engineering", degree: "BSCO", college: "Engineering", online: false, status: "published" },
+    { id: "ugeng-cps_bscs", name: "Computer Science", degree: "BSCS", college: "Engineering", online: false, status: "published" },
+    { id: "uglas-csc_bs", name: "Computer Science", degree: "BS", college: "Liberal Arts and Sciences", online: false, status: "published" },
+    { id: "uglas-csc_bs_ufo", name: "Computer Science", degree: "BS", college: "Liberal Arts and Sciences", online: true, status: "published" },
+    { id: "ugeng-ele_bsee", name: "Electrical Engineering", degree: "BSEE", college: "Engineering", online: false, status: "published" },
+    { id: "uglas-soc_ba", name: "Sociology", degree: "BA", college: "Liberal Arts and Sciences", online: false, status: "published" },
+    { id: "uglas-soc_ba_ufo", name: "Sociology", degree: "BA", college: "Liberal Arts and Sciences", online: true, status: "published" },
+  ],
+}
+
 export const profileFixture: Profile = {
   preferredName: "Test Student",
   classStanding: "sophomore",
-  major: "computer-science",
-  catalogYear: "2025-2026",
+  major: "ugeng-cps_bscs",
+  catalogYear: "2026-2027",
   entryTerm: "Fall 2025",
   expectedGraduation: "Spring 2029",
 }
