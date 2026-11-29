@@ -56,11 +56,29 @@ describe("POST /api/import/parse", () => {
     expect((await upload(audit)).status).toBe(401)
   })
 
-  it("reads a PDF into rows to review", async () => {
+  it("reads a PDF into rows; a clean UF course needs no review", async () => {
     const res = await upload(audit)
     expect(res.status).toBe(200)
     const preview = await res.json()
-    expect(preview.rows).toMatchObject([{ courseCode: "CHM2045", grade: "A", term: "Fall 2026", reviewStatus: "needs-review" }])
+    expect(preview.rows).toMatchObject([{ courseCode: "CHM2045", grade: "A", term: "Fall 2026", reviewStatus: "confirmed" }])
+    expect(preview.rows[0].reviewNotes).toBeUndefined()
+  })
+
+  it("flags credits the catalog doesn't list, unknown courses and unnamed schools, saying why", async () => {
+    const res = await upload(
+      pdf([
+        "Degree Audit",
+        "The following courses were used to satisfy this requirement:",
+        "Course", "CHM 2045 - General Chemistry", "Credits", "5", "Term", "Fall 2026", "Grade", "A", "Status", "Completed at UF",
+        "Course", "ZZZ 9999 - Nothing", "Credits", "3", "Term", "Fall 2026", "Grade", "B", "Status", "Completed at UF",
+        "Course", "ENC 1101 - Expository and Argumentative Writing", "Credits", "3", "Term", "Fall 2023", "Grade", "A", "Status", "Transfer Credit",
+      ])
+    )
+    const rows = (await res.json()).rows
+    expect(rows.map((r: { reviewStatus: string }) => r.reviewStatus)).toEqual(["needs-review", "needs-review", "needs-review"])
+    expect(rows[0].reviewNotes).toEqual(["The document shows 5 credits; the catalog lists 3."])
+    expect(rows[1].reviewNotes[0]).toMatch(/isn't in the current UF catalog/)
+    expect(rows[2].reviewNotes).toEqual(["The document doesn't name the school."])
   })
 
   it.each([

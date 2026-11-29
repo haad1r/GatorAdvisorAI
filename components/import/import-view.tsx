@@ -27,8 +27,9 @@ import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow, ImportDocu
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { COURSE_CODE, GRADES, NOT_LISTED, mergeImport, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
+import { COURSE_CODE, GRADES, NOT_LISTED, confirmAll, hasSchool, isUpcomingTerm, mergeImport, withSchool, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
+import { todayInGainesville } from "@/lib/schedule"
 
 export const IMPORT_COPY = {
   uploadTitle: "Import your degree audit or transcript",
@@ -94,9 +95,6 @@ export function ImportView() {
     </div>
   )
 }
-
-/** A school the student or the document named; the import's "not listed" doesn't count. */
-const hasSchool = (r: CourseworkRow) => !!r.institution?.trim() && r.institution !== NOT_LISTED
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -268,8 +266,8 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     if (!school || school === NOT_LISTED) return
     setLastSchool(school)
     const blanks = rows.flatMap((r, j) => (j !== i && r.source !== "uf" && !hasSchool(r) ? [j] : []))
+    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? withSchool(r, r.institution ?? school) : blanks.includes(j) ? withSchool(r, school) : r)) }))
     if (!blanks.length) return
-    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (blanks.includes(j) ? { ...r, institution: school } : r)) }))
     clearErrors(blanks.map((j) => key(j, "institution")))
     setFilled({ school, count: blanks.length })
     setAnnounce(`Filled in ${school} for ${blanks.length} other ${blanks.length === 1 ? "course" : "courses"}. Change any that came from a different school.`)
@@ -392,10 +390,25 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
           Courses you&apos;ve taken
         </h2>
-        <p className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "course" : "courses"}
-          {toReview > 0 ? ` · ${toReview} to review` : ""}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground">
+            {rows.length} {rows.length === 1 ? "course" : "courses"}
+            {toReview > 0 ? ` · ${toReview} to review` : ""}
+          </p>
+          {toReview > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setDraft((d) => confirmAll(d))
+                setAnnounce(`Marked ${toReview} as correct. Not saved yet.`)
+                touch()
+              }}
+            >
+              Mark all {toReview} as correct
+            </Button>
+          )}
+        </div>
       </div>
 
       {save.kind === "stale" && (
@@ -567,6 +580,7 @@ function RowEditor({
 }) {
   const review = row.reviewStatus === "needs-review"
   const inProgress = row.status === "in_progress"
+  const upcoming = inProgress && !!row.term && isUpcomingTerm(row.term, todayInGainesville())
   const name = row.courseCode ? formatCourseCode(row.courseCode) : "new course"
   return (
     <fieldset className={review ? "rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-4" : "rounded-xl border border-border bg-card p-4"}>
@@ -580,7 +594,7 @@ function RowEditor({
         {row.originalLabel && <span className="text-xs text-muted-foreground">· listed as “{row.originalLabel}”</span>}
         <div className="ml-auto flex items-center gap-1">
           {review && (
-            <Button variant="ghost" size="sm" onClick={() => onChange({ reviewStatus: "confirmed" })}>
+            <Button variant="ghost" size="sm" onClick={() => onChange({ reviewStatus: "confirmed", reviewNotes: undefined })}>
               Mark as correct<span className="sr-only"> for {name}</span>
             </Button>
           )}
@@ -590,6 +604,13 @@ function RowEditor({
           </Button>
         </div>
       </div>
+      {review && row.reviewNotes && row.reviewNotes.length > 0 && (
+        <ul className="-mt-1 mb-3 list-disc pl-5 text-sm">
+          {row.reviewNotes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <FormField id={key(i, "courseCode")} label={FIELD_LABEL.courseCode} error={fieldError(form, key(i, "courseCode"))} required>
           {(p) => (
@@ -666,8 +687,10 @@ function RowEditor({
           checked={inProgress}
           onChange={(e) => onChange(e.target.checked ? { status: "in_progress", grade: null } : { status: "completed" })}
         />
-        I&apos;m taking this now (in progress)<span className="sr-only">: {name}</span>
+        {upcoming ? `Registered for ${row.term} (not finished yet)` : "I'm taking this now (in progress)"}
+        <span className="sr-only">: {name}</span>
       </label>
+      {upcoming && <p className="pl-6 text-sm text-muted-foreground">Counts toward your audit once {row.term} starts.</p>}
     </fieldset>
   )
 }

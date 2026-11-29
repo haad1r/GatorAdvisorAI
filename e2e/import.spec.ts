@@ -56,10 +56,33 @@ test("schools the degree audit doesn't name fill in from the first one typed", a
   const spc = page.locator("li > fieldset").filter({ hasText: "SPC 2608" })
   await expect(eco.getByLabel("School")).toHaveValue("")
   await expect(eco.getByLabel("School")).toHaveAttribute("placeholder", "Not listed on the degree audit")
+  await expect(eco.getByText("The document doesn't name the school.")).toBeVisible()
+  await expect(spc.getByText("Needs review", { exact: true })).toBeVisible()
 
   await eco.getByLabel("School").fill("Pasco-Hernando State College")
   await eco.getByLabel("School").blur()
   await expect(spc.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+  // The school was their only doubt, so both are checked now.
+  await expect(eco.getByText("Confirmed", { exact: true })).toBeVisible()
+  await expect(spc.getByText("Confirmed", { exact: true })).toBeVisible()
+})
+
+test("a clean imported course needs no review, and the rest can be marked correct at once", async ({ page }) => {
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.locator("li > fieldset").filter({ hasText: "STA 3032" }).getByText("Confirmed", { exact: true })).toBeVisible()
+  await expect(page.getByText(/· 4 to review/)).toBeVisible()
+  await page.getByRole("button", { name: "Mark all 4 as correct" }).click()
+  await expect(page.getByText(/to review/)).toBeHidden()
+  await expect(page.getByText("Needs review", { exact: true })).toHaveCount(0)
+})
+
+test("a course for a later term says it's registered, not being taken now", async ({ page }) => {
+  const row = page.locator("fieldset").filter({ hasText: "CHM 2045" })
+  await row.getByLabel("Term").fill("Spring 2099")
+  await row.getByLabel(/I'm taking this now/).check()
+  await expect(row.getByLabel(/Registered for Spring 2099/)).toBeChecked()
+  await expect(row.getByText("Counts toward your audit once Spring 2099 starts.")).toBeVisible()
 })
 
 const pdf = { name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }

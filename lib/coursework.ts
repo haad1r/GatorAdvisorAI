@@ -19,6 +19,41 @@ export const GRADES: readonly string[] = Grade.options
 
 export const NOT_LISTED = "Not listed on the degree audit"
 
+/** The review note an import adds when it can't name a non-UF course's school. Filling the school clears it. */
+export const SCHOOL_NOTE = "The document doesn't name the school."
+
+/** A school the student or the document named; the import's "not listed" doesn't count. */
+export const hasSchool = (r: Pick<CourseworkRow, "institution">) => !!r.institution?.trim() && r.institution !== NOT_LISTED
+
+/** The row with a school filled in; if that was the only doubt, it no longer needs review. */
+export function withSchool(row: CourseworkRow, institution: string): CourseworkRow {
+  const next = { ...row, institution }
+  if (!hasSchool(next) || !row.reviewNotes?.includes(SCHOOL_NOTE)) return next
+  const reviewNotes = row.reviewNotes.filter((n) => n !== SCHOOL_NOTE)
+  return { ...next, reviewNotes, ...(reviewNotes.length === 0 && { reviewStatus: "confirmed" as const }) }
+}
+
+/** Marks every imported row, exam and elective credit as checked. */
+export function confirmAll(c: Coursework): Coursework {
+  const ok = <T extends { reviewStatus: string }>(r: T): T => (r.reviewStatus === "needs-review" ? { ...r, reviewStatus: "confirmed", reviewNotes: undefined } : r)
+  return { ...c, rows: c.rows.map(ok), examCredits: c.examCredits.map(ok), electiveCredits: c.electiveCredits.map(ok) }
+}
+
+const SEASON_ORDER: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 }
+
+/**
+ * True when "Spring 2027" starts after the calendar term containing `today`
+ * ("YYYY-MM-DD"; Jan-Apr spring, May-Jul summer, Aug-Dec fall), i.e. the
+ * student is registered for it rather than taking it now.
+ */
+export function isUpcomingTerm(term: string, today: string) {
+  const m = TERM.exec(term) && /^(\w+) (\d{4})$/.exec(term)
+  if (!m) return false
+  const [year, month] = today.split("-").map(Number)
+  const now = year * 3 + (month <= 4 ? 0 : month <= 7 ? 1 : 2)
+  return Number(m[2]) * 3 + SEASON_ORDER[m[1]] > now
+}
+
 /** "cop 3502c" -> "COP3502C". */
 export function normalizeCourseCode(value: string) {
   return value.toUpperCase().replace(/\s+/g, "")

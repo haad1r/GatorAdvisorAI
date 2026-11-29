@@ -1,4 +1,4 @@
-import { GRADES, NOT_LISTED } from "@/lib/coursework"
+import { GRADES, NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
 import type { CourseworkRow, ElectiveCreditRow } from "@/lib/api/types"
 
 /** A PDF's text: one array of pieces per printed line, top to bottom, left to right. */
@@ -28,9 +28,23 @@ export type Found = {
   source: CourseworkRow["source"]
   institution: string | null
   status: CourseworkRow["status"]
+  /** What the reader itself wasn't sure of, in words for the student. */
+  doubts?: string[]
 }
 
-/** Courses become attempts; hours with no UF course number become elective credit. Everything needs review. */
+/** Why a found course needs the student's check; none means it's taken as read. */
+function doubtsAbout(f: Found) {
+  const notes = [...(f.doubts ?? [])]
+  if (f.source === "uf" && f.status === "completed" && !f.grade) notes.push("The document shows no grade UF uses.")
+  if (f.source === "uf" && !f.term) notes.push("The document shows no term.")
+  if (f.source !== "uf" && (!f.institution || f.institution === NOT_LISTED)) notes.push(SCHOOL_NOTE)
+  return notes
+}
+
+/** Courses become attempts; hours with no UF course number become elective credit. Only rows with a doubt need review. */
+const review = (notes: string[]) =>
+  notes.length ? { reviewStatus: "needs-review" as const, reviewNotes: notes } : { reviewStatus: "confirmed" as const }
+
 export function toRows(found: Found[]) {
   const rows: CourseworkRow[] = []
   const electiveCredits: ElectiveCreditRow[] = []
@@ -46,7 +60,7 @@ export function toRows(found: Found[]) {
         source: f.source,
         institution: f.source === "uf" ? null : (f.institution ?? NOT_LISTED),
         status: f.status,
-        reviewStatus: "needs-review",
+        ...review(doubtsAbout(f)),
         enteredVia: "import",
         originalLabel: label,
       })
@@ -57,7 +71,8 @@ export function toRows(found: Found[]) {
         credits: f.credits,
         source: f.source === "dual_enrollment" ? "dual_enrollment" : "transfer",
         institution: f.institution,
-        reviewStatus: "needs-review",
+        // Hours with no UF course number only count toward total credits, so there's nothing to misread.
+        reviewStatus: f.doubts?.length ? "needs-review" : "confirmed",
         enteredVia: "import",
       })
     }

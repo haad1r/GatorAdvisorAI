@@ -101,6 +101,8 @@ export type CourseworkRow = {
   enteredVia: EnteredVia
   /** The import's wording, e.g. how the sending school listed a transfer course. */
   originalLabel: string | null
+  /** Why an import flagged this row, e.g. "The document doesn't name the school." Import previews and unsaved edits only; never saved. */
+  reviewNotes?: string[]
 }
 
 /** AP, IB, AICE, CLEP...: the credit UF granted. `awardId` names a catalog.exam_awards row. */

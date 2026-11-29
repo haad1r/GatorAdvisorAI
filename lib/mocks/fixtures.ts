@@ -3,7 +3,7 @@
  */
 
 import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
-import { NOT_LISTED } from "@/lib/coursework"
+import { NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
@@ -68,7 +68,7 @@ export function importPreviewFixture(document: ImportDocument): ImportPreview {
     document,
     rows: [
       { ...courseworkFixture.rows[0], id: "import-1", reviewStatus: "needs-review" },
-      { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026", "needs-review") },
+      { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026") },
       // A degree audit lists transfer credit without its school.
       ...(document === "degree_audit"
         ? (["ECO2013", "SPC2608"] as const).map((code, i) => ({
@@ -76,11 +76,12 @@ export function importPreviewFixture(document: ImportDocument): ImportPreview {
             source: "transfer" as const,
             institution: NOT_LISTED,
             term: null,
+            reviewNotes: [SCHOOL_NOTE],
           }))
         : []),
     ],
     electiveCredits: [
-      { id: "import-elective-1", label: "CGS L000 - Transfer CGS Course", credits: 3, source: "transfer", institution: null, reviewStatus: "needs-review", enteredVia: "import" },
+      { id: "import-elective-1", label: "CGS L000 - Transfer CGS Course", credits: 3, source: "transfer", institution: null, reviewStatus: "confirmed", enteredVia: "import" },
     ],
     facts: {},
     warnings: ["A transcript doesn't show AP, IB or other exam credit, or a Florida AA. The degree audit does."],
