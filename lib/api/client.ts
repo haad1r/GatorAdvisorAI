@@ -7,6 +7,8 @@ import type {
   CourseSearchResult,
   DegreeAudit,
   DataFreshness,
+  ImportDocument,
+  ImportPreview,
   WeekSchedule,
   Profile,
   ProgramList,
@@ -39,6 +41,14 @@ export function createApiClient(transport: Transport) {
     getCoursework: () => call<Coursework>({ method: "GET", path: "/api/coursework" }),
     saveCoursework: (coursework: Coursework) =>
       call<Coursework>({ method: "PUT", path: "/api/coursework", body: coursework }),
+
+    /** Reads a PDF and returns what it found. Saves nothing. */
+    parseImport: (file: File, document: ImportDocument) => {
+      const body = new FormData()
+      body.set("file", file)
+      body.set("document", document)
+      return call<ImportPreview>({ method: "POST", path: "/api/import/parse", body })
+    },
 
     /** #8 answer 1. Provisional shape. */
     getAudit: () => call<DegreeAudit>({ method: "GET", path: "/api/audit" }),

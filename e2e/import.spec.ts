@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("rows that need review come first, and exam credit has its own list", async ({ page }) => {
-  const first = page.locator("fieldset").first()
+  const first = page.locator("li > fieldset").first()
   await expect(first.getByText("Needs review", { exact: true })).toBeVisible()
   const exam = page.getByRole("region", { name: "Exam credit (AP, IB, AICE, CLEP)" })
   await expect(exam.getByText("AP Psychology", { exact: true }).first()).toBeVisible()
@@ -30,4 +30,25 @@ test("a transfer course needs its school before saving, then saves", async ({ pa
   await page.getByRole("button", { name: "Review and save" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+})
+
+const pdf = { name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }
+
+test("an upload adds only new courses, to be checked and saved", async ({ page }) => {
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.getByText("2 added, 0 updated, 1 already listed. Check them, then save.")).toBeVisible()
+  await expect(page.locator("fieldset").filter({ hasText: "STA 3032" })).toBeVisible()
+  await expect(page.getByText("Unsaved changes")).toBeVisible()
+
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.getByText("0 added, 0 updated, 3 already listed. Check them, then save.")).toBeVisible()
+})
+
+test("an upload that isn't a PDF explains why and keeps the list", async ({ page }) => {
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.locator("#import-file-error")).toHaveText("Choose a PDF to upload.")
+  await page.getByLabel("PDF file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") })
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.locator("#import-file-error")).toHaveText("That file isn't a PDF.")
 })

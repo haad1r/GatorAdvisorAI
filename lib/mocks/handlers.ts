@@ -16,6 +16,7 @@ import {
   examFixture,
   examWeekStart,
   freshnessFixture,
+  importPreviewFixture,
   profileFixture,
   programsFixture,
   surveyFixture,
@@ -161,6 +162,13 @@ export const routes: Record<string, Handler> = {
   },
 
   "GET /api/coursework": () => ok(store.coursework),
+
+  "POST /api/import/parse": (body) => {
+    const file = body instanceof FormData ? body.get("file") : null
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".pdf")) return invalid({ file: ["That file isn't a PDF."] })
+    const kind = (body as FormData).get("document") === "transcript" ? "transcript" : "degree_audit"
+    return ok(importPreviewFixture(kind))
+  },
 
   "PUT /api/coursework": (body) => {
     const next = body as Coursework

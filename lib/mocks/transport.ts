@@ -91,5 +91,5 @@ export const mockTransport: Transport = async ({ method, path, body }) => {
     return { ok: false, error: { code: "NOT_FOUND", message: `No mock for ${method} ${path}.` } }
   }
 
-  return handler(structuredClone(body), query)
+  return handler(body instanceof FormData ? body : structuredClone(body), query)
 }

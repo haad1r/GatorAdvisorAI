@@ -1,5 +1,5 @@
 import type { FieldErrors } from "@/lib/forms"
-import type { Coursework } from "@/lib/api/types"
+import type { Coursework, CourseworkRow, ImportPreview } from "@/lib/api/types"
 import { Grade } from "@/lib/engines/schemas/record"
 
 /*
@@ -65,4 +65,55 @@ export function validateCoursework(c: Coursework): FieldErrors {
   })
 
   return errors
+}
+
+export type MergeSummary = { added: number; updated: number; skipped: number }
+
+/**
+ * Adds an upload to the list without double-counting. A course already listed
+ * for the same term stays as the student has it, except that a result replaces
+ * "in progress". Each listed entry absorbs only one imported one, so two real
+ * credits that look alike are both kept.
+ */
+export function mergeImport(current: Coursework, preview: ImportPreview, newId: () => string) {
+  const summary: MergeSummary = { added: 0, updated: 0, skipped: 0 }
+  const rows = [...current.rows]
+  const used = new Set<number>()
+  const sameCourse = (a: CourseworkRow, b: CourseworkRow) => a.courseCode === b.courseCode && (a.term === b.term || !a.term || !b.term)
+
+  for (const incoming of preview.rows) {
+    const i = rows.findIndex((r, j) => !used.has(j) && sameCourse(r, incoming))
+    if (i < 0) {
+      used.add(rows.length)
+      rows.push({ ...incoming, id: newId() })
+      summary.added++
+      continue
+    }
+    used.add(i)
+    if (rows[i].status === "in_progress" && incoming.status === "completed") {
+      rows[i] = { ...incoming, id: rows[i].id }
+      summary.updated++
+    } else summary.skipped++
+  }
+
+  const electiveCredits = [...current.electiveCredits]
+  const matched = new Set<number>()
+  for (const incoming of preview.electiveCredits) {
+    const i = electiveCredits.findIndex((e, j) => !matched.has(j) && e.label === incoming.label && e.credits === incoming.credits)
+    if (i < 0) {
+      matched.add(electiveCredits.length)
+      electiveCredits.push({ ...incoming, id: newId() })
+      summary.added++
+    } else {
+      matched.add(i)
+      summary.skipped++
+    }
+  }
+
+  // The document fills in what's unknown; it never overrides the student's answer.
+  const facts = {
+    hasFloridaAA: current.facts.hasFloridaAA ?? preview.facts.hasFloridaAA ?? null,
+    languageProficiency: current.facts.languageProficiency ?? preview.facts.languageProficiency ?? null,
+  }
+  return { coursework: { ...current, rows, electiveCredits, facts }, summary }
 }

@@ -2,7 +2,7 @@
  * Synthetic data only. No real students, transcripts or grades.
  */
 
-import type { Coursework, DataFreshness, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import type { Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
@@ -59,6 +59,22 @@ export const courseworkFixture: Coursework = {
   ],
   electiveCredits: [],
   facts: { hasFloridaAA: null, languageProficiency: null },
+}
+
+/** What any uploaded PDF "contains" in the mock: one course already listed and one new one. */
+export function importPreviewFixture(document: ImportDocument): ImportPreview {
+  return {
+    document,
+    rows: [
+      { ...courseworkFixture.rows[0], id: "import-1", reviewStatus: "needs-review" },
+      { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026", "needs-review") },
+    ],
+    electiveCredits: [
+      { id: "import-elective-1", label: "CGS L000 - Transfer CGS Course", credits: 3, source: "transfer", institution: null, reviewStatus: "needs-review", enteredVia: "import" },
+    ],
+    facts: {},
+    warnings: ["A transcript doesn't show AP, IB or other exam credit, or a Florida AA. The degree audit does."],
+  }
 }
 
 export const surveyFixture: SurveySubmission | null = null

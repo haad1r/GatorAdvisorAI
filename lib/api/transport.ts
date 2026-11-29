@@ -28,13 +28,15 @@ export function httpTransport(getToken: () => Promise<string | null>): Transport
     let res: Response
     try {
       const token = await getToken()
+      // A file upload goes as form data; the browser sets its content type and boundary.
+      const upload = body instanceof FormData
       res = await fetch(path, {
         method,
         headers: {
-          "Content-Type": "application/json",
+          ...(upload ? {} : { "Content-Type": "application/json" }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: upload ? body : body === undefined ? undefined : JSON.stringify(body),
       })
     } catch {
       return { ok: false, error: { code: "NETWORK", message: "You appear to be offline." } }

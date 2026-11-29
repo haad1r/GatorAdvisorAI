@@ -23,26 +23,25 @@ import { FormErrorSummary } from "@/components/forms/form-error-summary"
 import { FormField } from "@/components/forms/form-field"
 import { SubmitButton } from "@/components/forms/submit-button"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow } from "@/lib/api/types"
+import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow, ImportDocument, ImportPreview } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { COURSE_CODE, GRADES, normalizeCourseCode, reviewCount, validateCoursework } from "@/lib/coursework"
+import { COURSE_CODE, GRADES, mergeImport, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 
-/*
- * PLACEHOLDER WORDING (#19 step 9): whether an import replaces or merges with
- * saved courses is TEAM-03's (#9) decision. Swap these strings when it's made.
- */
 export const IMPORT_COPY = {
-  uploadTitle: "Import your transcript",
+  uploadTitle: "Import your degree audit or transcript",
   uploadBody:
-    "Upload your unofficial UF transcript (PDF) and we'll read your courses into the table below for you to check. Nothing is saved until you press Save.",
-  replaceOrMerge:
-    "Importing will add the courses we find to this list. Courses already here stay unless you remove them.",
-  uploadUnavailable: "Transcript upload isn't connected yet.",
+    "Upload the PDF and we'll read your courses into the list below for you to check. Nothing is saved until you press Save, and the file isn't kept.",
+  merge: "Importing adds the courses we find. Courses already listed stay as you have them, except that a final grade replaces “in progress”.",
   manualFallback: "Scanned or unsupported file? Add your courses by hand with “Add course” below.",
 }
+
+const DOCUMENTS: { value: ImportDocument; label: string; hint: string }[] = [
+  { value: "degree_audit", label: "Degree audit", hint: "From ONE.UF, saved as a PDF. Includes transfer credit." },
+  { value: "transcript", label: "Transcript", hint: "From FloridaShines. Lists UF courses, but not transfer or exam credit." },
+]
 
 const FIELDS = ["courseCode", "source", "institution", "term", "grade", "credits"] as const
 type Field = (typeof FIELDS)[number]
@@ -89,7 +88,6 @@ export function ImportView() {
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
-      <UploadSection />
       {state.kind === "loading" && <LoadingBlock />}
       {state.kind === "error" && <LoadFailed error={state.error} onRetry={retry} />}
       {state.kind === "ok" && <CourseEditor key={state.data.version} saved={state.data} onReload={retry} />}
@@ -97,21 +95,86 @@ export function ImportView() {
   )
 }
 
-function UploadSection() {
+function UploadSection({ onImported }: { onImported: (preview: ImportPreview) => MergeSummary }) {
+  const api = useApi()
+  const [kind, setKind] = React.useState<ImportDocument>("degree_audit")
+  const [file, setFile] = React.useState<File | null>(null)
+  const [pending, setPending] = React.useState(false)
+  const [error, setError] = React.useState<ApiError | null>(null)
+  const [result, setResult] = React.useState<{ summary: MergeSummary; warnings: string[] } | null>(null)
+  const fileError = error?.fieldErrors?.file?.[0]
+
+  async function upload(e: React.FormEvent) {
+    e.preventDefault()
+    setResult(null)
+    if (!file) return setError({ code: "VALIDATION_ERROR", message: "Choose a PDF to upload.", fieldErrors: { file: ["Choose a PDF to upload."] } })
+    setError(null)
+    setPending(true)
+    const response = await api.parseImport(file, kind)
+    setPending(false)
+    if (!response.ok) return setError(response.error)
+    setResult({ summary: onImported(response.data), warnings: response.data.warnings })
+  }
+
   return (
     <section aria-labelledby="import-upload" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4 lg:px-6 lg:py-5">
       <h2 id="import-upload" className="text-base font-semibold lg:text-lg">
         {IMPORT_COPY.uploadTitle}
       </h2>
       <p className="text-sm">{IMPORT_COPY.uploadBody}</p>
-      <p className="text-sm text-muted-foreground">{IMPORT_COPY.replaceOrMerge}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Parsing is #9 (Maria/Shaun). Enable once its preview endpoint exists. */}
-        <Button variant="outline" disabled>
+      <p className="text-sm text-muted-foreground">{IMPORT_COPY.merge}</p>
+      <form noValidate onSubmit={upload} className="flex flex-col gap-3">
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium">Which document is it?</legend>
+          {DOCUMENTS.map((d) => (
+            <label key={d.value} className="flex min-h-10 items-center gap-2 text-sm">
+              <input type="radio" name="document" className="size-4 accent-primary" checked={kind === d.value} onChange={() => setKind(d.value)} />
+              <span>
+                {d.label}
+                <span className="block text-xs text-muted-foreground">{d.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <FormField id="import-file" label="PDF file" description="Up to 5 MB" error={fileError}>
+          {(p) => (
+            <Input
+              {...p}
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null)
+                setError(null)
+              }}
+            />
+          )}
+        </FormField>
+        <SubmitButton pending={pending} pendingLabel="Reading…" className="self-start">
           <UploadIcon aria-hidden="true" />
-          Upload transcript (coming soon)
-        </Button>
-        <span className="text-sm text-muted-foreground">{IMPORT_COPY.uploadUnavailable}</span>
+          Read courses
+        </SubmitButton>
+      </form>
+      {error && !fileError && <ErrorPanel {...toErrorPanel(error)} />}
+      {fileError && (
+        <p role="alert" className="sr-only">
+          {fileError}
+        </p>
+      )}
+      <div role="status">
+        {result && (
+          <Alert>
+            <AlertTitle>
+              {result.summary.added} added, {result.summary.updated} updated, {result.summary.skipped} already listed. Check them, then save.
+            </AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-5">
+                {result.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
       <p className="text-sm">{IMPORT_COPY.manualFallback}</p>
     </section>
@@ -223,6 +286,15 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     touch()
   }
 
+  function imported(preview: ImportPreview) {
+    const newId = () => `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    const { coursework, summary } = mergeImport(draft, preview, newId)
+    setDraft(sorted(coursework))
+    setForm(initialFormState)
+    touch()
+    return summary
+  }
+
   function review() {
     const errors = validateCoursework(draft)
     if (hasErrors(errors)) return setForm(errorState(errors, "Fix these before saving."))
@@ -257,6 +329,8 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   )
 
   return (
+    <>
+    <UploadSection onImported={imported} />
     <section aria-labelledby="import-courses" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
@@ -376,6 +450,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         </DialogContent>
       </Dialog>
     </section>
+    </>
   )
 }
 
@@ -490,7 +565,7 @@ function RowEditor({
         <FormField id={key(i, "credits")} label={FIELD_LABEL.credits} error={fieldError(form, key(i, "credits"))} required>
           {(p) => (
             <NativeSelect {...p} value={String(row.credits)} onChange={(e) => onChange({ credits: Number(e.target.value) })}>
-              {CREDIT_CHOICES.map((n) => (
+              {(CREDIT_CHOICES.includes(row.credits) ? CREDIT_CHOICES : [...CREDIT_CHOICES, row.credits]).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
