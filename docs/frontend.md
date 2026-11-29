@@ -53,6 +53,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/forms/` | `FormField`, `FormErrorSummary`, `SubmitButton`. | Zain |
 | `components/auth/` | `AuthShell` and other auth chrome. | Zain |
 | `components/nav/` | `AppShell`, `nav-items.ts` (the page map), `NavList`/`MobileTabBar`/`MobileMenu` (`aria-current` on the active link), `PageTitle`, `ProgramSummary`, `FreshnessFooter`, `AccountButton`, `LogoLink`. | Braydin (was Nav) |
+| `components/schedule-builder/` | `ScheduleBuilder` (term, schedule list, new/duplicate), `ScheduleEditor` (classes, meeting times, blocked times, week preview, save/stale), `AddClass` (course search to section), `CompareSchedules`. Rules in `lib/schedules.ts`. | Braydin |
 | `components/calendar/` | `ScheduleView` (week navigation, Week/List switch, an Instructors dialog with ratings, loading/empty/error), `WeekGrid`, `AgendaList`, `UnscheduledList`, `CalendarEvent`. Date and label helpers are in `lib/schedule.ts`. | Braydin (was Nav) |
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard. | Zain |
@@ -168,7 +169,7 @@ First time only: `npx playwright install chromium`.
 | `auth-boundary.spec.ts` | Signed-out "Sign in" link reaches Clerk's form, sign-up renders, expired-session and forbidden responses show their messages, one `<h1>` on each auth page |
 | `loading-failures.spec.ts` | Loading state, server/network/quota errors with "Try again", recovery after a retry, footer freshness failure, no `/api` requests while mocks are on |
 | `theme.spec.ts` | Follows the OS with no saved choice, the toggle saves and survives a reload, a saved dark theme applies before first paint |
-| `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/courses`, `/courses/cop3530`, `/schedule`, `/import`, `/settings`, `/preview` in light and dark |
+| `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/courses`, `/courses/cop3530`, `/schedule`, `/schedule/build`, `/import`, `/settings`, `/preview` in light and dark |
 | `courses.spec.ts` | A new course search shows loading, never the previous search's results |
 | `settings.spec.ts` | Saving a new major updates the top bar, changing the first term clears the graduation-order error, deleting the account clears the top bar, signs out and lands on `/account-deleted`, and `/settings` shows the form again afterwards; an old `?account=deleted` link opens Settings. Signed-in cases need a Clerk test user. |
 
@@ -202,7 +203,8 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/meta` | Footer freshness | Yes |
 | `/api/coursework`, `/api/import` | Import, Dashboard, Settings | Yes |
 | `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
-| `/api/schedule` | Schedule (read only; no builder yet) | Yes |
+| `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
+| `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times. No conflict or registration checks. | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
 | `/api/recommendations`, `/api/conversations` | No screen yet (#11, #10) | Storage only |
 | `/api/survey` | Survey (#39) | Not yet |

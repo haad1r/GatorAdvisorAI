@@ -579,6 +579,77 @@ Response:
 }
 ```
 
+### GET /api/schedules?term=2271
+
+The student's saved schedules for an open term, oldest first; without `term`, the latest open term. No conflict, seat or registration checks.
+Errors: 401, 400 (term not open), 404 (no open term), 500.
+
+Response:
+
+```json
+{
+  "term": { "code": "2268", "name": "Fall 2026" },
+  "terms": [{ "code": "2268", "name": "Fall 2026" }, { "code": "2271", "name": "Spring 2027" }],
+  "schedules": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "term": "2268",
+      "name": "My schedule",
+      "isPrimary": true,
+      "version": 1,
+      "updatedAt": "2026-08-20T14:00:00Z",
+      "credits": { "min": 13, "max": 13 },
+      "sections": [
+        {
+          "classNumber": "11529",
+          "courseCode": "COT3100",
+          "section": "1096",
+          "title": "Applications of Discrete Structures",
+          "credits": { "min": 3, "max": 3 },
+          "delivery": "PC",
+          "instructors": [{ "name": "Alireza Entezari", "rating": null }],
+          "meetings": [
+            { "kind": "lecture", "day": "MON", "start": "10:40", "end": "11:30", "examDate": null, "location": "CSE A101", "online": false },
+            { "kind": "exam", "day": null, "start": "20:20", "end": "22:10", "examDate": "2026-11-19", "location": "CAR 100", "online": false }
+          ]
+        }
+      ],
+      "blocks": [{ "label": "Work", "day": "TUE", "start": "15:00", "end": "19:00" }]
+    }
+  ]
+}
+```
+
+### POST /api/schedules
+
+Body `{ "term": "2271", "name": "Plan B", "copyFrom"?: "<schedule id in the same term>" }`. The first schedule in a term becomes primary. At most 10 per term. Returns the new schedule (201).
+Errors: 401, 400 (name, term, or 10 already), 404 (copyFrom isn't yours; or no profile: "Finish setting up your profile first."), 500.
+
+### PUT /api/schedules/:id
+
+Replaces the schedule if `version` is still current. Sections are class numbers from that term's published schedule; the course and section come from there. Times are "HH:MM" (24h); a weekly meeting with no day and no times is TBA or asynchronous; an exam has `examDate` and `day: null`. Returns the saved schedule.
+
+```json
+{
+  "version": 1,
+  "name": "Plan B",
+  "sections": [{ "classNumber": "11529", "meetings": [{ "kind": "lecture", "day": "MON", "start": "10:40", "end": "11:30", "examDate": null, "location": "CSE A101", "online": false }] }],
+  "blocks": [{ "label": "Work", "day": "TUE", "start": "15:00", "end": "19:00" }]
+}
+```
+
+Errors: 401, 400 (`fieldErrors` like `sections.0.meetings.0.end`, or a class not offered that term), 404, 409, 500.
+
+### DELETE /api/schedules/:id
+
+Deletes it; if it was primary, the most recently changed one left in the term becomes primary. Returns the term's list (as GET).
+Errors: 401, 404, 500.
+
+### POST /api/schedules/:id/primary
+
+Makes it the term's primary schedule (the one `GET /api/schedule` shows). Returns the term's list.
+Errors: 401, 404, 500.
+
 ### GET /api/plan
 
 Saved choices (or null), their plan, defaults and plannable terms.
