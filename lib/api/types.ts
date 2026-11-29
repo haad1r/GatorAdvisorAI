@@ -1,6 +1,6 @@
 /*
- * PROVISIONAL: shapes taken from issues #12 and #19 until Maria's
- * api-contracts.md exists. Replace this file when it does.
+ * The API's request and response shapes, version 1. docs/api-contracts.md
+ * explains each endpoint with examples; change them together.
  */
 
 import type { FieldErrors } from "@/lib/forms"

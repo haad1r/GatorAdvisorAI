@@ -1,0 +1,1025 @@
+# API contracts
+
+Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; screens call these only through `lib/api/client.ts`. Examples are synthetic, from the mocks, with lists cut to one item.
+
+## Rules for every endpoint
+
+- A signed-in Clerk session is required. The student's id always comes from the session, never from the request.
+- Errors are `{ "error": { "code", "message", "fieldErrors?" } }`:
+
+| Status | code | Meaning |
+| --- | --- | --- |
+| 400 | VALIDATION_ERROR | Fix the request; `fieldErrors` names the fields |
+| 401 | UNAUTHENTICATED | Sign in |
+| 403 | FORBIDDEN | Not allowed |
+| 404 | NOT_FOUND | Missing, or not yours; also "set up your profile first" |
+| 409 | STALE_WRITE | Someone saved in between; reload |
+| 500 | SERVER | Our failure; nothing is half-reported as done |
+
+## Not built yet
+
+- `GET`/`POST /api/survey`: waits for the survey screen (#39) to merge. Still mocked.
+- Recommendations ranking (#11) and the advisor (#10) belong to the AI team.
+
+## Server functions for the AI team
+
+- `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
+- `appendMessage(userId, conversationId, { role, content, sources })` in `lib/server/conversations.ts`.
+- `dismissedCourses(userId)` in `lib/server/recommendation-events.ts`.
+- `studentRecord(userId)` in `lib/server/academic.ts` with `getEngine()` in `lib/server/engine.ts`.
+
+## Data retention and deletion
+
+- Private data lives until the student deletes their account. Deleting removes the profile and, by cascade, courses, survey answers, schedules, plans, conversations, feedback events and per-student usage. The daily usage total and the `account_deletions` progress row (Clerk id and timestamps) remain.
+- Uploaded PDFs are never stored or logged.
+- `scripts/export-events.mjs` exports events with pseudonymous ids; re-export rather than keeping old files, so deletions carry through.
+- Database backups are Supabase's; their retention follows the project's plan.
+
+## Endpoints
+
+### GET /api/profile
+
+The student's profile. 404 before onboarding.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "preferredName": "Test Student",
+  "classStanding": "sophomore",
+  "major": "ugeng-cps_bscs",
+  "catalogYear": "2026-2027",
+  "entryTerm": "Fall 2025",
+  "expectedGraduation": "Spring 2029"
+}
+```
+
+### PUT /api/profile
+
+Creates or replaces it. `major` is a catalog program id or `undeclared`; `catalogYear` one with data. The email comes from Clerk. 403 while the account is being deleted.
+Errors: 401, 500, 400 (fieldErrors), 403.
+
+Request:
+
+```json
+{
+  "preferredName": "Test Student",
+  "classStanding": "sophomore",
+  "major": "ugeng-cps_bscs",
+  "catalogYear": "2026-2027",
+  "entryTerm": "Fall 2025",
+  "expectedGraduation": "Spring 2029"
+}
+```
+
+Response:
+
+```json
+{
+  "preferredName": "Test Student",
+  "classStanding": "sophomore",
+  "major": "ugeng-cps_bscs",
+  "catalogYear": "2026-2027",
+  "entryTerm": "Fall 2025",
+  "expectedGraduation": "Spring 2029"
+}
+```
+
+### DELETE /api/account
+
+Deletes every private row, then the Clerk account. Success only when both are done; safe to retry.
+Errors: 401, 500.
+
+Response:
+
+```json
+null
+```
+
+### GET /api/programs
+
+Majors and the catalog years with data.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "catalogYears": [
+    "2026-2027"
+  ],
+  "programs": [
+    {
+      "id": "ugart-art_bfa",
+      "name": "Art",
+      "degree": "BFA",
+      "college": "The Arts",
+      "online": false,
+      "status": "published"
+    }
+  ]
+}
+```
+
+### GET /api/courses?q&department&level&genEd&credits&page
+
+20 per page; a page past the end returns the last page.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "results": [
+    {
+      "id": "cop3530",
+      "code": "COP 3530",
+      "name": "Data Structures and Algorithm",
+      "credits": {
+        "min": 3,
+        "max": 3
+      },
+      "genEd": [],
+      "quest": null,
+      "department": {
+        "slug": "computer_and_information_science_and_engineering",
+        "name": "Computer and Information Science and Engineering"
+      },
+      "level": 3000,
+      "offeredNextTerm": true,
+      "bestRating": {
+        "quality": 3.6,
+        "instructor": "Cheryl Resch"
+      }
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 20,
+  "term": {
+    "code": "2271",
+    "name": "Spring 2027"
+  },
+  "departments": [
+    {
+      "slug": "advertising",
+      "name": "Advertising"
+    }
+  ]
+}
+```
+
+### GET /api/courses/:id
+
+One course with requisites, sections and instructor ratings.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "id": "cop3530",
+  "code": "COP 3530",
+  "name": "Data Structures and Algorithm",
+  "credits": {
+    "min": 3,
+    "max": 3
+  },
+  "genEd": [],
+  "quest": null,
+  "department": {
+    "slug": "computer_and_information_science_and_engineering",
+    "name": "Computer and Information Science and Engineering"
+  },
+  "level": 3000,
+  "offeredNextTerm": true,
+  "bestRating": {
+    "quality": 3.6,
+    "instructor": "Cheryl Resch"
+  },
+  "description": "Algorithm development using pseudo languages, basic program structures, program design techniques, storage ...",
+  "requisites": [
+    {
+      "kind": "prereq",
+      "status": "complete",
+      "text": "(COP 3504 or COP 3503) and COT 3100 and ( MAC 2234 or MAC 2312 or MAC 2512 or MAC 3473 ), all with a minimu..."
+    }
+  ],
+  "seasons": [
+    "spring"
+  ],
+  "terms": [
+    {
+      "code": "2271",
+      "name": "Spring 2027",
+      "groups": [
+        {
+          "instructors": [
+            {
+              "name": "Cheryl Resch",
+              "rating": {
+                "rmpId": 2296802,
+                "quality": 3.6,
+                "difficulty": 2.4,
+                "wouldTakeAgainPercent": 78,
+                "numRatings": 126
+              }
+            }
+          ],
+          "sections": [
+            {
+              "section": "19HD",
+              "classNumber": "12978",
+              "delivery": "PC"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "source": {
+    "label": "UF Catalog: Computer and Information Science and Engineering",
+    "url": "https://catalog.ufl.edu/UGRD/courses/computer_and_information_science_and_engineering/",
+    "fetchedAt": "2026-10-03T23:18:53.259195+00:00"
+  }
+}
+```
+
+### GET /api/courses/:id/eligibility
+
+Engine answer for next term: eligible, pending, not_eligible or unknown.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "status": "unknown",
+  "term": "Spring 2027",
+  "reasons": [
+    "Part of this course's prerequisite couldn't be read from the catalog."
+  ],
+  "taken": null,
+  "offering": "In the published Spring 2027 schedule."
+}
+```
+
+### GET /api/meta/freshness
+
+How current the data is.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "catalogYear": "2026-2027",
+  "scheduleUpdatedAt": "2026-10-04T02:21:11Z"
+}
+```
+
+### GET /api/coursework
+
+The saved record. `version` is 0 before the first save.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "version": 1,
+  "rows": [
+    {
+      "id": "row-1",
+      "courseCode": "COP3502C",
+      "grade": "A",
+      "credits": 4,
+      "term": "Fall 2025",
+      "source": "uf",
+      "institution": null,
+      "status": "completed",
+      "reviewStatus": "confirmed",
+      "enteredVia": "import",
+      "originalLabel": null
+    }
+  ],
+  "examCredits": [
+    {
+      "id": "exam-1",
+      "awardId": "ap-psychology-3-5",
+      "score": 4,
+      "courseCodes": [
+        "PSY2012"
+      ],
+      "credits": 3,
+      "reviewStatus": "confirmed",
+      "enteredVia": "import",
+      "originalLabel": "AP Psychology"
+    }
+  ],
+  "electiveCredits": [],
+  "facts": {
+    "hasFloridaAA": null,
+    "languageProficiency": null
+  }
+}
+```
+
+### PUT /api/coursework
+
+Replaces the whole record atomically. Send the `version` you loaded; 409 if it moved. 404 without a profile.
+Errors: 401, 500, 400 (fieldErrors like rows.0.grade), 404, 409.
+
+Request:
+
+```json
+{
+  "version": 1,
+  "rows": [
+    {
+      "id": "row-1",
+      "courseCode": "COP3502C",
+      "grade": "A",
+      "credits": 4,
+      "term": "Fall 2025",
+      "source": "uf",
+      "institution": null,
+      "status": "completed",
+      "reviewStatus": "confirmed",
+      "enteredVia": "import",
+      "originalLabel": null
+    }
+  ],
+  "examCredits": [
+    {
+      "id": "exam-1",
+      "awardId": "ap-psychology-3-5",
+      "score": 4,
+      "courseCodes": [
+        "PSY2012"
+      ],
+      "credits": 3,
+      "reviewStatus": "confirmed",
+      "enteredVia": "import",
+      "originalLabel": "AP Psychology"
+    }
+  ],
+  "electiveCredits": [],
+  "facts": {
+    "hasFloridaAA": null,
+    "languageProficiency": null
+  }
+}
+```
+
+Response: the saved record, with the new version and new row ids.
+
+### POST /api/import/parse (multipart: file, document=degree_audit|transcript)
+
+Reads a PDF (5 MB, 60 pages) in memory and saves nothing.
+Errors: 401, 500, 400 (fieldErrors.file).
+
+Response:
+
+```json
+{
+  "document": "degree_audit",
+  "rows": [
+    {
+      "id": "import-1",
+      "courseCode": "COP3502C",
+      "grade": "A",
+      "credits": 4,
+      "term": "Fall 2025",
+      "source": "uf",
+      "institution": null,
+      "status": "completed",
+      "reviewStatus": "needs-review",
+      "enteredVia": "import",
+      "originalLabel": null
+    }
+  ],
+  "electiveCredits": [
+    {
+      "id": "import-elective-1",
+      "label": "CGS L000 - Transfer CGS Course",
+      "credits": 3,
+      "source": "transfer",
+      "institution": null,
+      "reviewStatus": "needs-review",
+      "enteredVia": "import"
+    }
+  ],
+  "facts": {},
+  "warnings": [
+    "A transcript doesn't show AP, IB or other exam credit, or a Florida AA. The degree audit does."
+  ]
+}
+```
+
+### GET /api/audit
+
+Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "program": {
+    "id": "ugeng-cps_bscs",
+    "name": "Computer Science",
+    "catalogYear": "2026-2027"
+  },
+  "recordVersion": 1,
+  "generatedAt": "2026-11-17T14:00:00Z",
+  "credits": {
+    "earned": 31,
+    "inProgress": 13,
+    "required": 120,
+    "remaining": 76
+  },
+  "percentComplete": 26,
+  "gpa": [
+    {
+      "kind": "overall",
+      "value": 3.35
+    }
+  ],
+  "requirements": [
+    {
+      "sources": [
+        {
+          "label": "UF Catalog: Computer Science (B.S.)",
+          "url": "https://catalog.ufl.edu/UGRD/colleges-schools/UGLAS/CSC_BS/",
+          "fetchedAt": "2026-10-04T01:40:28Z"
+        }
+      ],
+      "id": "required-foundational-coursework",
+      "category": "major",
+      "title": "Foundational writing",
+      "status": "in_progress",
+      "needed": {
+        "credits": 3,
+        "courses": 1
+      },
+      "earned": {
+        "credits": 0,
+        "courses": 0
+      },
+      "counted": [
+        {
+          "courseCode": "ENC2210",
+          "grade": null,
+          "credits": 3,
+          "term": "Fall 2026",
+          "source": "uf",
+          "inProgress": true
+        }
+      ],
+      "stillToTake": [],
+      "reason": "ENC 2210 is in progress this term."
+    }
+  ],
+  "sharedCourses": [
+    {
+      "courseCode": "PHY2048",
+      "requirementIds": [
+        "select-one"
+      ]
+    }
+  ],
+  "unknowns": [
+    {
+      "requirementId": "required-foundational-coursework-2",
+      "message": "Whether an S grade in MAC 2312 meets the C-or-better rule."
+    }
+  ]
+}
+```
+
+### GET /api/tracking
+
+Critical Tracking: met, at_risk, not_met, unknown.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "milestones": [
+    {
+      "id": "ct-1",
+      "semester": 1,
+      "description": "Complete MAC 1147 or MAC 2311",
+      "deadlineTerm": "Fall 2025",
+      "status": "met",
+      "reason": "MAC 2311 completed Fall 2025 (B+).",
+      "sources": [
+        {
+          "label": "UF Catalog: Computer Science (B.S.)",
+          "url": "https://catalog.ufl.edu/UGRD/colleges-schools/UGLAS/CSC_BS/",
+          "fetchedAt": "2026-10-04T01:40:28Z"
+        }
+      ]
+    }
+  ],
+  "nextDeadline": {
+    "id": "ct-3",
+    "semester": 3,
+    "description": "Complete MAC 2312",
+    "deadlineTerm": "Fall 2026",
+    "status": "unknown",
+    "reason": "MAC 2312 has an S grade; tracking needs a C or better.",
+    "sources": [
+      {
+        "label": "UF Catalog: Computer Science (B.S.)",
+        "url": "https://catalog.ufl.edu/UGRD/colleges-schools/UGLAS/CSC_BS/",
+        "fetchedAt": "2026-10-04T01:40:28Z"
+      }
+    ]
+  }
+}
+```
+
+### GET /api/schedule?week=YYYY-MM-DD
+
+A Monday. Meetings from the term's primary schedule.
+Errors: 401, 500, 400.
+
+Response:
+
+```json
+{
+  "term": "Fall 2026",
+  "weekStart": "2026-11-16",
+  "meetings": [
+    {
+      "courseCode": "PHY2048",
+      "title": "Physics with Calculus 1",
+      "section": "2468",
+      "online": false,
+      "instructors": [
+        {
+          "name": "Diana Pedraza Gil",
+          "rating": null
+        }
+      ],
+      "id": "m1",
+      "kind": "lecture",
+      "time": {
+        "day": "MON",
+        "start": "09:35",
+        "end": "10:25"
+      },
+      "location": "NPB 1001"
+    }
+  ]
+}
+```
+
+### GET /api/plan
+
+Saved choices (or null), their plan, defaults and plannable terms.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+{
+  "saved": null,
+  "plan": null,
+  "defaults": {
+    "targetTerm": "Spring 2029",
+    "creditCap": 15,
+    "summer": false,
+    "locks": []
+  },
+  "termOptions": [
+    "Spring 2027"
+  ]
+}
+```
+
+### POST /api/plan/generate
+
+A plan for these choices, not saved.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "targetTerm": "Spring 2029",
+  "creditCap": 15,
+  "summer": false,
+  "locks": [
+    {
+      "courseCode": "COP3530",
+      "term": "Spring 2027"
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{
+  "status": "feasible",
+  "program": {
+    "id": "ugeng-cps_bscs",
+    "name": "Computer Science"
+  },
+  "targetTerm": "Spring 2029",
+  "terms": [
+    {
+      "term": "Spring 2027",
+      "credits": 9,
+      "creditCap": 15,
+      "courses": [
+        {
+          "courseCode": "COP3530",
+          "label": "COP 3530",
+          "title": "Data Structures and Algorithm",
+          "credits": 3,
+          "why": "locked",
+          "fills": [
+            "Major Core"
+          ],
+          "locked": true,
+          "offering": "confirmed",
+          "deadline": "Fall 2028",
+          "notes": []
+        }
+      ]
+    }
+  ],
+  "blockers": [],
+  "unplaced": [],
+  "assumptions": [
+    "Every current and planned course is assumed passed."
+  ],
+  "issues": [
+    {
+      "severity": "warning",
+      "message": "Whether CIS 4301 is offered in that term isn't confirmed.",
+      "term": null
+    }
+  ],
+  "notIncluded": [
+    "Free electives: you may need more courses to reach your program's total credits."
+  ],
+  "credits": {
+    "planned": 18,
+    "earned": 31,
+    "inProgress": 13
+  }
+}
+```
+
+### PUT /api/plan
+
+Saves the choices and courses. `version` is the saved plan's (0 for the first).
+Errors: 401, 500, 400, 404, 409.
+
+Request:
+
+```json
+{
+  "version": 0,
+  "targetTerm": "Spring 2029",
+  "creditCap": 15,
+  "summer": false,
+  "locks": [
+    {
+      "courseCode": "COP3530",
+      "term": "Spring 2027"
+    }
+  ]
+}
+```
+
+Response: same shape as GET /api/plan.
+
+### POST /api/plan/validate
+
+Checks a hand-made plan.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "terms": [
+    {
+      "term": "Spring 2027",
+      "courses": [
+        "COP3530"
+      ]
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{
+  "valid": false,
+  "issues": [
+    {
+      "severity": "error",
+      "message": "…",
+      "term": "Spring 2027"
+    }
+  ]
+}
+```
+
+### POST /api/what-if
+
+Another major on a copy of the record; nothing is saved.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "programId": "uglas-soc_ba",
+  "targetTerm": "Spring 2029",
+  "creditCap": 15,
+  "summer": false
+}
+```
+
+Response:
+
+```json
+{
+  "baseline": [
+    {
+      "programId": "ugeng-cps_bscs",
+      "name": "Computer Science",
+      "status": "not_met",
+      "completedCredits": 31,
+      "inProgressCredits": 13,
+      "remainingCredits": 76,
+      "requirements": {
+        "met": 4,
+        "inProgress": 2,
+        "notMet": 7,
+        "unknown": 2
+      }
+    }
+  ],
+  "scenario": [
+    {
+      "programId": "uglas-soc_ba",
+      "name": "Sociology",
+      "status": "unknown",
+      "completedCredits": 31,
+      "inProgressCredits": 13,
+      "remainingCredits": null,
+      "requirements": {
+        "met": 4,
+        "inProgress": 2,
+        "notMet": 7,
+        "unknown": 2
+      }
+    }
+  ],
+  "currentPlan": {
+    "status": "feasible",
+    "program": {
+      "id": "ugeng-cps_bscs",
+      "name": "Computer Science"
+    },
+    "targetTerm": "Spring 2029",
+    "terms": [
+      {
+        "term": "Spring 2027",
+        "credits": 6,
+        "creditCap": 15,
+        "courses": [
+          {
+            "courseCode": "COP3530",
+            "label": "COP 3530",
+            "title": "Data Structures and Algorithm",
+            "credits": 3,
+            "why": "tracking",
+            "fills": [
+              "Major Core"
+            ],
+            "locked": false,
+            "offering": "confirmed",
+            "deadline": "Fall 2028",
+            "notes": []
+          }
+        ]
+      }
+    ],
+    "blockers": [],
+    "unplaced": [],
+    "assumptions": [
+      "Every current and planned course is assumed passed."
+    ],
+    "issues": [
+      {
+        "severity": "warning",
+        "message": "Whether CIS 4301 is offered in that term isn't confirmed.",
+        "term": null
+      }
+    ],
+    "notIncluded": [
+      "Free electives: you may need more courses to reach your program's total credits."
+    ],
+    "credits": {
+      "planned": 18,
+      "earned": 31,
+      "inProgress": 13
+    }
+  },
+  "scenarioPlan": {
+    "status": "feasible",
+    "program": {
+      "id": "uglas-soc_ba",
+      "name": "Sociology"
+    },
+    "targetTerm": "Spring 2029",
+    "terms": [
+      {
+        "term": "Spring 2027",
+        "credits": 6,
+        "creditCap": 15,
+        "courses": [
+          {
+            "courseCode": "COP3530",
+            "label": "COP 3530",
+            "title": "Data Structures and Algorithm",
+            "credits": 3,
+            "why": "tracking",
+            "fills": [
+              "Major Core"
+            ],
+            "locked": false,
+            "offering": "confirmed",
+            "deadline": "Fall 2028",
+            "notes": []
+          }
+        ]
+      }
+    ],
+    "blockers": [],
+    "unplaced": [],
+    "assumptions": [
+      "Every current and planned course is assumed passed."
+    ],
+    "issues": [
+      {
+        "severity": "warning",
+        "message": "Whether CIS 4301 is offered in that term isn't confirmed.",
+        "term": null
+      }
+    ],
+    "notIncluded": [
+      "Free electives: you may need more courses to reach your program's total credits."
+    ],
+    "credits": {
+      "planned": 18,
+      "earned": 31,
+      "inProgress": 13
+    }
+  },
+  "coursesAdded": [
+    "PSY 2012"
+  ],
+  "coursesDropped": [
+    "COP 4600"
+  ],
+  "caveats": [
+    "Credits still needed are unknown where a requirement doesn't state them."
+  ]
+}
+```
+
+### POST /api/recommendations/events
+
+Up to 100 events. Resending a requestId adds nothing. `context` is small and holds no personal data.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "requestId": "3f1b8c2e-9a44-4d5e-8b1a-0c9f7e6d5a41",
+  "scoringVersion": "scoring_v1",
+  "surveyVersion": "survey_v1",
+  "interestListVersion": "interests_v1",
+  "events": [
+    {
+      "courseCode": "COP3530",
+      "event": "shown",
+      "position": 1
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+null
+```
+
+### GET /api/recommendations/dismissed
+
+Courses whose latest feedback is not_interested.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "courseCodes": [
+    "STA2023"
+  ]
+}
+```
+
+### GET /api/conversations
+
+Newest first, up to 100.
+Errors: 401, 500.
+
+Response:
+
+```json
+[
+  {
+    "id": "conversation-1",
+    "title": "Next semester",
+    "createdAt": "2026-11-29T13:07:37.141Z",
+    "updatedAt": "2026-11-29T13:07:37.141Z"
+  }
+]
+```
+
+### POST /api/conversations
+
+201.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "title": "Next semester"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "conversation-1",
+  "title": "Next semester",
+  "createdAt": "2026-11-29T13:07:37.141Z",
+  "updatedAt": "2026-11-29T13:07:37.141Z"
+}
+```
+
+### GET /api/conversations/:id/messages
+
+The newest 50, oldest first.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+[
+  {
+    "id": "message-1",
+    "role": "user",
+    "content": "What should I take next?",
+    "sources": null,
+    "createdAt": "2026-11-29T13:07:37.142Z"
+  }
+]
+```
+
+### POST /api/conversations/:id/messages
+
+Adds the student's message only. Advisor replies use `appendMessage()` on the server.
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "content": "What should I take next?"
+}
+```
+
+Response: the saved message (201).
