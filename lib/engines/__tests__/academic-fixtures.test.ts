@@ -13,8 +13,8 @@ import type { AcademicRecord, Term } from "../schemas";
  *
  * The "findings" block at the end holds the cases where the catalog's own
  * wording and the first run's answer differed. Fixed ones are normal tests,
- * with a check that the fix doesn't overreach; the one that needs a rules
- * decision is still `it.fails`, and open questions are `it.todo`.
+ * with a check that the fix doesn't overreach; the ones still open are
+ * `it.fails`, and open questions are `it.todo`.
  */
 
 const DIR = join(__dirname, "..", "examples", "fixtures");
@@ -225,21 +225,13 @@ describe("findings from the fixtures (issue #20)", () => {
     expect(careerCredits()).toBe(6);
   });
 
+  // NOT FIXED: an attempted fix was withdrawn (README-004-009.md).
   // uglas-csc_bs electives also accept "Any 4000-level or higher CISE course,
-  // beyond the Core Requirements", which is prose the audit can't match. With
-  // courses that could close the gap that way, the answer is unknown.
-  it("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
+  // beyond the Core Requirements", which is prose. With 9 credits of such
+  // courses the audit says not_satisfied, "9 more needed", and lists them as
+  // unapplied. It can't match them, so the answer should be unknown.
+  it.fails("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
     expect(csRow(otherCiseElectives(), "required-major-electives")!.status).toBe("unknown");
-    // 6 credits can't close a 9-credit gap however the prose is read.
-    const two = otherCiseElectives();
-    two.attempts = two.attempts.filter((a) => a.courseId !== "cis4930");
-    expect(csRow(two, "required-major-electives")!.status).toBe("not_satisfied");
-    // "A similar course with prior approval" is a substitution in the record:
-    // free courses alone don't make Finance's communication row unknown.
-    const finance = load("007");
-    finance.attempts = finance.attempts.filter((a) => a.courseId !== "geb3218");
-    const talk = engine.auditProgram(finance, "ugbus-fin_bsba").requirements;
-    expect(talk.find((x) => x.requirementKey === "professional-communication-course")!.status).toBe("not_satisfied");
   });
 
   it.todo("Finance: professional-communication-course has no required_credits, so totals.required is null for every Finance student; should it be 3 (or 4)?");
