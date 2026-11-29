@@ -23,3 +23,11 @@ test("a page past the end shows the last page, not an empty list", async ({ page
   await pager.getByRole("button", { name: "Previous" }).click()
   await expect(pager).toContainText("Page 2 of 3")
 })
+
+test("the course page answers whether you can take it, and unknown says so", async ({ page }) => {
+  await page.goto("/courses/cop3530?mock=off")
+  const card = page.getByRole("region", { name: "Can I take this?" })
+  await expect(card.getByText("Unknown", { exact: true })).toBeVisible()
+  await page.goto("/courses/mac2311?mock=off")
+  await expect(card.getByText("Yes, if you pass your current courses")).toBeVisible()
+})

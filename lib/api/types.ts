@@ -245,6 +245,19 @@ export type WhatIfView = {
   caveats: string[]
 }
 
+/** "Can I take this?" for the signed-in student, decided only by the engine. */
+export type CourseEligibility = {
+  /** pending: yes, if the current courses are passed. unknown is never "yes". */
+  status: "eligible" | "pending" | "not_eligible" | "unknown"
+  /** The term it was checked for, "Spring 2027". */
+  term: string
+  reasons: string[]
+  /** What the record says about earlier attempts, or null if never attempted. */
+  taken: "passed" | "in_progress" | "no_grade" | "not_passed" | null
+  /** Whether it's offered that term, in the engine's words. */
+  offering: string
+}
+
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
 export type MeetingKind = "lecture" | "lab" | "discussion" | "exam"

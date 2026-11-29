@@ -169,7 +169,8 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
     catalogYear: input.profile.catalog_year,
     currentTerm,
     firstTerm: parseTerm(input.profile.entry_term),
-    programs: [{ programId: input.profile.program_id }],
+    // An undeclared student has a record with no program: eligibility still works for them.
+    programs: input.profile.program_id === "undeclared" ? [] : [{ programId: input.profile.program_id }],
     attempts,
     examCredits,
     electiveCredits,

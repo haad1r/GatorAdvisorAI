@@ -3,6 +3,7 @@ import type {
   ApiResult,
   Coursework,
   CourseDetail,
+  CourseEligibility,
   CourseFilters,
   CourseSearchResult,
   DegreeAudit,
@@ -72,6 +73,8 @@ export function createApiClient(transport: Transport) {
     getCourses: (filters: CourseFilters = {}) =>
       call<CourseSearchResult>({ method: "GET", path: `/api/courses${toQuery(filters)}` }),
     getCourse: (id: string) => call<CourseDetail>({ method: "GET", path: `/api/courses/${encodeURIComponent(id)}` }),
+    getEligibility: (id: string) =>
+      call<CourseEligibility>({ method: "GET", path: `/api/courses/${encodeURIComponent(id)}/eligibility` }),
 
     getDataFreshness: () => call<DataFreshness>({ method: "GET", path: "/api/meta/freshness" }),
 

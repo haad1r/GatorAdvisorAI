@@ -15,6 +15,7 @@ import { profileErrors } from "@/lib/programs"
 import { emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
+  eligibilityFixture,
   examFixture,
   examWeekStart,
   freshnessFixture,
@@ -128,6 +129,7 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/courses": (_body, query) => searchCourses(query),
   "GET /api/courses/:id": (_body, query) => getCourse(query.get("id") ?? ""),
+  "GET /api/courses/:id/eligibility": (_body, query) => ok(eligibilityFixture(query.get("id") ?? "")),
 
   /* Fixed results: they don't recompute when profile or courses change. */
   "GET /api/audit": () => ok({ ...auditFixture, recordVersion: store.coursework.version }),

@@ -79,6 +79,14 @@ export const mockTransport: Transport = async ({ method, path, body }) => {
   const query = new URLSearchParams(search)
   let handler: (typeof routes)[string] | undefined = routes[`${method} ${pathname}`]
   if (!handler) {
+    // "/api/courses/cop3530/eligibility" -> route "/api/courses/:id/eligibility".
+    const nested = /^(\/api\/courses)\/([^/]+)\/(eligibility)$/.exec(pathname)
+    if (nested) {
+      handler = routes[`${method} ${nested[1]}/:id/${nested[3]}`]
+      query.set("id", decodeURIComponent(nested[2]))
+    }
+  }
+  if (!handler) {
     // "/api/courses/cop3530" -> route "/api/courses/:id" with id in the query.
     const slash = pathname.lastIndexOf("/")
     const idRoute: (typeof routes)[string] | undefined = routes[`${method} ${pathname.slice(0, slash)}/:id`]

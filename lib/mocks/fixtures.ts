@@ -2,7 +2,7 @@
  * Synthetic data only. No real students, transcripts or grades.
  */
 
-import type { Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
@@ -74,6 +74,18 @@ export function importPreviewFixture(document: ImportDocument): ImportPreview {
     ],
     facts: {},
     warnings: ["A transcript doesn't show AP, IB or other exam credit, or a Florida AA. The degree audit does."],
+  }
+}
+
+/** Made up: COP 3530 can't be checked, everything else is open once this term is passed. */
+export function eligibilityFixture(id: string): CourseEligibility {
+  const unknown = id === "cop3530"
+  return {
+    status: unknown ? "unknown" : "pending",
+    term: "Spring 2027",
+    reasons: [unknown ? "Part of this course's prerequisite couldn't be read from the catalog." : "Counts if your current courses are passed."],
+    taken: null,
+    offering: "In the published Spring 2027 schedule.",
   }
 }
 
