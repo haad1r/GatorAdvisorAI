@@ -121,13 +121,66 @@ describe("findings for the engine owner (issue #20)", () => {
     term: { season: "spring", year: 2026 },
   });
 
+  // The inputs of the findings below. They are built here, and checked by a
+  // normal test, because an it.fails stays green when anything in it throws.
+  const withMas4105 = () => {
+    const r = load("009");
+    r.attempts.push(passed("z1", "mas4105", 4));
+    return r;
+  };
+  const apStatsThreeOnly = () => {
+    const r = load("008");
+    r.attempts = [];
+    r.examCredits = r.examCredits.filter((e) => e.awardId === "ap-statistics-3-5");
+    return r;
+  };
+  const mixedPhysics = () => {
+    const r = load("004");
+    r.attempts = [passed("z1", "phy2048", 3), passed("z2", "phy2053l", 1)];
+    return r;
+  };
+  const OTHER_CISE = ["cap4770", "cnt4007", "cis4930"];
+  const otherCiseElectives = () => {
+    const r = load("005");
+    r.attempts = r.attempts.filter((a) => !["eel3701c", "eel4744c", "cis4905"].includes(a.courseId));
+    r.attempts.push(...OTHER_CISE.map((id, i) => passed(`z${i + 1}`, id, 3)));
+    return r;
+  };
+  const csRow = (r: AcademicRecord, key: string) =>
+    engine.auditProgram(r, "uglas-csc_bs").requirements.find((x) => x.requirementKey === key);
+  // The career readiness rows the degree waits on, as the audit reports them.
+  const CAREER = ["career-readiness-requirement", "explore", "enrich", "apply", "advance"];
+  const careerCredits = () =>
+    engine
+      .auditProgram(load("007"), "ugbus-fin_bsba")
+      .requirements.filter((r) => r.countsTowardDegree && CAREER.includes(r.requirementKey))
+      .reduce((s, r) => s + (r.required.credits ?? 0), 0);
+
+  it("preconditions: the findings' inputs are what they claim to be", () => {
+    const held = (r: AcademicRecord) => r.attempts.map((a) => a.courseId);
+    for (const id of ["sta4241", "cop4600", "sta3100", "mas4105", ...OTHER_CISE])
+      expect(catalog.courses[id], id).toBeDefined();
+
+    expect(held(withMas4105())).toEqual(expect.arrayContaining(["mas4105", "sta4210", "sta4322"]));
+    expect(held(withMas4105())).not.toContain("mas3114");
+    expect(held(load("005"))).toEqual(expect.arrayContaining(["cda3101", "cop3530"]));
+    expect(apStatsThreeOnly().examCredits.map((e) => [e.courseIds, e.score])).toEqual([[["sta2023"], 3]]);
+    // Each of these throws on a malformed record.
+    expect(() => engine.eligibility(withMas4105(), "sta4241", spring)).not.toThrow();
+    expect(() => engine.eligibility(load("005"), "cop4600", spring)).not.toThrow();
+    expect(() => engine.eligibility(apStatsThreeOnly(), "sta3100", spring)).not.toThrow();
+
+    expect(csRow(mixedPhysics(), "select-one")).toBeDefined();
+    expect(csRow(otherCiseElectives(), "required-major-electives")).toBeDefined();
+    // At least the header's 6 credits are found, double counted or not.
+    expect(careerCredits()).toBeGreaterThanOrEqual(6);
+  });
+
   // data/catalog/requisites.csv, sta4241: "STA 4322 and STA 4210 and
   // ( MAS 3114 or 4105 )." The bare "4105" is stored as unparsed text, not
   // mas4105, so a student with MAS 4105 gets "unknown".
   it.fails("STA 4241: MAS 4105 satisfies 'MAS 3114 or 4105'", () => {
-    const r = load("009");
-    r.attempts.push(passed("z1", "mas4105", 4));
-    expect(engine.eligibility(r, "sta4241", spring).status).toBe("eligible");
+    expect(engine.eligibility(withMas4105(), "sta4241", spring).status).toBe("eligible");
   });
 
   // cop4600: "CDA 3101 and COP 3530 ; knowledge of C or C++ recommended."
@@ -141,13 +194,10 @@ describe("findings for the engine owner (issue #20)", () => {
   // with a minimum grade of B-) or (AP statistics score of 4 or 5)." AP score
   // 3 grants STA 2023 (exam_credit/awards.csv), and the engine lets exam
   // credit meet any minimum grade, so a score of 3 reads as eligible although
-  // the same sentence asks for a 4 or 5.
+  // the same sentence asks for a 4 or 5. "Exam credit counts as met" is the
+  // engine's documented rule; that this sentence overrides it is our reading.
   it.fails("STA 3100: AP Statistics score 3 is not enough", () => {
-    const r = load("008");
-    r.attempts = [];
-    r.examCredits = r.examCredits.filter((e) => e.awardId === "ap-statistics-3-5");
-    expect(r.examCredits.map((e) => e.score)).toEqual([3]);
-    expect(engine.eligibility(r, "sta3100", spring).status).not.toBe("eligible");
+    expect(engine.eligibility(apStatsThreeOnly(), "sta3100", spring).status).not.toBe("eligible");
   });
 
   // uglas-csc_bs "select-one" is a 4-credit pool over PHY 2048, 2048L, 2053,
@@ -155,10 +205,7 @@ describe("findings for the engine owner (issue #20)", () => {
   // PHY 2053L or PHY 2048 / PHY 2048L"), but the pool accepts a mixed pair
   // (and PHY 2053's 4 credits alone). select-one-2 has the same shape.
   it.fails("CS physics: PHY 2048 with the PHY 2053 lab is not one of the choices", () => {
-    const r = load("004");
-    r.attempts = [passed("z1", "phy2048", 3), passed("z2", "phy2053l", 1)];
-    const row = engine.auditProgram(r, "uglas-csc_bs").requirements.find((x) => x.requirementKey === "select-one")!;
-    expect(row.status).not.toBe("satisfied");
+    expect(csRow(mixedPhysics(), "select-one")!.status).not.toBe("satisfied");
   });
 
   // ugbus-fin_bsba: the 6-credit "Career Readiness Requirement" header says
@@ -167,10 +214,7 @@ describe("findings for the engine owner (issue #20)", () => {
   // are counting rows, so the 6 credits are required twice, and the header
   // (no course list) stays unknown for a student who finished all phases.
   it.fails("Finance: career readiness credits are required once, not twice", () => {
-    const keys = ["career-readiness-requirement", "explore", "enrich", "apply", "advance"];
-    const rows = catalog.programs["ugbus-fin_bsba"].requirements.filter((g) => keys.includes(g.key));
-    expect(rows).toHaveLength(5);
-    expect(rows.reduce((s, g) => s + (g.requiredCredits ?? 0), 0)).toBe(6);
+    expect(careerCredits()).toBe(6);
   });
 
   // uglas-csc_bs electives also accept "Any 4000-level or higher CISE course,
@@ -178,11 +222,7 @@ describe("findings for the engine owner (issue #20)", () => {
   // courses the audit says not_satisfied, "9 more needed", and lists them as
   // unapplied. It can't match them, so the answer should be unknown.
   it.fails("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
-    const r = load("005");
-    r.attempts = r.attempts.filter((a) => !["eel3701c", "eel4744c", "cis4905"].includes(a.courseId));
-    r.attempts.push(passed("z1", "cap4770", 3), passed("z2", "cnt4007", 3), passed("z3", "cis4930", 3));
-    const row = engine.auditProgram(r, "uglas-csc_bs").requirements.find((x) => x.requirementKey === "required-major-electives")!;
-    expect(row.status).toBe("unknown");
+    expect(csRow(otherCiseElectives(), "required-major-electives")!.status).toBe("unknown");
   });
 
   it.todo("Finance: professional-communication-course has no required_credits, so totals.required is null for every Finance student; should it be 3 (or 4)?");
