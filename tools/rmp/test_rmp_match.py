@@ -56,19 +56,36 @@ class MatchOne(unittest.TestCase):
         method, p, _ = match_one("Jordan Q Example", DEPTS, PROFS)
         self.assertEqual((method, p.legacy_id), ("first_last", 2))
 
-    def test_nickname_prefix(self):
-        method, p, _ = match_one("Jon Martin", DEPTS, PROFS)
+    def test_nickname_in_the_same_department(self):
+        method, p, _ = match_one("Jon Martin", {"Geology"}, PROFS)
         self.assertEqual((method, p.legacy_id), ("nickname", 11))
-        method, p, _ = match_one("Patricia Lee", DEPTS, PROFS)
+        method, p, _ = match_one("Patricia Lee", {"English"}, PROFS)
         self.assertEqual((method, p.legacy_id), ("nickname", 8))
 
-    def test_one_letter_typo(self):
-        method, p, _ = match_one("Agness Leslie", DEPTS, PROFS)
-        self.assertEqual((method, p.legacy_id), ("nickname", 12))
+    def test_nickname_in_another_department_is_not_matched(self):
+        profs = PROFS + [prof(80, "Ed", "Quillfeather", "English"), prof(81, "Dave", "Brambleton", "Languages")]
+        for name, dept in (("Edward Quillfeather", "Music"), ("David Brambleton", "Education"),
+                           ("Jon Martin", "Physics")):
+            self.assertEqual(match_one(name, {dept}, profs)[:2], ("none", None), f"{name} in {dept}")
 
-    def test_doubled_letter_matches_in_any_department(self):
+    def test_two_different_full_names_never_match(self):
+        profs = PROFS + [prof(82, "Patricia", "Okonkwo"), prof(83, "Samantha", "Velasquez"),
+                         prof(84, "Alejandro", "Thistle")]
+        for name in ("Patrick Okonkwo", "Samuel Velasquez", "Alexandra Thistle"):
+            self.assertEqual(match_one(name, DEPTS, profs)[:2], ("none", None), name)
+
+    def test_two_short_forms_of_one_name(self):
+        profs = PROFS + [prof(85, "Bill", "Harrowgate")]
+        method, p, _ = match_one("Will Harrowgate", DEPTS, profs)
+        self.assertEqual((method, p.legacy_id), ("nickname", 85))
+
+    def test_doubled_letter_typo_needs_the_department(self):
+        method, p, _ = match_one("Agness Leslie", {"History"}, PROFS)
+        self.assertEqual((method, p.legacy_id), ("nickname", 12))
+        self.assertEqual(match_one("Agness Leslie", {"Music"}, PROFS)[:2], ("none", None))
         profs = PROFS + [prof(70, "Randall", "Switt", "Engineering")]
-        method, p, _ = match_one("Randal Switt", {"History"}, profs)
+        self.assertEqual(match_one("Randal Switt", {"History"}, profs)[:2], ("none", None))
+        method, p, _ = match_one("Randal Switt", {"Mechanical Engineering"}, profs)
         self.assertEqual((method, p.legacy_id), ("nickname", 70))
 
     def test_other_one_letter_difference_is_a_different_person(self):

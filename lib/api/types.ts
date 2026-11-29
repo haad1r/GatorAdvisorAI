@@ -240,7 +240,7 @@ export type CourseFilters = {
   genEd?: GenEdArea | Quest
   /** Exact credit count. */
   credits?: number
-  /** 1-based. */
+  /** 1-based. A page past the end returns the last page, and the reply's `page` says which one. */
   page?: number
 }
 

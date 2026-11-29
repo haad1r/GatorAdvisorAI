@@ -200,24 +200,27 @@ def load_professors(path: Path) -> list[Professor]:
     return list(seen.values())
 
 
-# Common English short forms. A first name matches another only if they're
-# equal, in the same group here, or differ only by a doubled letter.
-NICKNAME_GROUPS = [
-    {"abby", "abigail"}, {"alex", "alexander", "alexandre", "alexandra", "alejandro"},
-    {"andy", "andrew"}, {"ben", "benjamin"}, {"becky", "rebecca"}, {"bill", "will", "william"},
-    {"bob", "rob", "robert", "bobby"}, {"charlie", "chuck", "charles"}, {"chris", "christopher"},
-    {"cindy", "cynthia"}, {"dan", "danny", "daniel"}, {"dave", "david"}, {"debbie", "deborah"},
-    {"don", "donald"}, {"doug", "douglas"}, {"ed", "eddie", "edward"}, {"fred", "frederick"},
-    {"geoff", "geoffrey"}, {"greg", "gregory"}, {"jake", "jacob"}, {"jeff", "jeffrey"},
-    {"jen", "jenn", "jenny", "jennifer"}, {"jessi", "jessie", "jessica"}, {"jim", "jimmy", "james"},
-    {"joe", "joseph"}, {"jon", "jonathan"}, {"josh", "joshua"},
-    {"kate", "katie", "kathy", "kathe", "katherine", "kathryn"}, {"ken", "kenneth"},
-    {"larry", "lawrence"}, {"liz", "beth", "elizabeth"}, {"matt", "matthew"}, {"max", "maxwell"},
-    {"meg", "megan"}, {"mike", "michael"}, {"nate", "nathan", "nathaniel"}, {"nick", "nicholas"},
-    {"pat", "patrick", "patricia"}, {"phil", "philip", "phillip"}, {"ray", "raymond"}, {"rich", "rick", "richard"}, {"ron", "ronald"},
-    {"sam", "samuel", "samantha"}, {"steve", "stephen", "steven"}, {"sue", "susan"},
-    {"ted", "theodore"}, {"tim", "timothy"}, {"tom", "thomas"}, {"tony", "anthony"}, {"zach", "zachary"},
-]
+# Full name -> its common English short forms. A short form can stand for
+# several full names ("pat"), but two full names never match each other:
+# Patrick isn't Patricia.
+NICKNAMES = {
+    "abigail": {"abby"}, "alexander": {"alex"}, "alexandra": {"alex"}, "alexandre": {"alex"},
+    "alejandro": {"alex"}, "andrew": {"andy"}, "benjamin": {"ben"}, "rebecca": {"becky"},
+    "william": {"bill", "will"}, "robert": {"bob", "bobby", "rob"}, "charles": {"charlie", "chuck"},
+    "christopher": {"chris"}, "cynthia": {"cindy"}, "daniel": {"dan", "danny"}, "david": {"dave"},
+    "deborah": {"debbie"}, "donald": {"don"}, "douglas": {"doug"}, "edward": {"ed", "eddie"},
+    "frederick": {"fred"}, "geoffrey": {"geoff"}, "gregory": {"greg"}, "jacob": {"jake"},
+    "jeffrey": {"jeff"}, "jennifer": {"jen", "jenn", "jenny"}, "jessica": {"jessi", "jessie"},
+    "james": {"jim", "jimmy"}, "joseph": {"joe"}, "jonathan": {"jon"}, "joshua": {"josh"},
+    "katherine": {"kate", "kathe", "kathy", "katie"}, "kathryn": {"kate", "kathe", "kathy", "katie"},
+    "kenneth": {"ken"}, "lawrence": {"larry"}, "elizabeth": {"beth", "liz"}, "matthew": {"matt"},
+    "maxwell": {"max"}, "megan": {"meg"}, "michael": {"mike"}, "nathan": {"nate"},
+    "nathaniel": {"nate"}, "nicholas": {"nick"}, "patrick": {"pat"}, "patricia": {"pat"},
+    "philip": {"phil"}, "phillip": {"phil"}, "raymond": {"ray"}, "richard": {"rich", "rick"}, "ronald": {"ron"},
+    "samuel": {"sam"}, "samantha": {"sam"}, "stephen": {"steve"}, "steven": {"steve"},
+    "susan": {"sue"}, "theodore": {"ted"}, "timothy": {"tim"}, "thomas": {"tom"},
+    "anthony": {"tony"}, "zachary": {"zach"},
+}
 
 
 def _undouble(name: str) -> str:
@@ -225,17 +228,19 @@ def _undouble(name: str) -> str:
 
 
 def first_names_compatible(a: str, b: str) -> bool:
-    """Same person, written differently? Nickname pairs ("greg" / "gregory")
-    or a doubled letter ("agness" / "agnes", "randal" / "randall").
-    Initials, prefixes ("jin" / "jingjing") and close names ("jin" / "jie",
-    "donald" / "ronald") don't count: with common last names they attach
-    someone else's rating.
-    """
-    if not a or not b or a == b:
-        return bool(a) and a == b
-    if any(a in g and b in g for g in NICKNAME_GROUPS):
+    """Could these be the same person's first name? A full name and one of
+    its short forms ("gregory" / "greg"), two short forms of one full name
+    ("bill" / "will"), or a doubled letter ("agness" / "agnes", "phillip" /
+    "philip"). Two different full names ("patrick" / "patricia"), initials,
+    prefixes ("jin" / "jingjing") and close names ("donald" / "ronald") don't
+    count. A match also needs the same department (see match_one)."""
+    if not a or not b:
+        return False
+    if a == b or _undouble(a) == _undouble(b):
         return True
-    return _undouble(a) == _undouble(b)
+    if b in NICKNAMES.get(a, ()) or a in NICKNAMES.get(b, ()):
+        return True
+    return any(a in shorts and b in shorts for shorts in NICKNAMES.values())
 
 
 # RMP department labels too broad to say two people work in the same place.
@@ -275,8 +280,9 @@ def match_one(
     """Returns (method, professor or None, candidates considered).
 
     Tries, in order: exact full name; same first name and last name with
-    middle names ignored; a nickname or doubled-letter typo of the first name
-    and the same last name. Any other first-name difference is a different
+    middle names ignored; a nickname or doubled-letter typo of the first name,
+    the same last name and the same department ("Ed White" in English is not
+    "Edward White" in Music). Any other first-name difference is a different
     person ("kenji" / "keiji"), even in the same department, so it gets no
     rating. Several candidates are narrowed by department. RMP often lists
     one person twice: identical full names resolve to the profile with the
@@ -316,7 +322,7 @@ def match_one(
     tiers = [
         ("exact", [p for p in pool if p.full == name]),
         ("first_last", [p for p in pool if first_of(p) == tokens[0] and fits(p)]),
-        ("nickname", [p for p in pool if first_names_compatible(first_of(p), tokens[0]) and fits(p)]),
+        ("nickname", [p for p in pool if first_names_compatible(first_of(p), tokens[0]) and fits(p) and in_dept(p)]),
     ]
 
     for method, found in tiers:

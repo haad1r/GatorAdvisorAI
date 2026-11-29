@@ -12,3 +12,14 @@ test("a new search shows loading, never the previous search's results", async ({
   await expect(previous).toHaveCount(0)
   await expect(page.locator('a[href="/courses/mac2311"]')).toBeVisible({ timeout: 10_000 })
 })
+
+test("a page past the end shows the last page, not an empty list", async ({ page }) => {
+  // 45 preview courses at the 3000 level: 3 pages of 20.
+  await page.goto("/courses?level=3000&page=99&mock=off")
+  const pager = page.getByRole("navigation", { name: "Result pages" })
+  await expect(pager).toContainText("Page 3 of 3")
+  await expect(page.getByText("45 courses · showing 41–45")).toBeVisible()
+  await expect(pager.getByRole("button", { name: "Next" })).toBeDisabled()
+  await pager.getByRole("button", { name: "Previous" }).click()
+  await expect(pager).toContainText("Page 2 of 3")
+})
