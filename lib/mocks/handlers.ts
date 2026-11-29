@@ -1,6 +1,9 @@
 import type {
   ApiError,
   ApiResult,
+  ChatMessage,
+  Conversation,
+  RecommendationEventBatch,
   Coursework,
   PlanRequest,
   Profile,
@@ -36,6 +39,8 @@ type Store = {
   coursework: Coursework
   survey: SurveySubmission | null
   plan: { version: number; request: PlanRequest } | null
+  dismissed: Set<string>
+  conversations: (Conversation & { messages: ChatMessage[] })[]
 }
 
 let store: Store = freshStore()
@@ -46,6 +51,8 @@ function freshStore(): Store {
     coursework: courseworkFixture,
     survey: surveyFixture,
     plan: null,
+    dismissed: new Set<string>(),
+    conversations: [],
   })
 }
 
@@ -166,11 +173,43 @@ export const routes: Record<string, Handler> = {
       coursework: { ...emptyCoursework(), version: store.coursework.version + 1 },
       survey: null,
       plan: null,
+      dismissed: new Set(),
+      conversations: [],
     }
     return ok(null)
   },
 
   "GET /api/coursework": () => ok(store.coursework),
+
+  "POST /api/recommendations/events": (body) => {
+    for (const e of (body as RecommendationEventBatch).events) {
+      if (e.event === "not_interested") store.dismissed.add(e.courseCode)
+      else if (e.event === "liked" || e.event === "added_to_plan") store.dismissed.delete(e.courseCode)
+    }
+    return ok(null)
+  },
+  "GET /api/recommendations/dismissed": () => ok({ courseCodes: [...store.dismissed].sort() }),
+
+  "GET /api/conversations": () => ok(store.conversations.map(({ id, title, createdAt, updatedAt }) => ({ id, title, createdAt, updatedAt }))),
+  "POST /api/conversations": (body) => {
+    const now = new Date().toISOString()
+    const conversation = { id: `conversation-${store.conversations.length + 1}`, title: (body as { title?: string }).title ?? "", createdAt: now, updatedAt: now }
+    store.conversations.unshift({ ...conversation, messages: [] })
+    return ok(conversation)
+  },
+  "GET /api/conversations/:id/messages": (_body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    return found ? ok(found.messages) : fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+  },
+  "POST /api/conversations/:id/messages": (body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    if (!found) return fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+    const content = (body as { content?: string }).content?.trim() ?? ""
+    if (!content) return invalid({ content: ["Write a message."] })
+    const message = { id: `message-${found.messages.length + 1}`, role: "user" as const, content, sources: null, createdAt: new Date().toISOString() }
+    found.messages.push(message)
+    return ok(message)
+  },
 
   "GET /api/plan": () =>
     ok({

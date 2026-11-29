@@ -258,6 +258,33 @@ export type CourseEligibility = {
   offering: string
 }
 
+/* Storage for the recommendation service (#11) and the advisor (#10). */
+
+export type RecommendationEventName = "shown" | "liked" | "disliked" | "not_interested" | "added_to_plan"
+
+export type RecommendationEventBatch = {
+  /** A UUID chosen by the caller. Resending the same one adds nothing. */
+  requestId: string
+  scoringVersion: string
+  surveyVersion?: string | null
+  interestListVersion?: string | null
+  events: {
+    /** "COP3530" */
+    courseCode: string
+    event: RecommendationEventName
+    /** Where it appeared in the list shown, from 1. */
+    position?: number | null
+    /** Small caller-defined details. No personal information. */
+    context?: Record<string, unknown>
+  }[]
+}
+
+export type Conversation = { id: string; title: string; createdAt: string; updatedAt: string }
+
+export type ChatRole = "user" | "assistant" | "tool"
+
+export type ChatMessage = { id: string; role: ChatRole; content: string; sources: unknown; createdAt: string }
+
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
 export type MeetingKind = "lecture" | "lab" | "discussion" | "exam"

@@ -1,6 +1,9 @@
 import type {
   ApiRequest,
   ApiResult,
+  ChatMessage,
+  Conversation,
+  RecommendationEventBatch,
   Coursework,
   CourseDetail,
   CourseEligibility,
@@ -68,6 +71,17 @@ export function createApiClient(transport: Transport) {
     savePlan: (version: number, request: PlanRequest) =>
       call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
     whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
+
+    recordRecommendationEvents: (batch: RecommendationEventBatch) =>
+      call<null>({ method: "POST", path: "/api/recommendations/events", body: batch }),
+    getDismissedCourses: () => call<{ courseCodes: string[] }>({ method: "GET", path: "/api/recommendations/dismissed" }),
+
+    getConversations: () => call<Conversation[]>({ method: "GET", path: "/api/conversations" }),
+    startConversation: (title?: string) => call<Conversation>({ method: "POST", path: "/api/conversations", body: { title } }),
+    getMessages: (conversationId: string) =>
+      call<ChatMessage[]>({ method: "GET", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages` }),
+    sendMessage: (conversationId: string, content: string) =>
+      call<ChatMessage>({ method: "POST", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages`, body: { content } }),
 
     /** #21 /courses. Provisional shape (ours). */
     getCourses: (filters: CourseFilters = {}) =>
