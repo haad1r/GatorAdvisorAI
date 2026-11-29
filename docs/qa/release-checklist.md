@@ -107,10 +107,11 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - Residency, upper-division and other prose rules are not checked. Requirement minimum grades are not in the data.
 - The planner is greedy, plans requirement courses only, and its credit defaults are unconfirmed against UF policy.
 - Fixtures have not had the second-person review the engine notes ask for.
+- PR #44 (not on main) records six places where the engine or data disagrees with the catalog, including eligibility and Finance credit totals. Fixes are in progress; confirm they merged before release.
 
 **Product** (main)
 - Only `/api/profile` is real. Plan, Recommendations and Advisor are placeholders; upload is disabled.
-- No schedule builder, advisor or recommendations on any branch as a usable feature.
+- No schedule builder, advisor or recommendations on any branch as a usable feature. PR #43 adds a schedule engine only, and it cannot schedule real classes without meeting times.
 - Onboarding uses placeholder majors.
 
 **Policy**

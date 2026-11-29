@@ -6,6 +6,7 @@ Owner: `haad1r`. Written 2026-11-29 against `main` at `3f165f8`.
 
 - **main** runs on mocks. The only real route is `/api/profile`. Plan, Recommendations and Advisor are placeholder pages, and transcript upload is disabled.
 - **api-live** (`origin/feat/api-live` at `76ff7a1`) adds real routes for most of the journey. It is **not merged**, has no PR and has no CI run. Tests marked "api-live" are not on `main`.
+- **PR #43** (schedule engine) and **PR #44** (academic fixtures) add engine tests that are **not on `main`**. #44 is to be admin-merged by the team lead; #43 is undecided.
 - **No automated test signs in**, and no test runs the whole journey. Real sign-in needs a Clerk test user.
 - CI runs lint, types, `npm test` and the build. It does **not** run Playwright (`e2e/`), the Python tests or tests that need `LIVE_DB=1`. The database schema checks run only when `supabase/` changes.
 - Last CI run on `main`: 185 unit tests in 11 files passed. No tests were run to write this plan.
@@ -26,10 +27,10 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 |---|---|---|---|
 | J1 | Sign in and onboard | Partial: `e2e/auth-boundary.spec.ts` (forms render, expired and forbidden messages); profile route tests on api-live only | Clerk test user; real majors in onboarding; `@ufl.edu` restriction |
 | J2 | Import and correct a transcript | None on main; api-live: `e2e/import.spec.ts`, `lib/transcript/*.test.ts`, `app/api/import/parse/route.test.ts`, `app/api/coursework/route.test.ts` | api-live merge (#9) |
-| J3 | Degree audit | Engine: `lib/engines/__tests__/{audit,fixtures,coverage,tracking}.test.ts`; page: axe only (`e2e/accessibility.spec.ts`); api-live: `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts` | api-live merge |
+| J3 | Degree audit | Engine: `lib/engines/__tests__/{audit,fixtures,coverage,tracking}.test.ts`; page: axe only (`e2e/accessibility.spec.ts`); api-live: `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts`; #44 (not on main): `lib/engines/__tests__/academic-fixtures.test.ts` | api-live merge; #44 merge and its mismatch fixes |
 | J4 | Recommendations | Scorer only: `lib/engines/recommendations/scoring.check.ts` (not run by `npm test`); PR #36 adds synthetic tests | No ranking API or screen (#11); survey API; PR #36 |
 | J5 | Plan | Engine: `lib/engines/__tests__/planner.test.ts`; api-live: `e2e/plan.spec.ts`, `app/api/plan/route.test.ts` | api-live merge |
-| J6 | Schedule | Mock view: `e2e/loading-failures.spec.ts`; api-live: `app/api/schedule/route.test.ts` (read only) | No schedule builder or open issue for it |
+| J6 | Schedule | Mock view: `e2e/loading-failures.spec.ts`; api-live: `app/api/schedule/route.test.ts` (read only); #43 (not on main): `lib/engines/schedule/__tests__/{conflicts,generate,registration,regressions}.test.ts`, synthetic meeting times | #43 undecided; no meeting-time data, API, UI or open issue |
 | J7 | Advisor | PR #37 only: `lib/ai/synthetic-*.test.ts` | No advisor API, screen or provider call (#10) |
 
 ### J1. Sign in and onboard
@@ -75,13 +76,13 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 |---|---|---|---|
 | E1 | Failed save keeps edits | None on main for coursework (UI behaviour exists, untested); api-live: `app/api/coursework/route.test.ts`; DB atomicity: `supabase/tests/schema_checks.sql` | Real run needs api-live |
 | E2 | Failed import | api-live: `e2e/import.spec.ts`, `lib/transcript/parse.test.ts` | api-live merge |
-| E3 | Unknown eligibility | `lib/engines/__tests__/eligibility.test.ts`, `schemas.test.ts`; api-live: `app/api/courses/[id]/eligibility/route.test.ts` | Screen needs api-live |
+| E3 | Unknown eligibility | `lib/engines/__tests__/eligibility.test.ts`, `schemas.test.ts`; api-live: `app/api/courses/[id]/eligibility/route.test.ts`; #44 (not on main): `academic-fixtures.test.ts`; #43 (not on main): `registration.test.ts` | Screen needs api-live; #44 records cases where eligibility is wrong (fixes in progress) |
 | E4 | Stale write | `supabase/tests/schema_checks.sql`; api-live: `lib/server/ownership.live.test.ts`, `app/api/plan/route.test.ts`; no e2e of the Import banner | api-live merge |
 | E5 | Two-user isolation | `supabase/tests/schema_checks.sql` (database only); api-live: `lib/server/ownership.live.test.ts` (`LIVE_DB=1`), conversation route tests | api-live merge; two test users |
 | E6 | Account deletion | `e2e/settings.spec.ts` (mock); cascade: `schema_checks.sql`; api-live: `app/api/account/route.test.ts`, `ownership.live.test.ts` | api-live merge; real Clerk user |
 | E7 | Mobile | `e2e/navigation.spec.ts` (375px, no sideways scroll); most specs also run at 375px | Not in CI |
 | E8 | Keyboard only | Skip link and menu Escape: `e2e/navigation.spec.ts`; axe: `e2e/accessibility.spec.ts` | No full keyboard journey; axe skips sign-in, onboarding, plan, recommendations, advisor on main |
-| E9 | No valid plan or schedule | Plan: `planner.test.ts`; api-live: `e2e/plan.spec.ts`. Schedule: none | Schedule builder |
+| E9 | No valid plan or schedule | Plan: `planner.test.ts`; api-live: `e2e/plan.spec.ts`. Schedule, #43 (not on main): `generate.test.ts` | Schedule builder API and UI; meeting-time data |
 | E10 | Stale results | Versions: `planner.test.ts`, api-live plan route test; PR #37: `synthetic-flow.test.ts` | Advisor, recommendations |
 | E11 | AI timeout and fallback | PR #37 only (synthetic) | #10 |
 | E12 | Usage exhausted | Mock `quota` panel: `e2e/loading-failures.spec.ts`; api-live: conversation route tests; `ai-storage` branch: `schema_checks.sql` | #10; `feat/ai-storage` merge (#42) |
