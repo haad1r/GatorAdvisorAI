@@ -138,6 +138,19 @@ export type Coursework = {
   facts: CourseworkFacts
 }
 
+export type ImportDocument = "degree_audit" | "transcript"
+
+/** What an uploaded PDF contains, for the student to check. Nothing is saved until they save it. */
+export type ImportPreview = {
+  document: ImportDocument
+  rows: CourseworkRow[]
+  electiveCredits: ElectiveCreditRow[]
+  /** Only what the document states; a missing fact stays unknown. */
+  facts: Partial<CourseworkFacts>
+  /** What the student should check, and what this document can't include. */
+  warnings: string[]
+}
+
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
 export type MeetingKind = "lecture" | "lab" | "discussion" | "exam"
