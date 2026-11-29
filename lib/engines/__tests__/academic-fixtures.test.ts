@@ -1,0 +1,191 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { createAcademicEngine } from "..";
+import { loadCatalog } from "../catalog/load";
+import type { AcademicRecord, Term } from "../schemas";
+
+/**
+ * Issue #20: hand-worked fixtures 004 to 009 (Computer Science BS, Finance
+ * BSBA, Statistics minor). The expected values were derived from the CSVs
+ * before the engine ran; the arithmetic is in
+ * examples/fixtures/README-004-009.md.
+ *
+ * The "findings" block at the end holds cases where the catalog's own wording
+ * and the engine's answer differ. Those are written as the answer a person
+ * would give (`it.fails`), or as a question (`it.todo`), for the engine owner.
+ */
+
+const DIR = join(__dirname, "..", "examples", "fixtures");
+const catalog = loadCatalog(join(__dirname, "..", "..", "..", "data"));
+const engine = createAcademicEngine(catalog);
+const read = (f: string): unknown => JSON.parse(readFileSync(join(DIR, f), "utf8"));
+
+type RequirementCase = { status: string; applied: string[]; pending: string[]; remainingTotal?: number; reasonCodes?: string[] };
+type TrackingCase = { currentSemester: number; status: string; milestones: Record<string, string>; nextDeadline: unknown };
+type Expected = {
+  record: string;
+  summary: string;
+  audit: Record<string, { overallStatus: string; totals: Record<string, number | null>; requirements: Record<string, RequirementCase>; unapplied: string[] }>;
+  student: {
+    credits: { earned: number; inProgress: number };
+    gpa: { uf_cumulative: number; gradePoints: number; gpaHours: number };
+    sharedCourses: string[];
+    unknownKeys: string[];
+  };
+  tracking: { untracked?: string[] } & Record<string, TrackingCase | string[] | undefined>;
+  eligibility: { course: string; term: Term; status: string; taken: string; offering: string }[];
+};
+
+const NAMES = ["student-004", "student-005", "student-006", "student-007", "student-008", "student-009"];
+
+for (const name of NAMES) {
+  const expected = read(`${name}.expected.json`) as Expected;
+  const record = read(expected.record);
+
+  describe(`${name}: ${expected.summary.split(":")[0]}`, () => {
+    const audit = engine.audit(record);
+
+    it("audit", () => {
+      expect(audit.programs.map((p) => p.programId)).toEqual(Object.keys(expected.audit));
+      for (const [pid, want] of Object.entries(expected.audit)) {
+        const a = audit.programs.find((p) => p.programId === pid)!;
+        expect(a.overallStatus, pid).toBe(want.overallStatus);
+        expect({
+          required: a.totals.required.credits,
+          completed: a.totals.completed.credits,
+          inProgress: a.totals.inProgress.credits,
+          remaining: a.totals.remaining.credits,
+        }).toEqual(want.totals);
+        // Every requirement group of the program has a hand-worked answer.
+        expect(a.requirements.map((r) => r.requirementKey).sort()).toEqual(Object.keys(want.requirements).sort());
+        for (const [key, w] of Object.entries(want.requirements)) {
+          const r = a.requirements.find((x) => x.requirementKey === key)!;
+          expect(r.status, key).toBe(w.status);
+          expect(r.appliedCourses.map((c) => c.courseId), key).toEqual(w.applied);
+          expect(r.pendingCourses.map((c) => c.courseId), key).toEqual(w.pending);
+          if (w.remainingTotal !== undefined) expect(r.remainingOptions.total, key).toBe(w.remainingTotal);
+          for (const code of w.reasonCodes ?? []) expect(r.reasons.map((x) => x.code), key).toContain(code);
+        }
+        expect(a.unappliedCourses.map((c) => c.courseId).sort()).toEqual([...want.unapplied].sort());
+      }
+    });
+
+    it("credits, GPA, shared courses, unknowns", () => {
+      const s = expected.student;
+      expect(audit.credits).toEqual(s.credits);
+      const gpa = audit.gpa.find((g) => g.kind === "uf_cumulative")!;
+      expect(gpa.value).toBe(s.gpa.uf_cumulative);
+      expect(gpa.gradePoints).toBeCloseTo(s.gpa.gradePoints, 9);
+      expect(gpa.gpaHours).toBe(s.gpa.gpaHours);
+      expect(audit.sharedCourses.map((c) => c.courseId)).toEqual(s.sharedCourses);
+      expect(audit.unknowns.map((u) => u.requirementKey)).toEqual(s.unknownKeys);
+    });
+
+    it("tracking", () => {
+      const t = engine.tracking(record);
+      const { untracked, ...programs } = expected.tracking;
+      if (untracked) expect(t.untracked.map((u) => u.programId)).toEqual(untracked);
+      expect(t.programs.map((p) => p.programId)).toEqual(Object.keys(programs));
+      for (const [pid, w] of Object.entries(programs)) {
+        const want = w as TrackingCase;
+        const p = t.programs.find((x) => x.programId === pid)!;
+        expect(p.currentSemester).toBe(want.currentSemester);
+        expect(p.status).toBe(want.status);
+        for (const [i, status] of Object.entries(want.milestones))
+          expect(p.milestones[Number(i)].status, `milestone ${i}: ${p.milestones[Number(i)].rawText}`).toBe(status);
+        expect(p.nextDeadline).toEqual(want.nextDeadline);
+      }
+    });
+
+    it("eligibility", () => {
+      const got = expected.eligibility.map((w) => {
+        const e = engine.eligibility(record, w.course, w.term);
+        return [w.course, e.status, e.taken.status, e.offering.status];
+      });
+      expect(got).toEqual(expected.eligibility.map((w) => [w.course, w.status, w.taken, w.offering]));
+    });
+  });
+}
+
+describe("findings for the engine owner (issue #20)", () => {
+  const spring: Term = { season: "spring", year: 2027 };
+  const load = (n: string) => read(`student-${n}.record.json`) as AcademicRecord;
+  const passed = (attemptId: string, courseId: string, credits: number): AcademicRecord["attempts"][number] => ({
+    attemptId,
+    courseId,
+    status: "completed",
+    grade: "B",
+    credits,
+    source: "uf",
+    term: { season: "spring", year: 2026 },
+  });
+
+  // data/catalog/requisites.csv, sta4241: "STA 4322 and STA 4210 and
+  // ( MAS 3114 or 4105 )." The bare "4105" is stored as unparsed text, not
+  // mas4105, so a student with MAS 4105 gets "unknown".
+  it.fails("STA 4241: MAS 4105 satisfies 'MAS 3114 or 4105'", () => {
+    const r = load("009");
+    r.attempts.push(passed("z1", "mas4105", 4));
+    expect(engine.eligibility(r, "sta4241", spring).status).toBe("eligible");
+  });
+
+  // cop4600: "CDA 3101 and COP 3530 ; knowledge of C or C++ recommended."
+  // A recommendation is stored as a required (unparsed) AND branch, so nobody
+  // can ever be eligible. Student 005 holds both real prerequisites.
+  it.fails("COP 4600: a 'recommended' note is not a prerequisite", () => {
+    expect(engine.eligibility(load("005"), "cop4600", spring).status).toBe("eligible");
+  });
+
+  // sta3100: "STA 2023 with a minimum grade of B or ( STA 3024 or STA 3032
+  // with a minimum grade of B-) or (AP statistics score of 4 or 5)." AP score
+  // 3 grants STA 2023 (exam_credit/awards.csv), and the engine lets exam
+  // credit meet any minimum grade, so a score of 3 reads as eligible although
+  // the same sentence asks for a 4 or 5.
+  it.fails("STA 3100: AP Statistics score 3 is not enough", () => {
+    const r = load("008");
+    r.attempts = [];
+    r.examCredits = r.examCredits.filter((e) => e.awardId === "ap-statistics-3-5");
+    expect(r.examCredits.map((e) => e.score)).toEqual([3]);
+    expect(engine.eligibility(r, "sta3100", spring).status).not.toBe("eligible");
+  });
+
+  // uglas-csc_bs "select-one" is a 4-credit pool over PHY 2048, 2048L, 2053,
+  // 2053L. The tracking tab states them as lecture + lab pairs ("PHY 2053 /
+  // PHY 2053L or PHY 2048 / PHY 2048L"), but the pool accepts a mixed pair
+  // (and PHY 2053's 4 credits alone). select-one-2 has the same shape.
+  it.fails("CS physics: PHY 2048 with the PHY 2053 lab is not one of the choices", () => {
+    const r = load("004");
+    r.attempts = [passed("z1", "phy2048", 3), passed("z2", "phy2053l", 1)];
+    const row = engine.auditProgram(r, "uglas-csc_bs").requirements.find((x) => x.requirementKey === "select-one")!;
+    expect(row.status).not.toBe("satisfied");
+  });
+
+  // ugbus-fin_bsba: the 6-credit "Career Readiness Requirement" header says
+  // "complete the minimum number of required credits in all four phases", and
+  // explore 1 + enrich 2 + apply 1 + advance 2 are those same 6 credits. Both
+  // are counting rows, so the 6 credits are required twice, and the header
+  // (no course list) stays unknown for a student who finished all phases.
+  it.fails("Finance: career readiness credits are required once, not twice", () => {
+    const keys = ["career-readiness-requirement", "explore", "enrich", "apply", "advance"];
+    const rows = catalog.programs["ugbus-fin_bsba"].requirements.filter((g) => keys.includes(g.key));
+    expect(rows).toHaveLength(5);
+    expect(rows.reduce((s, g) => s + (g.requiredCredits ?? 0), 0)).toBe(6);
+  });
+
+  // uglas-csc_bs electives also accept "Any 4000-level or higher CISE course,
+  // beyond the Core Requirements", which is prose. With 9 credits of such
+  // courses the audit says not_satisfied, "9 more needed", and lists them as
+  // unapplied. It can't match them, so the answer should be unknown.
+  it.fails("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
+    const r = load("005");
+    r.attempts = r.attempts.filter((a) => !["eel3701c", "eel4744c", "cis4905"].includes(a.courseId));
+    r.attempts.push(passed("z1", "cap4770", 3), passed("z2", "cnt4007", 3), passed("z3", "cis4930", 3));
+    const row = engine.auditProgram(r, "uglas-csc_bs").requirements.find((x) => x.requirementKey === "required-major-electives")!;
+    expect(row.status).toBe("unknown");
+  });
+
+  it.todo("Finance: professional-communication-course has no required_credits, so totals.required is null for every Finance student; should it be 3 (or 4)?");
+  it.todo("QMB 3250: 'Open only to students who need this course for their major...' is parsed as a major named by that sentence; should a major that requires QMB 3250 be eligible instead of unknown?");
+  it.todo("totals.completed / inProgress sum requirement rows, so a course shared by the major and gen ed is counted twice; is that what the UI should show?");
+});
