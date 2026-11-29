@@ -45,6 +45,12 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       tracking: await import("../../app/api/tracking/route"),
       schedule: await import("../../app/api/schedule/route"),
       account: await import("../../app/api/account/route"),
+      plan: await import("../../app/api/plan/route"),
+      eligibility: await import("../../app/api/courses/[id]/eligibility/route"),
+      events: await import("../../app/api/recommendations/events/route"),
+      dismissed: await import("../../app/api/recommendations/dismissed/route"),
+      conversations: await import("../../app/api/conversations/route"),
+      messages: await import("../../app/api/conversations/[id]/messages/route"),
     }
   }
   let api: Awaited<ReturnType<typeof load>>
@@ -80,8 +86,12 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       api.tracking.GET(),
       api.schedule.GET(request("/api/schedule?week=2027-02-15")),
       api.account.DELETE(),
+      api.plan.GET(),
+      api.events.POST(request("/api/recommendations/events", "POST", {})),
+      api.dismissed.GET(),
+      api.conversations.GET(),
     ])
-    expect(responses.map((r) => r.status)).toEqual(Array(8).fill(401))
+    expect(responses.map((r) => r.status)).toEqual(Array(12).fill(401))
   })
 
   it("shows student B nothing of student A's", async () => {
@@ -113,6 +123,38 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     const { error } = await api.db().from("schedule_sections").insert({ user_id: B, schedule_id: mine.data!.id, course_code: "MAC2311", section: "9" })
     expect(error?.code).toBe("23503")
   })
+
+  const plan = (version: number) => ({ version, targetTerm: "Spring 2030", creditCap: 15, summer: false, locks: [{ courseCode: "COP3530", term: "Fall 2027" }] })
+  const batch = { requestId: "3f1b8c2e-9a44-4d5e-8b1a-0c9f7e6d5a41", scoringVersion: "scoring_v1", events: [{ courseCode: "STA2023", event: "not_interested" }] }
+  const thread = (id: string) => ({ params: Promise.resolve({ id }) })
+  let conversationId = ""
+
+  it("keeps A's plan, feedback and conversations from B", async () => {
+    as(A)
+    expect((await api.plan.PUT(request("/api/plan", "PUT", plan(0)))).status).toBe(200)
+    expect((await api.events.POST(request("/api/recommendations/events", "POST", batch))).status).toBe(200)
+    expect((await api.events.POST(request("/api/recommendations/events", "POST", batch))).status).toBe(200)
+    const made = await api.conversations.POST(request("/api/conversations", "POST", { title: "Mine" }))
+    conversationId = (await made.json()).id
+    expect((await api.messages.POST(request("/api/x", "POST", { content: "private" }), thread(conversationId))).status).toBe(201)
+
+    as(B)
+    expect((await (await api.plan.GET()).json()).saved ?? null).toBeNull()
+    expect(await (await api.dismissed.GET()).json()).toEqual({ courseCodes: [] })
+    expect(await (await api.conversations.GET()).json()).toEqual([])
+    expect((await api.messages.GET(request("/api/x"), thread(conversationId))).status).toBe(404)
+    expect((await api.messages.POST(request("/api/x", "POST", { content: "intrude" }), thread(conversationId))).status).toBe(404)
+    // B's record is empty, so A's passed course doesn't count for B.
+    const check = await api.eligibility.GET(request("/api/x"), thread("cop3502c"))
+    expect((await check.json()).taken ?? null).toBeNull()
+
+    as(A)
+    expect((await (await api.plan.GET()).json()).saved.version).toBe(1)
+    expect((await api.plan.PUT(request("/api/plan", "PUT", plan(0)))).status).toBe(409)
+    expect(await (await api.messages.GET(request("/api/x"), thread(conversationId))).json()).toHaveLength(1)
+    expect(await (await api.dismissed.GET()).json()).toEqual({ courseCodes: ["STA2023"] })
+    expect((await (await api.eligibility.GET(request("/api/x"), thread("cop3502c"))).json()).taken).toBe("passed")
+  }, 60_000)
 
   it("deletes only the student who asked, and nothing can bring the data back", async () => {
     as(B)
