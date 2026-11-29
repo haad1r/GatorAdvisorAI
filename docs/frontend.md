@@ -141,7 +141,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 
 ### Mocks
 
-Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects.
+Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects. Every endpoint except the survey has a real route (see [Live endpoints](#live-endpoints)).
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
@@ -189,3 +189,23 @@ Message the owner before editing a file you do not own. Braydin checks with Zain
 | `package.json`, `package-lock.json` | Whoever adds the dependency | Say why in the PR. No extra auth or database packages. |
 | `proxy.ts` | Braydin | Clerk middleware and route protection. |
 | `app/preview/page.tsx` | Braydin | Gallery only. Feature pages do not import this route. |
+
+## Live endpoints
+
+Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_PUBLIC_API_LIVE` covers everything under it.
+
+| Path | Screen | Real route |
+| --- | --- | --- |
+| `/api/profile`, `/api/account` | Onboarding, Settings, top bar | Yes |
+| `/api/programs` | Settings, top bar, Plan what-if. Onboarding still uses its placeholder lists. | Yes |
+| `/api/courses` | Courses, eligibility | Yes |
+| `/api/meta` | Footer freshness | Yes |
+| `/api/coursework`, `/api/import` | Import, Dashboard, Settings | Yes |
+| `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
+| `/api/schedule` | Schedule (read only; no builder yet) | Yes |
+| `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
+| `/api/recommendations`, `/api/conversations` | No screen yet (#11, #10) | Storage only |
+| `/api/survey` | Survey (#39) | Not yet |
+
+Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
+
