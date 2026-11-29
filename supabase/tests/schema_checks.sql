@@ -277,6 +277,79 @@ do $$ begin
   raise notice 'PASS  deleting a student removes their usage, not the day''s total';
 end $$;
 
+-- Schedule builder: create, copy, save, primary, delete.
+insert into catalog.terms (term, name, closed, complete) values ('2998', 'Test Open', false, true), ('2997', 'Test Closed', true, true);
+insert into catalog.sections (term, class_number, course_id, section) values
+  ('2998', '90001', 'cop3502c', '1001'), ('2998', '90002', 'mac2311', '2001'), ('2997', '90003', 'cop3502c', '1001');
+insert into profiles (user_id, email, preferred_name, class_standing, program_id, catalog_year, entry_term, expected_graduation)
+values ('user_D', 'd@ufl.edu', 'Dee', 'freshman', 'uglas-csc_bs', '2026-2027', 'Fall 2026', 'Spring 2030'),
+       ('user_E', 'e@ufl.edu', 'Eve', 'freshman', 'uglas-csc_bs', '2026-2027', 'Fall 2026', 'Spring 2030');
+do $$ declare a uuid; b uuid; c uuid; v int; n int;
+begin
+  a := public.create_schedule('user_D', '2998', 'First', null);
+  b := public.create_schedule('user_D', '2998', 'Second', null);
+  if not (select is_primary from schedules where id = a) or (select is_primary from schedules where id = b) then
+    raise exception 'FAIL the first schedule in a term should be the only primary';
+  end if;
+  v := public.save_schedule('user_D', a, 1, 'First',
+    '[{"class_number":"90001","meetings":[{"kind":"lecture","day":"MON","start_time":"10:40","end_time":"11:30","location":"CSE A101"},{"kind":"exam","day":"THU","start_time":"20:20","end_time":"22:10","exam_date":"2998-10-01"}]},{"class_number":"90002","meetings":[]}]',
+    '[{"label":"Work","day":"TUE","start_time":"13:00","end_time":"17:00"}]');
+  if v <> 2 then raise exception 'FAIL save returned version %', v; end if;
+  if (select string_agg(course_code || '/' || section, ',' order by course_code) from schedule_sections where schedule_id = a) <> 'COP3502C/1001,MAC2311/2001' then
+    raise exception 'FAIL the course and section should come from catalog.sections';
+  end if;
+  c := public.create_schedule('user_D', '2998', 'Copy', a);
+  select count(*) into n from schedule_meetings m join schedule_sections s on s.id = m.schedule_section_id where s.schedule_id = c;
+  if n <> 2 or (select count(*) from schedule_blocks where schedule_id = c) <> 1 then raise exception 'FAIL a copy should bring meetings and blocked times'; end if;
+  perform public.save_schedule('user_D', a, 2, 'First', '[]', '[]');
+  if (select count(*) from schedule_meetings m join schedule_sections s on s.id = m.schedule_section_id where s.schedule_id = c) <> 2 then
+    raise exception 'FAIL saving the original changed its copy';
+  end if;
+  perform public.set_primary_schedule('user_D', b);
+  if (select count(*) from schedules where user_id = 'user_D' and term = '2998' and is_primary) <> 1 or not (select is_primary from schedules where id = b) then
+    raise exception 'FAIL set_primary_schedule should leave exactly one primary';
+  end if;
+  perform public.delete_schedule('user_D', b);
+  if (select count(*) from schedules where user_id = 'user_D' and term = '2998' and is_primary) <> 1 then
+    raise exception 'FAIL deleting the primary should promote another';
+  end if;
+  raise notice 'PASS  schedules: first is primary, save replaces, copy is independent, one primary, delete promotes';
+end $$;
+select pg_temp.must_fail('saving at an old version', $$select public.save_schedule('user_D', (select id from schedules where name = 'First'), 1, 'x', '[]', '[]')$$);
+select pg_temp.must_fail('E saves D''s schedule', $$select public.save_schedule('user_E', (select id from schedules where name = 'First'), 3, 'x', '[]', '[]')$$);
+select pg_temp.must_fail('E copies D''s schedule', $$select public.create_schedule('user_E', '2998', 'x', (select id from schedules where name = 'First'))$$);
+select pg_temp.must_fail('E makes D''s schedule primary', $$select public.set_primary_schedule('user_E', (select id from schedules where name = 'First'))$$);
+select pg_temp.must_fail('E deletes D''s schedule', $$select public.delete_schedule('user_E', (select id from schedules where name = 'First'))$$);
+select pg_temp.must_fail('E adds a blocked time to D''s schedule', $$insert into schedule_blocks (schedule_id, user_id, day, start_time, end_time) values ((select id from schedules where name = 'First'), 'user_E', 'MON', '09:00', '10:00')$$);
+select pg_temp.must_fail('a class from another term', $$select public.save_schedule('user_D', (select id from schedules where name = 'First'), 3, 'x', '[{"class_number":"90003","meetings":[]}]', '[]')$$);
+select pg_temp.must_fail('a schedule for a closed term', $$select public.create_schedule('user_D', '2997', 'x', null)$$);
+select pg_temp.must_fail('a schedule with no profile', $$select public.create_schedule('user_GONE', '2998', 'x', null)$$);
+select pg_temp.must_fail('a blank schedule name', $$select public.save_schedule('user_D', (select id from schedules where name = 'First'), 3, '  ', '[]', '[]')$$);
+select pg_temp.must_fail('a blocked time that ends before it starts', $$select public.save_schedule('user_D', (select id from schedules where name = 'First'), 3, 'x', '[]', '[{"day":"MON","start_time":"10:00","end_time":"09:00"}]')$$);
+do $$ begin
+  for i in 1..8 loop perform public.create_schedule('user_D', '2998', 'Many ' || i, null); end loop;
+  begin
+    perform public.create_schedule('user_D', '2998', 'Eleventh', null);
+    raise exception 'FAIL an 11th schedule in a term was allowed';
+  exception when sqlstate 'P0413' then
+    raise notice 'PASS  at most 10 schedules per term';
+  end;
+end $$;
+set role authenticated;
+do $$ begin
+  perform public.save_schedule('user_D', gen_random_uuid(), 1, 'x', '[]', '[]');
+  raise exception 'FAIL the authenticated role can call save_schedule';
+exception when insufficient_privilege then
+  raise notice 'PASS  the authenticated role can''t call save_schedule';
+end $$;
+reset role;
+delete from profiles where user_id in ('user_D', 'user_E');
+do $$ begin
+  if exists (select 1 from schedule_blocks where user_id = 'user_D') then raise exception 'FAIL blocked times survived account deletion'; end if;
+  raise notice 'PASS  deleting a student removes their blocked times';
+end $$;
+delete from catalog.terms where term in ('2997', '2998');
+
 -- RLS: a browser role with no policies sees nothing.
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'anon_test') then create role anon_test nologin; end if; end $$;
 grant usage on schema public, catalog to anon_test;
