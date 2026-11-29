@@ -231,7 +231,9 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   const [pending, setPending] = React.useState(false)
   const [confirming, setConfirming] = React.useState(false)
   const [announce, setAnnounce] = React.useState("")
+  const [filled, setFilled] = React.useState<{ school: string; count: number } | null>(null)
   const addRef = React.useRef<HTMLButtonElement>(null)
+  const [lastSchool, setLastSchool] = React.useState<string | null>(null)
 
   const { rows } = draft
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
@@ -256,6 +258,22 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     clearErrors(Object.keys(patch).map((f) => key(i, f)))
     touch()
   }
+
+  /** Degree audits don't name the school, so the first one typed fills every other non-UF course still missing one. */
+  function fillSchool(i: number) {
+    const school = rows[i].institution?.trim()
+    if (!school) return
+    setLastSchool(school)
+    const blanks = rows.flatMap((r, j) => (j !== i && r.source !== "uf" && !r.institution?.trim() ? [j] : []))
+    if (!blanks.length) return
+    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (blanks.includes(j) ? { ...r, institution: school } : r)) }))
+    clearErrors(blanks.map((j) => key(j, "institution")))
+    setFilled({ school, count: blanks.length })
+    setAnnounce(`Filled in ${school} for ${blanks.length} other ${blanks.length === 1 ? "course" : "courses"}. Change any that came from a different school.`)
+    touch()
+  }
+
+  const knownSchool = lastSchool ?? rows.find((r) => r.source !== "uf" && r.institution?.trim())?.institution?.trim() ?? null
 
   function blurCode(i: number) {
     const code = normalizeCourseCode(rows[i].courseCode)
@@ -395,6 +413,12 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         </div>
       )}
       <FormErrorSummary state={form} labels={labels} />
+      {filled && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+          Filled in <span className="font-medium">{filled.school}</span> as the school for {filled.count} other{" "}
+          {filled.count === 1 ? "course" : "courses"} that had none. Change any that came from a different school.
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState title="No courses yet" description="Import your degree audit or transcript, or add courses by hand." />
@@ -402,7 +426,16 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         <ul className="flex flex-col gap-3">
           {rows.map((r, i) => (
             <li key={r.id}>
-              <RowEditor row={r} index={i} form={form} onChange={(p) => update(i, p)} onBlurCode={() => blurCode(i)} onRemove={() => remove(i)} />
+              <RowEditor
+                row={r}
+                index={i}
+                form={form}
+                knownSchool={knownSchool}
+                onChange={(p) => update(i, p)}
+                onBlurCode={() => blurCode(i)}
+                onBlurSchool={() => fillSchool(i)}
+                onRemove={() => remove(i)}
+              />
             </li>
           ))}
         </ul>
@@ -513,15 +546,20 @@ function RowEditor({
   row,
   index: i,
   form,
+  knownSchool,
   onChange,
   onBlurCode,
+  onBlurSchool,
   onRemove,
 }: {
   row: CourseworkRow
   index: number
   form: FormState
+  /** The school already entered on another course, offered when this one becomes non-UF. */
+  knownSchool: string | null
   onChange: (patch: Partial<CourseworkRow>) => void
   onBlurCode: () => void
+  onBlurSchool: () => void
   onRemove: () => void
 }) {
   const review = row.reviewStatus === "needs-review"
@@ -562,7 +600,7 @@ function RowEditor({
               value={row.source}
               onChange={(e) => {
                 const source = e.target.value as CourseworkRow["source"]
-                onChange({ source, institution: source === "uf" ? null : row.institution })
+                onChange({ source, institution: source === "uf" ? null : row.institution || knownSchool })
               }}>
               {(Object.keys(SOURCE_LABEL) as CourseworkRow["source"][]).map((s) => (
                 <option key={s} value={s}>
@@ -574,7 +612,7 @@ function RowEditor({
         </FormField>
         {row.source !== "uf" && (
           <FormField id={key(i, "institution")} label={FIELD_LABEL.institution} error={fieldError(form, key(i, "institution"))} required>
-            {(p) => <Input {...p} value={row.institution ?? ""} placeholder="e.g. Santa Fe College" onChange={(e) => onChange({ institution: e.target.value })} />}
+            {(p) => <Input {...p} value={row.institution ?? ""} placeholder="e.g. Santa Fe College" onChange={(e) => onChange({ institution: e.target.value })} onBlur={onBlurSchool} />}
           </FormField>
         )}
         <FormField

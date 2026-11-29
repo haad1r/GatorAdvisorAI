@@ -32,6 +32,23 @@ test("a transfer course needs its school before saving, then saves", async ({ pa
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
 })
 
+test("the first school typed fills the others that have none, and each can still be changed", async ({ page }) => {
+  const chm = page.locator("fieldset").filter({ hasText: "CHM 2045" })
+  const rows = page.locator("li > fieldset")
+  const other = rows.filter({ hasNot: page.getByText("CHM 2045") }).first()
+  await chm.getByLabel("Taken at").selectOption("transfer")
+  await other.getByLabel("Taken at").selectOption("dual_enrollment")
+
+  await chm.getByLabel("School").fill("Pasco-Hernando State College")
+  await chm.getByLabel("School").blur()
+  await expect(other.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+  await expect(page.getByText(/as the school for 1 other course that had none/)).toBeVisible()
+
+  await other.getByLabel("School").fill("Santa Fe College")
+  await other.getByLabel("School").blur()
+  await expect(chm.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+})
+
 const pdf = { name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }
 
 test("an upload adds only new courses, to be checked and saved", async ({ page }) => {
