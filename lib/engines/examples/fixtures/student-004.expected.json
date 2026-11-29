@@ -1,0 +1,47 @@
+{
+  "record": "student-004.record.json",
+  "summary": "Computer Science BS in semester 3: a repeated course (COP 3502C, D+ then B), AP credit, courses in progress, Critical Tracking met so far, partial prerequisites. Worked by hand in README-004-009.md.",
+  "audit": {
+    "uglas-csc_bs": {
+      "overallStatus": "not_satisfied",
+      "totals": {"required": 114, "completed": 30, "inProgress": 17, "remaining": 60},
+      "requirements": {
+        "required-foundational-coursework": {"status": "in_progress", "applied": [], "pending": ["enc3246"]},
+        "required-foundational-coursework-2": {"status": "not_satisfied", "applied": ["mac2311", "mac2312", "mac2313"], "pending": [], "remainingTotal": 2},
+        "select-one": {"status": "satisfied", "applied": ["phy2048", "phy2048l"], "pending": []},
+        "select-one-2": {"status": "in_progress", "applied": [], "pending": ["phy2049", "phy2049l"]},
+        "required-foundational-coursework-3": {"status": "not_satisfied", "applied": [], "pending": [], "remainingTotal": 1},
+        "required-computing-core-coursework": {"status": "not_satisfied", "applied": ["cop3502c"], "pending": ["cop3503c", "cot3100"], "remainingTotal": 1},
+        "required-major-core-coursework": {"status": "not_satisfied", "applied": [], "pending": []},
+        "required-major-electives": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-composition": {"status": "satisfied", "applied": ["enc1101"], "pending": []},
+        "gened-humanities": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-natural_science": {"status": "in_progress", "applied": ["phy2048", "phy2048l"], "pending": ["phy2049"]},
+        "gened-social": {"status": "not_satisfied", "applied": ["psy2012"], "pending": []},
+        "gened-quest1": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-quest2": {"status": "not_satisfied", "applied": [], "pending": []},
+        "clas-foreign-language": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]}
+      },
+      "unapplied": ["enc1102"]
+    }
+  },
+  "student": {"credits": {"earned": 29, "inProgress": 14}, "gpa": {"uf_cumulative": 2.73, "gradePoints": 43.64, "gpaHours": 16}, "sharedCourses": ["phy2048", "phy2048l", "phy2049"], "unknownKeys": []},
+  "tracking": {
+    "uglas-csc_bs": {
+      "currentSemester": 3,
+      "status": "met",
+      "milestones": {"0": "met", "1": "met", "2": "met", "3": "met", "4": "met", "5": "met", "6": "met", "7": "upcoming", "8": "upcoming", "9": "upcoming", "12": "upcoming", "14": "upcoming", "16": "upcoming"},
+      "nextDeadline": {"semester": 4, "term": {"season": "spring", "year": 2027}, "milestones": [7, 8]}
+    }
+  },
+  "eligibility": [
+    {"course": "COP 3530", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
+    {"course": "CDA 3101", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
+    {"course": "MAS 3114", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "MAS 4105", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "COP 3504C", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "not_scheduled"},
+    {"course": "MAC 2312", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "passed", "offering": "confirmed"},
+    {"course": "CEN 3031", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"}
+  ],
+  "plans": []
+}

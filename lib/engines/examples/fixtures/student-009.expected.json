@@ -1,0 +1,25 @@
+{
+  "record": "student-009.record.json",
+  "summary": "Statistics minor one course short (STA 4211): dual enrollment outside the UF GPA, more electives than needed, a partial prerequisite. Worked by hand in README-004-009.md.",
+  "audit": {
+    "uglas-sta_umn": {
+      "overallStatus": "not_satisfied",
+      "totals": {"required": 18, "completed": 15, "inProgress": 0, "remaining": 3},
+      "requirements": {
+        "requirements": {"status": "satisfied", "applied": ["sta3024"], "pending": []},
+        "requirements-2": {"status": "not_satisfied", "applied": ["sta3100", "sta4210"], "pending": [], "remainingTotal": 1},
+        "approved-electives": {"status": "satisfied", "applied": ["sta4321", "sta4322"], "pending": []}
+      },
+      "unapplied": ["mac2311", "mac2312", "mac2313", "sta2023", "sta4504"]
+    }
+  },
+  "student": {"credits": {"earned": 33, "inProgress": 3}, "gpa": {"uf_cumulative": 3.13, "gradePoints": 93.99, "gpaHours": 30}, "sharedCourses": [], "unknownKeys": []},
+  "tracking": {"untracked": ["uglas-sta_umn"]},
+  "eligibility": [
+    {"course": "STA 4211", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "STA 4241", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "STA 4273", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "STA 4502", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "in_progress", "offering": "not_scheduled"}
+  ],
+  "plans": []
+}

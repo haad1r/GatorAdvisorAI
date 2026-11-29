@@ -1,0 +1,42 @@
+{
+  "contractVersion": "0.2.0",
+  "recordId": "synthetic-student-007",
+  "recordVersion": "1",
+  "catalogYear": "2026-2027",
+  "currentTerm": {"season": "fall", "year": 2026},
+  "firstTerm": {"season": "fall", "year": 2023},
+  "programs": [{"programId": "ugbus-fin_bsba"}],
+  "attempts": [
+    {"attemptId": "t01", "courseId": "acg2021", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t02", "courseId": "acg2071", "status": "completed", "grade": "C", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t03", "courseId": "eco2013", "status": "completed", "grade": "A", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t04", "courseId": "eco2023", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t05", "courseId": "mac2233", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t06", "courseId": "mac2234", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t07", "courseId": "sta2023", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t08", "courseId": "cgs2531", "status": "completed", "grade": "A", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "a01", "courseId": "fin3403", "status": "completed", "grade": "B+", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a02", "courseId": "man3025", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a03", "courseId": "mar3023", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a04", "courseId": "qmb3250", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a05", "courseId": "bul4310", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a06", "courseId": "geb3373", "status": "completed", "grade": "A-", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a07", "courseId": "qmb3302", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a08", "courseId": "acg3101", "status": "completed", "grade": "C", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a09", "courseId": "fin4504", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a10", "courseId": "geb3218", "status": "completed", "grade": "A", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a11", "courseId": "geb2030", "status": "completed", "grade": "A", "credits": 1, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a12", "courseId": "geb3523", "status": "completed", "grade": "A", "credits": 2, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a13", "courseId": "geb3942", "status": "completed", "grade": "B", "credits": 1, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a14", "courseId": "man4504", "status": "in_progress", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2026}},
+    {"attemptId": "a15", "courseId": "acg4111", "status": "in_progress", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2026}},
+    {"attemptId": "a16", "courseId": "fin4453", "status": "in_progress", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2026}},
+    {"attemptId": "a17", "courseId": "geb4900", "status": "in_progress", "credits": 2, "source": "uf", "term": {"season": "fall", "year": 2026}}
+  ],
+  "examCredits": [],
+  "electiveCredits": [
+    {"entryId": "x01", "label": "AA elective credit, no UF course equivalent (Santa Fe College)", "credits": 36, "source": "transfer", "institution": "Santa Fe College"}
+  ],
+  "exceptions": [],
+  "facts": {"hasFloridaAA": true}
+}

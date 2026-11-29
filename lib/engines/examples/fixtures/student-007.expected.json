@@ -1,0 +1,44 @@
+{
+  "record": "student-007.record.json",
+  "summary": "Finance BSBA transfer student, one major course (FIN 4414) short; Critical Tracking missed on a minimum grade (ACG 2071 C where B is required). Worked by hand in README-004-009.md.",
+  "audit": {
+    "ugbus-fin_bsba": {
+      "overallStatus": "not_satisfied",
+      "totals": {"required": null, "completed": 43, "inProgress": 14, "remaining": 17},
+      "requirements": {
+        "core-courses": {"status": "in_progress", "applied": ["bul4310", "fin3403", "geb3373", "man3025", "mar3023", "qmb3250", "qmb3302"], "pending": ["man4504"]},
+        "major-courses": {"status": "not_satisfied", "applied": ["acg3101", "fin4504"], "pending": ["acg4111", "fin4453"], "remainingTotal": 1},
+        "restricted-elective-courses": {"status": "unknown", "applied": [], "pending": []},
+        "professional-communication-course": {"status": "satisfied", "applied": ["geb3218"], "pending": []},
+        "career-readiness-requirement": {"status": "unknown", "applied": [], "pending": []},
+        "explore": {"status": "satisfied", "applied": ["geb2030"], "pending": []},
+        "enrich": {"status": "satisfied", "applied": ["geb3523"], "pending": []},
+        "apply": {"status": "satisfied", "applied": ["geb3942"], "pending": []},
+        "advance": {"status": "in_progress", "applied": [], "pending": ["geb4900"]},
+        "gened-composition": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-humanities": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-natural_science": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-social": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-quest1": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-quest2": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]}
+      },
+      "unapplied": ["acg2021", "acg2071", "eco2013", "eco2023", "mac2233", "mac2234", "sta2023", "cgs2531"]
+    }
+  },
+  "student": {"credits": {"earned": 103, "inProgress": 14}, "gpa": {"uf_cumulative": 3.14, "gradePoints": 135, "gpaHours": 43}, "sharedCourses": [], "unknownKeys": ["restricted-elective-courses", "career-readiness-requirement"]},
+  "tracking": {
+    "ugbus-fin_bsba": {
+      "currentSemester": 7,
+      "status": "not_met",
+      "milestones": {"0": "met", "1": "unknown", "2": "met", "3": "met", "4": "unknown", "5": "met", "6": "met", "7": "met", "8": "unknown", "9": "met", "10": "met", "11": "not_met", "12": "unknown", "13": "met", "14": "met", "15": "met", "16": "unknown", "17": "met", "18": "unknown", "19": "met", "20": "upcoming", "21": "upcoming"},
+      "nextDeadline": {"semester": 7, "term": {"season": "fall", "year": 2026}, "milestones": [18]}
+    }
+  },
+  "eligibility": [
+    {"course": "FIN 4414", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "FIN 4453", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "in_progress", "offering": "confirmed"},
+    {"course": "ACG 3101", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "passed", "offering": "confirmed"},
+    {"course": "GEB 4941", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"}
+  ],
+  "plans": []
+}
