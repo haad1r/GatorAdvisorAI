@@ -215,7 +215,8 @@ export type CountedCourse = {
   grade: string | null
   credits: number
   term: string
-  source: "transcript" | "manual" | "exam" | "transfer"
+  /** How it counts, as the engine says: a UF course, transfer, dual enrollment, exam credit or a substitution. */
+  source: "uf" | "transfer" | "dual_enrollment" | "exam" | "substitution"
   inProgress: boolean
 }
 
