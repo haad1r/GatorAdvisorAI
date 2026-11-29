@@ -338,6 +338,76 @@ export type WeekSchedule = {
 }
 
 /*
+ * Schedule builder: the student's saved schedules for a term. Meeting times
+ * are what the student entered (UF's public data has none). Nothing here
+ * checks for time conflicts or registration problems.
+ */
+
+export type ScheduleTerm = { code: string; name: string }
+
+/** One meeting as the student entered it. All times "HH:MM", 24h, Gainesville time. */
+export type MeetingEntry = {
+  kind: MeetingKind
+  /** Weekly meetings only; null with no times means TBA or asynchronous. Always null for an exam (its date says the day). */
+  day: Weekday | null
+  start: string | null
+  end: string | null
+  /** Exams only, "YYYY-MM-DD". */
+  examDate: string | null
+  location: string | null
+  online: boolean
+}
+
+/** A time the student keeps free, e.g. work or practice. */
+export type BlockedTime = { label: string; day: Weekday; start: string; end: string }
+
+export type SavedSection = {
+  classNumber: string
+  /** "COP3502C" */
+  courseCode: string
+  section: string
+  title: string
+  /** From the schedule data; null when the section doesn't say. */
+  credits: { min: number; max: number } | null
+  delivery: Delivery | null
+  instructors: Instructor[]
+  meetings: MeetingEntry[]
+}
+
+export type SavedSchedule = {
+  id: string
+  /** "2271" */
+  term: string
+  name: string
+  /** The one the week calendar shows. Exactly one per term once the student has any. */
+  isPrimary: boolean
+  version: number
+  /** ISO timestamp. */
+  updatedAt: string
+  /** Sum of the sections' credits. */
+  credits: { min: number; max: number }
+  sections: SavedSection[]
+  blocks: BlockedTime[]
+}
+
+export type ScheduleList = {
+  term: ScheduleTerm
+  /** Terms the schedule data covers that are still open, oldest first. */
+  terms: ScheduleTerm[]
+  schedules: SavedSchedule[]
+}
+
+/** PUT /api/schedules/:id. Replaces the whole schedule; `version` is the one loaded. */
+export type ScheduleSave = {
+  version: number
+  name: string
+  sections: { classNumber: string; meetings: MeetingEntry[] }[]
+  blocks: BlockedTime[]
+}
+
+export type ScheduleCreate = { term: string; name: string; /** Copy another of the student's schedules in the same term. */ copyFrom?: string }
+
+/*
  * Degree audit and Critical Tracking. PROVISIONAL: taken from the engine plan
  * in issue #8 ("The 5 answers", 1 and 4). Shaun's engine owns these shapes;
  * confirm or replace them when it publishes its own.

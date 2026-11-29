@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { FileTextIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -95,6 +95,10 @@ export function ImportView() {
   )
 }
 
+function formatSize(bytes: number) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
 function UploadSection({ onImported }: { onImported: (preview: ImportPreview) => MergeSummary }) {
   const api = useApi()
   const [kind, setKind] = React.useState<ImportDocument>("degree_audit")
@@ -103,6 +107,14 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
   const [error, setError] = React.useState<ApiError | null>(null)
   const [result, setResult] = React.useState<{ summary: MergeSummary; warnings: string[] } | null>(null)
   const fileError = error?.fieldErrors?.file?.[0]
+  const inputRef = React.useRef<HTMLInputElement>(null)
+
+  function pick(next: File | null) {
+    setFile(next)
+    setError(null)
+    // Clearing the input lets the same file be picked again after Remove.
+    if (!next && inputRef.current) inputRef.current.value = ""
+  }
 
   async function upload(e: React.FormEvent) {
     e.preventDefault()
@@ -114,6 +126,7 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
     setPending(false)
     if (!response.ok) return setError(response.error)
     setResult({ summary: onImported(response.data), warnings: response.data.warnings })
+    pick(null)
   }
 
   return (
@@ -138,15 +151,37 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
         </fieldset>
         <FormField id="import-file" label="PDF file" description="Up to 5 MB" error={fileError}>
           {(p) => (
-            <Input
-              {...p}
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-                setError(null)
-              }}
-            />
+            /* The browser's own "Choose File" control stays hidden; these buttons open it. */
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                {...p}
+                ref={inputRef}
+                type="file"
+                tabIndex={-1}
+                className="sr-only"
+                accept="application/pdf,.pdf"
+                onChange={(e) => pick(e.target.files?.[0] ?? null)}
+              />
+              {file ? (
+                <>
+                  <span className="flex min-w-0 items-center gap-2 text-sm">
+                    <FileTextIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate font-medium">{file.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatSize(file.size)}</span>
+                  </span>
+                  <Button type="button" variant="outline" className="h-10" aria-describedby={p["aria-describedby"]} onClick={() => inputRef.current?.click()}>
+                    Change file
+                  </Button>
+                  <Button type="button" variant="ghost" className="h-10" onClick={() => pick(null)}>
+                    Remove<span className="sr-only"> {file.name}</span>
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" variant="outline" className="h-10" aria-describedby={p["aria-describedby"]} onClick={() => inputRef.current?.click()}>
+                  Choose PDF
+                </Button>
+              )}
+            </div>
           )}
         </FormField>
         <SubmitButton pending={pending} pendingLabel="Reading…" className="self-start">

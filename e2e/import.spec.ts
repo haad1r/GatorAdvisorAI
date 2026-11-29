@@ -41,8 +41,25 @@ test("an upload adds only new courses, to be checked and saved", async ({ page }
   await expect(page.locator("fieldset").filter({ hasText: "STA 3032" })).toBeVisible()
   await expect(page.getByText("Unsaved changes")).toBeVisible()
 
+  await page.getByLabel("PDF file").setInputFiles(pdf)
   await page.getByRole("button", { name: "Read courses" }).click()
   await expect(page.getByText("0 added, 0 updated, 3 already listed. Check them, then save.")).toBeVisible()
+})
+
+test("a chosen file shows its name instead of the picker, and clears after it's read", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await expect(page.getByText("audit.pdf", { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Change file" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Remove audit.pdf" }).click()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.getByText(/added, .* updated/)).toBeVisible()
+  await expect(page.getByText("audit.pdf", { exact: true }).first()).toBeHidden()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
 })
 
 test("an upload that isn't a PDF explains why and keeps the list", async ({ page }) => {

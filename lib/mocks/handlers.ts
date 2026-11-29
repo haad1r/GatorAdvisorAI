@@ -7,6 +7,9 @@ import type {
   Coursework,
   PlanRequest,
   Profile,
+  SavedSchedule,
+  ScheduleCreate,
+  ScheduleSave,
   SurveyAnswer,
   SurveyQuestionId,
   SurveySubmission,
@@ -33,6 +36,7 @@ import { auditFixture, trackingFixture } from "./audit-fixtures"
 import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
+import { mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
 
 type Store = {
   profile: Profile
@@ -41,6 +45,8 @@ type Store = {
   plan: { version: number; request: PlanRequest } | null
   dismissed: Set<string>
   conversations: (Conversation & { messages: ChatMessage[] })[]
+  /** Seeded on first use (the fixture loads lazily). */
+  schedules: SavedSchedule[] | null
 }
 
 let store: Store = freshStore()
@@ -53,7 +59,13 @@ function freshStore(): Store {
     plan: null,
     dismissed: new Set<string>(),
     conversations: [],
+    schedules: null,
   })
+}
+
+async function schedules() {
+  store.schedules ??= await seedSchedules()
+  return store.schedules
 }
 
 export function resetMockStore() {
@@ -134,6 +146,12 @@ export const routes: Record<string, Handler> = {
     return ok({ term: termFor(week), weekStart: week, meetings })
   },
 
+  "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),
+  "POST /api/schedules": async (body) => mockCreate(await schedules(), body as ScheduleCreate),
+  "PUT /api/schedules/:id": async (body, query) => mockSave(await schedules(), query.get("id") ?? "", body as ScheduleSave),
+  "DELETE /api/schedules/:id": async (_body, query) => mockDelete(await schedules(), query.get("id") ?? ""),
+  "POST /api/schedules/:id/primary": async (_body, query) => mockMakePrimary(await schedules(), query.get("id") ?? ""),
+
   "GET /api/courses": (_body, query) => searchCourses(query),
   "GET /api/courses/:id": (_body, query) => getCourse(query.get("id") ?? ""),
   "GET /api/courses/:id/eligibility": (_body, query) => ok(eligibilityFixture(query.get("id") ?? "")),
@@ -175,6 +193,7 @@ export const routes: Record<string, Handler> = {
       plan: null,
       dismissed: new Set(),
       conversations: [],
+      schedules: [],
     }
     return ok(null)
   },

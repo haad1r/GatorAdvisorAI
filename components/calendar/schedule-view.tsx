@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, ListIcon } from "lucide-react"
+import Link from "next/link"
+import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, ListIcon, PencilIcon } from "lucide-react"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -76,6 +77,10 @@ export function ScheduleView() {
         </h2>
 
         <div className="ml-auto flex items-center gap-2">
+        <Link href="/schedule/build" className={cn(buttonVariants({ variant: "outline" }), "h-10 px-4 text-[15px]")}>
+          <PencilIcon aria-hidden="true" />
+          Build schedules
+        </Link>
         {state.kind === "ok" && meetings.length > 0 && <InstructorsDialog meetings={meetings} />}
         <div role="group" aria-label="View" className="hidden rounded-lg border border-border p-0.5 lg:flex">
           {(
@@ -111,7 +116,7 @@ export function ScheduleView() {
       )}
 
       {state.kind === "ok" && meetings.length === 0 && (
-        <EmptyState size="lg" title="No classes this week" description="Classes you add to your schedule will show here." />
+        <EmptyState size="lg" title="No classes this week" description="Build a schedule and make it primary, and its classes show here." />
       )}
 
       {state.kind === "ok" && meetings.length > 0 && (
