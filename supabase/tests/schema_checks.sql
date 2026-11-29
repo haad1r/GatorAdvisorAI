@@ -231,6 +231,52 @@ end $$;
 reset role;
 select pg_temp.must_fail('the old 3-argument save_coursework', $$select public.save_coursework('user_B', 3, '[]'::jsonb)$$);
 
+-- Recommendation events: a repeated request adds nothing; positions start at 1.
+insert into recommendation_events (user_id, course_code, event, scoring_version, request_id, position)
+values ('user_C', 'COP3530', 'shown', 'scoring_v1', '00000000-0000-0000-0000-0000000000f1', 1);
+insert into recommendation_events (user_id, course_code, event, scoring_version, request_id, position)
+values ('user_C', 'COP3530', 'shown', 'scoring_v1', '00000000-0000-0000-0000-0000000000f1', 1)
+on conflict (user_id, request_id, course_code, event) do nothing;
+do $$ begin
+  if (select count(*) from recommendation_events where user_id = 'user_C') <> 1 then raise exception 'FAIL a repeated event was added'; end if;
+  raise notice 'PASS  a repeated recommendation event adds nothing';
+end $$;
+select pg_temp.must_fail('an event position of 0', $$insert into recommendation_events (user_id, course_code, event, scoring_version, position) values ('user_C', 'COP3530', 'shown', 'scoring_v1', 0)$$);
+select pg_temp.must_fail('event context that is not an object', $$insert into recommendation_events (user_id, course_code, event, scoring_version, context) values ('user_C', 'COP3530', 'shown', 'scoring_v1', '[1]')$$);
+
+-- AI usage: every limit is checked and a refused use counts nothing.
+do $$ declare r jsonb;
+begin
+  r := public.consume_ai_usage('user_C', 1, 100, 2, 1000, 250);
+  if not (r->>'allowed')::boolean or (r->>'tokens')::int <> 100 then raise exception 'FAIL first use: %', r; end if;
+  r := public.consume_ai_usage('user_C', 1, 100, 2, 1000, 250);
+  if not (r->>'allowed')::boolean then raise exception 'FAIL second use: %', r; end if;
+  r := public.consume_ai_usage('user_C', 1, 0, 2, 1000, 250);
+  if r->>'reason' <> 'user_requests' or (r->>'requests')::int <> 2 then raise exception 'FAIL request cap: %', r; end if;
+  r := public.consume_ai_usage('user_C', 0, 901, 2, 1000, 250);
+  if r->>'reason' <> 'user_tokens' then raise exception 'FAIL token cap: %', r; end if;
+  r := public.consume_ai_usage('user_B', 1, 60, 5, 1000, 250);
+  if r->>'reason' <> 'global_tokens' then raise exception 'FAIL global cap: %', r; end if;
+  if (select tokens from ai_usage_totals) <> 200 then raise exception 'FAIL a refused use was counted'; end if;
+  raise notice 'PASS  AI usage limits hold and refused uses count nothing';
+end $$;
+select pg_temp.must_fail('usage for a student with no profile', $$select public.consume_ai_usage('user_A', 1, 1, 9, 9, 9999)$$);
+select pg_temp.must_fail('negative usage', $$select public.consume_ai_usage('user_C', -1, 0, 9, 9, 9999)$$);
+set role authenticated;
+do $$ begin
+  perform public.consume_ai_usage('user_C', 0, 0, 1, 1, 1);
+  raise exception 'FAIL the authenticated role can call consume_ai_usage';
+exception when insufficient_privilege then
+  raise notice 'PASS  the authenticated role can''t call consume_ai_usage';
+end $$;
+reset role;
+delete from profiles where user_id = 'user_C';
+do $$ begin
+  if exists (select 1 from ai_usage where user_id = 'user_C') then raise exception 'FAIL usage survived account deletion'; end if;
+  if (select tokens from ai_usage_totals) <> 200 then raise exception 'FAIL deletion changed the daily total'; end if;
+  raise notice 'PASS  deleting a student removes their usage, not the day''s total';
+end $$;
+
 -- RLS: a browser role with no policies sees nothing.
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'anon_test') then create role anon_test nologin; end if; end $$;
 grant usage on schema public, catalog to anon_test;
