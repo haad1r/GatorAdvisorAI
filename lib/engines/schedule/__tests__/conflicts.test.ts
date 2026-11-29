@@ -37,7 +37,8 @@ describe("meeting conflicts", () => {
     const b = section("amh2020", "90002", [m], { term: "2275", startDate: "2027-06-28", endDate: "2027-08-06" });
     const whole = section("amh2020", "90003", [m], { term: "2275" });
     expect(status(a, b)).toBe("no_conflict");
-    expect(status(a, whole)).toBe("conflict");
+    // Which session the third is in isn't known.
+    expect(status(a, whole)).toBe("unknown");
     // No meeting data in session A still can't collide with session B.
     expect(status(section("phi2010", "90001", [], sessionA), b)).toBe("no_conflict");
   });
@@ -54,15 +55,17 @@ describe("meeting conflicts", () => {
 
   it("a dated exam conflicts only with what runs that day", () => {
     // 2027-02-17 is a Wednesday.
-    const exam = at(meeting("WED", "19:00", "21:00", { kind: "exam", examDate: "2027-02-17" }));
-    expect(status(exam, other(meeting("WED", "20:00", "21:00")))).toBe("conflict");
+    const exam = at(asynchronous, meeting("WED", "19:00", "21:00", { kind: "exam", examDate: "2027-02-17" }));
+    const during = { startDate: "2027-01-11", endDate: "2027-04-21" };
+    expect(status(exam, other(meeting("WED", "20:00", "21:00", during)))).toBe("conflict");
     const later = { startDate: "2027-03-01", endDate: "2027-04-23" };
     expect(status(exam, other(meeting("WED", "20:00", "21:00", later)))).toBe("no_conflict");
   });
 
   it("an undated exam is a possible conflict, not a definite one", () => {
-    const c = compareSections(at(meeting("WED", "19:00", "21:00", { kind: "exam" })), other(meeting("WED", "20:00", "21:00")));
-    expect([c.status, c.possibleExam]).toEqual(["unknown", true]);
+    const exam = at(asynchronous, meeting("WED", "19:00", "21:00", { kind: "exam" }));
+    const c = compareSections(exam, other(meeting("WED", "20:00", "21:00")));
+    expect([c.status, c.possible]).toEqual(["unknown", true]);
   });
 
   it("TBA and missing meeting data are unknown, never clear", () => {

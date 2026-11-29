@@ -51,8 +51,8 @@ export const Meeting = z
     /** The part of the term the meeting runs, when it isn't the section's. */
     startDate: IsoDate.optional(),
     endDate: IsoDate.optional(),
-    /** A one-off exam's date. */
-    examDate: IsoDate.optional(),
+    /** A one-off exam's date. Null, as the database stores it: none. */
+    examDate: IsoDate.nullable().optional(),
   })
   .superRefine((m, ctx) => {
     checkDates(m, ctx);
@@ -60,7 +60,7 @@ export const Meeting = z
     if (m.time && m.time.end <= m.time.start) bad("time", "a meeting must end after it starts");
     if (m.asynchronous && (m.time || !m.online || m.kind === "exam"))
       bad("asynchronous", "an asynchronous meeting is online, has no time and isn't an exam");
-    if (m.examDate !== undefined) {
+    if (m.examDate != null) {
       if (m.kind !== "exam") bad("examDate", "only an exam has an examDate");
       if (m.startDate !== undefined) bad("examDate", "give an exam's examDate or a date range, not both");
       if (m.time && IsoDate.safeParse(m.examDate).success && weekdayOf(m.examDate) !== m.time.day)
@@ -75,9 +75,11 @@ export const Section = z
   .strictObject({
     /** SOC term code, "2271" = Spring 2027. */
     term: z.string().regex(/^2\d\d[158]$/, "expected a term code like 2271"),
-    classNumber: z.string().min(1),
+    /** classNumber and section are null only for a saved choice that has
+     *  none yet (public.schedule_sections). */
+    classNumber: z.string().min(1).nullable(),
     courseId: CourseId,
-    section: z.string(),
+    section: z.string().nullable(),
     /** Differ for variable-credit sections; null when not known. */
     creditsMin: z.number().nonnegative().nullable(),
     creditsMax: z.number().nonnegative().nullable(),
@@ -212,8 +214,8 @@ export const RegistrationCheck = z
     courses: z.array(
       z.strictObject({
         courseId: CourseId,
-        classNumber: z.string(),
-        section: z.string(),
+        classNumber: z.string().nullable(),
+        section: z.string().nullable(),
         /** null: not evaluated (unknown course, or a term not after the
          *  record's current term). */
         eligibility: EligibilityStatus.nullable(),
@@ -279,6 +281,8 @@ export const ScheduleScore = z.strictObject({
   /** Sections with unknown times. First, so a TBA section can't look ideal
    *  just by having no times to break a preference with. */
   unknownTimeSections: z.int().nonnegative(),
+  /** Pairs (of sections, or a section and a blocked time) that may overlap. */
+  possibleConflicts: z.int().nonnegative(),
   daysOffMeetings: z.int().nonnegative(),
   minutesOutsideWindow: z.int().nonnegative(),
   /** 0 unless minimizeGaps was asked for. */
@@ -295,8 +299,9 @@ export const ScheduleGeneration = z
     term: Term,
     /** complete: every feasible schedule is returned. truncated: the result
      *  cap or step limit cut it short. timed_out: the caller's time limit
-     *  did. infeasible: the whole search found none. */
-    status: z.enum(["complete", "truncated", "timed_out", "infeasible"]),
+     *  did. infeasible: none exists among the sections supplied. unknown:
+     *  data is missing, so nothing could be decided. */
+    status: z.enum(["complete", "truncated", "timed_out", "infeasible", "unknown"]),
     truncation: z.array(Truncation),
     schedules: z.array(
       z.strictObject({
@@ -320,7 +325,9 @@ export const ScheduleGeneration = z
         ? "truncated"
         : r.schedules.length
           ? "complete"
-          : "infeasible";
+          : r.reasons.some((i) => i.severity === "error")
+            ? "infeasible"
+            : "unknown";
     if (r.status !== expected) bad("status", `this result is "${expected}", not "${r.status}"`);
     if (!r.schedules.length && !r.reasons.length) bad("reasons", "an empty result says why");
     if (r.schedules.some((s) => s.check.status === "fail")) bad("schedules", "a generated schedule can't fail the validator");

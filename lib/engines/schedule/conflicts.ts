@@ -2,8 +2,8 @@ import { type BlockedTime, type Section, type TimesKnown, type Weekday, weekdayO
 
 /**
  * Do two things occupy the same time? Three answers: they conflict, they
- * don't, or it can't be known (a TBA time, a section with no meeting data, an
- * exam with no date). Back-to-back is not a conflict: 9:35-10:25 and
+ * don't, or it can't be known (a TBA time, a section with no class meeting
+ * data, an exam with no date, dates missing where they matter). Back-to-back is not a conflict: 9:35-10:25 and
  * 10:25-11:15 share no minute. Travel time between rooms isn't judged.
  *
  * Inputs are already schema-parsed (HH:MM times, YYYY-MM-DD dates).
@@ -24,25 +24,53 @@ export type Slot = {
   asynchronous: boolean;
   /** An exam with no date: it may or may not fall in a given week. */
   undatedExam: boolean;
+  /** A one-off exam on a known date. */
+  datedExam: boolean;
+  /** A class with no dates: taken to run the term, but not known to. */
+  undatedClass: boolean;
+  /** A summer section with no dates: its session (A, B, C) isn't known. */
+  unknownSession: boolean;
 };
 
 export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 export function slotsOf(section: Section): Slot[] {
   const base = { from: section.startDate ?? null, to: section.endDate ?? null };
-  const unknown = { day: null, start: null, end: null, asynchronous: false, undatedExam: false };
-  // No meeting data at all is one unknown slot, never "no meetings".
-  if (!section.meetings.length) return [{ kind: "lecture", ...unknown, ...base }];
-  return section.meetings.map((m) => ({
-    kind: m.kind,
-    day: m.time?.day ?? (m.examDate ? weekdayOf(m.examDate) : null),
-    start: m.time ? toMinutes(m.time.start) : null,
-    end: m.time ? toMinutes(m.time.end) : null,
-    from: m.examDate ?? m.startDate ?? base.from,
-    to: m.examDate ?? m.endDate ?? base.to,
-    asynchronous: m.asynchronous === true,
-    undatedExam: m.kind === "exam" && !m.examDate && !m.startDate,
-  }));
+  // Summer term codes end in 5 and hold sub-sessions that don't overlap.
+  const summer = section.term.endsWith("5");
+  const slots: Slot[] = section.meetings.map((m) => {
+    const from = m.examDate ?? m.startDate ?? base.from;
+    const exam = m.kind === "exam";
+    return {
+      kind: m.kind,
+      day: m.time?.day ?? (m.examDate ? weekdayOf(m.examDate) : null),
+      start: m.time ? toMinutes(m.time.start) : null,
+      end: m.time ? toMinutes(m.time.end) : null,
+      from,
+      to: m.examDate ?? m.endDate ?? base.to,
+      asynchronous: m.asynchronous === true,
+      undatedExam: exam && !m.examDate && !m.startDate,
+      datedExam: exam && Boolean(m.examDate),
+      undatedClass: !exam && from === null,
+      unknownSession: summer && from === null,
+    };
+  });
+  // No class meeting (nothing at all, or only exams) means the class times
+  // are unknown, never that there are none.
+  if (!section.meetings.some((m) => m.kind !== "exam"))
+    slots.push({
+      kind: "lecture",
+      day: null,
+      start: null,
+      end: null,
+      ...base,
+      asynchronous: false,
+      undatedExam: false,
+      datedExam: false,
+      undatedClass: base.from === null,
+      unknownSession: summer && base.from === null,
+    });
+  return slots;
 }
 
 export const blockedSlot = (b: BlockedTime): Slot => ({
@@ -54,6 +82,10 @@ export const blockedSlot = (b: BlockedTime): Slot => ({
   to: b.endDate ?? null,
   asynchronous: false,
   undatedExam: false,
+  datedExam: false,
+  // The student's own time: with no dates it is every week of the term.
+  undatedClass: false,
+  unknownSession: false,
 });
 
 export function timesKnown(section: Section): TimesKnown {
@@ -88,37 +120,43 @@ export function compareSlots(a: Slot, b: Slot): Overlap {
   if (!datesMeet(a, b, a.day ?? b.day)) return "none";
   if (a.start === null || a.end === null || b.start === null || b.end === null) return "unknown";
   if (a.start >= b.end || b.start >= a.end) return "none";
-  return a.undatedExam || b.undatedExam ? "unknown" : "conflict";
+  if (a.undatedExam || b.undatedExam) return "unknown";
+  // A class with no dates may have ended before a finals-week exam.
+  if ((a.datedExam && b.undatedClass) || (b.datedExam && a.undatedClass)) return "unknown";
+  // Two summer sections, one of unknown session: possibly different sessions.
+  // Against a blocked time it stays definite, because that is every week.
+  if (a.kind !== "blocked" && b.kind !== "blocked" && (a.unknownSession || b.unknownSession)) return "unknown";
+  return "conflict";
 }
 
 export type Comparison = {
   status: "conflict" | "no_conflict" | "unknown";
   /** The slot pairs that definitely overlap. */
   overlaps: { a: Slot; b: Slot }[];
-  /** An exam with no date shares a time of day with the other side: a
-   *  possible conflict even though both times are known. */
-  possibleExam: boolean;
+  /** Both times are known and overlap, but missing dates leave open whether
+   *  they ever meet: a possible conflict. */
+  possible: boolean;
 };
 
 /** A definite overlap decides; otherwise any unknown pair keeps it unknown. */
 export function compareSlotLists(left: readonly Slot[], right: readonly Slot[]): Comparison {
   const overlaps: Comparison["overlaps"] = [];
   let unknown = false;
-  let possibleExam = false;
+  let possible = false;
   for (const a of left)
     for (const b of right) {
       const o = compareSlots(a, b);
       if (o === "conflict") overlaps.push({ a, b });
       if (o !== "unknown") continue;
       unknown = true;
-      if (a.start !== null && b.start !== null) possibleExam = true;
+      if (a.start !== null && b.start !== null) possible = true;
     }
-  return { status: overlaps.length ? "conflict" : unknown ? "unknown" : "no_conflict", overlaps, possibleExam };
+  return { status: overlaps.length ? "conflict" : unknown ? "unknown" : "no_conflict", overlaps, possible };
 }
 
 /** Two sections. Sections of different terms never conflict. */
 export function compareSections(a: Section, b: Section): Comparison {
-  if (a.term !== b.term) return { status: "no_conflict", overlaps: [], possibleExam: false };
+  if (a.term !== b.term) return { status: "no_conflict", overlaps: [], possible: false };
   return compareSlotLists(slotsOf(a), slotsOf(b));
 }
 

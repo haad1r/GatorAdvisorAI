@@ -43,14 +43,24 @@ export function scheduleCaveats(creditLimit: number | undefined): ScheduleCaveat
     : [...CAVEATS];
 }
 
-/** A section's hours: the student's choice, else the section's, else the
- *  catalog's. Null when none says. Never a guessed number. */
-export function creditRange(catalog: Catalog, s: Section, chosen?: number): { min: number; max: number } | null {
-  if (chosen !== undefined) return { min: chosen, max: chosen };
+type Range = { min: number; max: number };
+
+/** The hours a section may be taken for: the section's, else the catalog's.
+ *  Null when neither says. */
+export function offeredCredits(catalog: Catalog, s: Section): Range | null {
   const course = catalog.courses[s.courseId];
   const min = s.creditsMin ?? course?.creditsMin ?? null;
   const max = s.creditsMax ?? course?.creditsMax ?? null;
   return min === null || max === null ? null : { min, max };
+}
+
+/** The hours a section counts: the student's choice, else what is offered.
+ *  A choice nothing can verify counts as unknown (null), so it can't be used
+ *  to get under a limit. Never a guessed number. */
+export function creditRange(catalog: Catalog, s: Section, chosen?: number): Range | null {
+  const offered = offeredCredits(catalog, s);
+  if (chosen === undefined) return offered;
+  return offered ? { min: chosen, max: chosen } : null;
 }
 
 export function checkRegistration(
@@ -70,7 +80,8 @@ export function checkRegistration(
   if (!future)
     add({ severity: "error", code: "term_out_of_range", message: `${termName(term)} isn't after the record's current term, so eligibility isn't evaluated.` });
 
-  const name = (s: Section) => `${displayCode(catalog, s.courseId)} ${s.section || s.classNumber}`;
+  const name = (s: Section) => [displayCode(catalog, s.courseId), s.section || s.classNumber].filter(Boolean).join(" ");
+  const numbers = (...of: Section[]) => of.flatMap((s) => s.classNumber ?? []);
   const ids = [...new Set(sections.map((s) => s.courseId))];
   const eligibility = new Map<string, EligibilityStatus | null>();
 
@@ -80,7 +91,7 @@ export function checkRegistration(
     const course = displayCode(catalog, id);
     const base = { courseIds: [id] };
     if (mine.length > 1)
-      add({ severity: "error", code: "duplicate_course", message: `${course} is chosen ${mine.length} times; keep one section.`, ...base, classNumbers: mine.map((s) => s.classNumber) });
+      add({ severity: "error", code: "duplicate_course", message: `${course} is chosen ${mine.length} times; keep one section.`, ...base, classNumbers: numbers(...mine) });
     eligibility.set(id, null);
     if (!catalog.courses[id]) {
       add({ severity: "error", code: "unknown_course", message: `${course} isn't a course in the catalog or the Schedule of Courses.`, ...base });
@@ -112,7 +123,7 @@ export function checkRegistration(
 
   // Per section: term, unknown times, blocked times.
   for (const s of sections) {
-    const base = { courseIds: [s.courseId], classNumbers: [s.classNumber] };
+    const base = { courseIds: [s.courseId], classNumbers: numbers(s) };
     if (s.term !== code)
       add({ severity: "error", code: "term_mismatch", message: `${name(s)} is a section of term ${s.term}, not ${termName(term)} (${code}).`, ...base });
     if (timesKnown(s) === "unknown")
@@ -122,8 +133,8 @@ export function checkRegistration(
       const what = b.label ?? "a blocked time";
       if (c.status === "conflict")
         add({ severity: "error", code: "blocked_time", message: `${name(s)} meets during ${what} (${slotLabel(c.overlaps[0].a)}).`, ...base });
-      else if (c.possibleExam)
-        add({ severity: "unknown", code: "possible_conflict", message: `${name(s)} has an undated exam that may fall during ${what}.`, ...base });
+      else if (c.possible)
+        add({ severity: "unknown", code: "possible_conflict", message: `${name(s)} may meet during ${what}: dates are missing.`, ...base });
     }
   }
 
@@ -131,21 +142,25 @@ export function checkRegistration(
   sections.forEach((a, i) => {
     for (const b of sections.slice(i + 1)) {
       const c = compareSections(a, b);
-      const base = { courseIds: [...new Set([a.courseId, b.courseId])], classNumbers: [a.classNumber, b.classNumber] };
+      const base = { courseIds: [...new Set([a.courseId, b.courseId])], classNumbers: numbers(a, b) };
       if (c.status === "conflict") {
         const { a: x, b: y } = c.overlaps[0];
         add({ severity: "error", code: "time_conflict", message: `${name(a)} (${slotLabel(x)}) overlaps ${name(b)} (${slotLabel(y)}).`, ...base });
-      } else if (c.possibleExam)
-        add({ severity: "unknown", code: "possible_conflict", message: `${name(a)} and ${name(b)}: an exam with no date may overlap.`, ...base });
+      } else if (c.possible)
+        add({ severity: "unknown", code: "possible_conflict", message: `${name(a)} and ${name(b)} share a time of day, and missing exam, class or summer session dates leave open whether they overlap.`, ...base });
     }
   });
 
   // Credits.
   for (const s of sections) {
     const chosen = chosenCredits[s.courseId];
-    if (chosen === undefined || s.creditsMin === null || s.creditsMax === null) continue;
-    if (chosen < s.creditsMin || chosen > s.creditsMax)
-      add({ severity: "error", code: "credits_out_of_range", message: `${name(s)} offers ${s.creditsMin}-${s.creditsMax} credits, not ${chosen}.`, courseIds: [s.courseId], classNumbers: [s.classNumber] });
+    if (chosen === undefined) continue;
+    const offered = offeredCredits(catalog, s);
+    const base = { courseIds: [s.courseId], classNumbers: numbers(s) };
+    if (!offered)
+      add({ severity: "unknown", code: "credits_unknown", message: `Neither the section nor the catalog says how many credits ${name(s)} offers, so ${chosen} can't be verified.`, ...base });
+    else if (chosen < offered.min || chosen > offered.max)
+      add({ severity: "error", code: "credits_out_of_range", message: `${name(s)} offers ${offered.min}-${offered.max} credits, not ${chosen}.`, ...base });
   }
   const ranges = sections.map((s) => creditRange(catalog, s, chosenCredits[s.courseId]));
   const sum = (end: "min" | "max") => ranges.reduce((total, r) => total + (r?.[end] ?? 0), 0);

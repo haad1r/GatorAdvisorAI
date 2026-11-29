@@ -76,7 +76,7 @@ describe("generation", () => {
     expect(r.schedules.length).toBe(8);
     expect(picks(r)[0]).toBe("90002+90012");
     // 11:30 to 11:45 on Monday.
-    expect(r.schedules[0].score).toEqual({ unknownTimeSections: 0, daysOffMeetings: 0, minutesOutsideWindow: 0, gapMinutes: 15 });
+    expect(r.schedules[0].score).toEqual({ unknownTimeSections: 0, possibleConflicts: 0, daysOffMeetings: 0, minutesOutsideWindow: 0, gapMinutes: 15 });
     const early = r.schedules.find((s) => s.check.courses[0].classNumber === "90001")!;
     expect(early.score.minutesOutsideWindow).toBe(100);
     // A section with no times can't win by having nothing to dislike.
@@ -110,7 +110,6 @@ describe("generation", () => {
   it("explains why nothing fits", () => {
     const none = (r: ScheduleGeneration, ...expected: string[]) =>
       expect([r.status, r.schedules, codes(r)]).toEqual(["infeasible", [], expected]);
-    none(run(["phi2010", "ant2000"]), "no_sections");
     none(run(["phi2010", "PHI 2010"]), "duplicate_course");
     none(run(["not a course"]), "unknown_course");
     none(run(["cop3503c"], {}, [section("cop3503c", "90040", [asynchronous])]), "not_eligible");

@@ -84,6 +84,14 @@ periods are all meetings of that section, which is how the data and
 sections: a separate lab **course** (CHM 2045L) is requested as its own
 course, and its corequisite rule is applied by the eligibility engine.
 
+Neither a `ScheduleMeeting` nor a database row parses as a `Meeting` as it is
+(both carry other keys, and a row is flat). Convert them with
+`meetingFromScheduleMeeting` or `meetingFromRow`. A row whose `exam_date`
+contradicts it (not an exam, wrong weekday, unreadable) becomes a meeting with
+an unknown time. There is no adapter for sections; build them as below.
+`classNumber` and `section` may be null, as in `schedule_sections`; there, the
+term comes from `schedules.term` and `courseId` from `course_code`.
+
 | field | from |
 |---|---|
 | `term`, `classNumber`, `courseId`, `section` | `term`, `class_number`, `course_id`, `section` |
@@ -103,13 +111,19 @@ Two meetings conflict when they share a weekday, a minute and a date.
 - Back-to-back (one ends as the other starts) is not a conflict. Travel time
   isn't judged.
 - Different terms never conflict. Within a term, `startDate`/`endDate` (the
-  meeting's, else the section's) limit when it runs; without them it runs the
-  whole term, so summer A and B sections without dates are reported as
-  conflicting.
-- A time that is TBA, or a section with no meetings, is `unknown` against
-  anything it could collide with. A definite overlap still wins.
-- An exam with `examDate` counts only on that date. An exam with no date and
-  no date range gives `unknown` (`possible_conflict`), not a conflict.
+  meeting's, else the section's) limit when it runs; without them it is taken
+  to run the whole term.
+- In summer, which has sub-sessions, two sections that overlap in time where
+  either has no dates give `unknown` (`possible_conflict`), and generation
+  keeps them. Against an undated blocked time, which is every week, it is
+  still a conflict. Fall and spring half-term sections need their dates;
+  without them they count as the whole term.
+- A time that is TBA, or a section with no class meeting (none at all, or only
+  exams), is `unknown` against anything it could collide with. A definite
+  overlap still wins.
+- An exam with `examDate` counts only on that date. Against a class with no
+  dates it is `unknown`, because the class may have ended by then. An exam
+  with no date and no date range is also `unknown`.
 - Meetings of one section aren't compared with each other.
 
 ## Registration check
@@ -129,7 +143,9 @@ meeting data, travel time, and the credit limit when none was given).
 | credits | `credit_cap`, `credits_out_of_range` | `credits_unknown` | |
 
 Hours come from the student's choice, else the section, else the catalog;
-when none says, the total is null. Nothing is guessed.
+when none says, the total is null. Nothing is guessed. Chosen hours are held
+to the section's range, else the catalog's; when neither states one, the
+choice is `credits_unknown` and the total is null.
 
 ## Generation
 
@@ -143,7 +159,7 @@ and the schema rejects a result whose check is `fail`.
 - **Not hard:** unknown times, unknown eligibility and possible exam
   conflicts. Those schedules are returned with `check.status: "unknown"`.
 - **Soft** (order only), compared in this order: sections with unknown times,
-  meetings on `daysOff`, minutes outside `earliestStart`-`latestEnd`, gap
+  possible conflicts, meetings on `daysOff`, minutes outside `earliestStart`-`latestEnd`, gap
   minutes (with `minimizeGaps`), then class numbers. Exams don't count, and
   gaps ignore date ranges.
 - **Deterministic:** the pool's order doesn't matter. A time limit is the
@@ -154,12 +170,16 @@ and the schema rejects a result whose check is `fail`.
 | `complete` | Every feasible schedule is returned. |
 | `truncated` | `truncation` has `result_cap` (more exist) or `step_limit`. |
 | `timed_out` | `shouldStop` returned true. |
-| `infeasible` | The whole search found none; `reasons` say why. |
+| `infeasible` | No schedule exists among the sections supplied; `reasons` say why. |
+| `unknown` | Sections for a course weren't supplied, so nothing was decided. |
 
 After a step or time limit, the results are the best of those **seen**, not of
 all. With none seen, the reason is `search_incomplete`, which doesn't mean
 none exists. The pair-of-courses check that runs before the search isn't
 counted against either limit.
+
+`no_sections` has severity `unknown`. If another reason is a definite error,
+the status is still `infeasible`.
 
 Reasons for an empty result: `term_out_of_range`, `unknown_course`,
 `duplicate_course`, `not_offered`, `not_eligible`, `no_sections`,

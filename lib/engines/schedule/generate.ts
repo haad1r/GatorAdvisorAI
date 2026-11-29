@@ -8,8 +8,9 @@ import { AcademicRecord } from "../schemas/record";
 import { termName } from "../validate";
 import { resultVersions } from "../versions";
 import { compareSections, compareWithBlocked, slotsOf, timesKnown, toMinutes } from "./conflicts";
-import { checkRegistration, creditRange, scheduleCaveats } from "./registration";
+import { checkRegistration, creditRange, offeredCredits, scheduleCaveats } from "./registration";
 import {
+  type BlockedTime,
   GenerationRequest,
   type Preferences,
   ScheduleGeneration,
@@ -38,10 +39,10 @@ export type GenerateRuntime = {
   shouldStop?: () => boolean;
 };
 
-const SectionPool = z.array(Section).refine(
-  (all) => new Set(all.map((s) => `${s.term}/${s.classNumber}`)).size === all.length,
-  "a class number appears twice in one term",
-);
+const SectionPool = z.array(Section).refine((all) => {
+  const numbered = all.filter((s) => s.classNumber !== null);
+  return new Set(numbered.map((s) => `${s.term}/${s.classNumber}`)).size === numbered.length;
+}, "a class number appears twice in one term");
 
 type Candidate = { section: Section; minCredits: number; unknown: boolean };
 type Want = { courseId: string; classNumber?: string; credits?: number };
@@ -51,7 +52,12 @@ const compatible = (a: Candidate, b: Candidate) => compareSections(a.section, b.
 
 const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-function scoreOf(chosen: readonly Candidate[], preferences: Preferences): ScheduleScore {
+function scoreOf(chosen: readonly Candidate[], preferences: Preferences, blocked: readonly BlockedTime[]): ScheduleScore {
+  let possibleConflicts = 0;
+  chosen.forEach((a, i) => {
+    for (const b of chosen.slice(i + 1)) if (compareSections(a.section, b.section).possible) possibleConflicts++;
+    for (const b of blocked) if (compareWithBlocked(a.section, [b]).possible) possibleConflicts++;
+  });
   const { earliestStart, latestEnd, daysOff = [], minimizeGaps } = preferences;
   const earliest = earliestStart ? toMinutes(earliestStart) : 0;
   const latest = latestEnd ? toMinutes(latestEnd) : 24 * 60;
@@ -73,6 +79,7 @@ function scoreOf(chosen: readonly Candidate[], preferences: Preferences): Schedu
     }
   return {
     unknownTimeSections: chosen.filter((c) => c.unknown).length,
+    possibleConflicts,
     daysOffMeetings: weekly.filter((s) => daysOff.includes(s.day!)).length,
     minutesOutsideWindow,
     gapMinutes,
@@ -81,14 +88,17 @@ function scoreOf(chosen: readonly Candidate[], preferences: Preferences): Schedu
 
 type Found = { score: ScheduleScore; chosen: Candidate[] };
 
+const idOf = (s: Section) => `${s.classNumber ?? ""}/${s.section ?? ""}`;
+
 function rank(a: Found, b: Found): number {
   return (
     a.score.unknownTimeSections - b.score.unknownTimeSections ||
+    a.score.possibleConflicts - b.score.possibleConflicts ||
     a.score.daysOffMeetings - b.score.daysOffMeetings ||
     a.score.minutesOutsideWindow - b.score.minutesOutsideWindow ||
     a.score.gapMinutes - b.score.gapMinutes ||
     // Ties: class numbers, in the order the courses were requested.
-    text(a.chosen.map((c) => c.section.classNumber).join(" "), b.chosen.map((c) => c.section.classNumber).join(" "))
+    text(a.chosen.map((c) => idOf(c.section)).join(" "), b.chosen.map((c) => idOf(c.section)).join(" "))
   );
 }
 
@@ -105,8 +115,8 @@ export function generateSchedules(
   const { term, blocked = [], creditLimit, requireKnownTimes, preferences = {}, maxResults, maxSteps } = request;
   const history = new CourseHistory(record, catalog);
   const reasons: ScheduleIssue[] = [];
-  const fail = (code: ScheduleIssue["code"], message: string, courseIds?: string[]) =>
-    reasons.push({ severity: "error", code, message, ...(courseIds?.length ? { courseIds } : {}) });
+  const fail = (code: ScheduleIssue["code"], message: string, courseIds?: string[], severity: ScheduleIssue["severity"] = "error") =>
+    reasons.push({ severity, code, message, ...(courseIds?.length ? { courseIds } : {}) });
 
   const future = compareTerms(term, record.currentTerm) > 0;
   if (!future) fail("term_out_of_range", `${termName(term)} isn't after the record's current term.`);
@@ -134,7 +144,8 @@ export function generateSchedules(
 
     let sections = pool.filter((s) => s.courseId === id && s.term === termCode(term));
     if (!sections.length) {
-      fail("no_sections", `No ${termName(term)} sections of ${course} were supplied.`, [id]);
+      // Missing data, not proof that no schedule exists.
+      fail("no_sections", `No ${termName(term)} sections of ${course} were supplied, so it can't be scheduled or ruled out.`, [id], "unknown");
       return none;
     }
     if (want.classNumber !== undefined) {
@@ -146,7 +157,11 @@ export function generateSchedules(
     }
     const { credits } = want;
     if (credits !== undefined) {
-      sections = sections.filter((s) => (s.creditsMin ?? credits) <= credits && (s.creditsMax ?? credits) >= credits);
+      // A section whose hours nothing states is kept; its check says unknown.
+      sections = sections.filter((s) => {
+        const offered = offeredCredits(catalog, s);
+        return !offered || (offered.min <= credits && offered.max >= credits);
+      });
       if (!sections.length) {
         fail("credits_out_of_range", `No section of ${course} offers ${credits} credits.`, [id]);
         return none;
@@ -173,8 +188,9 @@ export function generateSchedules(
     candidates.sort(
       (a, b) =>
         Number(a.unknown) - Number(b.unknown) ||
-        text(a.section.section, b.section.section) ||
-        text(a.section.classNumber, b.section.classNumber),
+        text(a.section.section ?? "", b.section.section ?? "") ||
+        text(a.section.classNumber ?? "", b.section.classNumber ?? "") ||
+        text(JSON.stringify(a.section), JSON.stringify(b.section)),
     );
     return { ...want, candidates };
   });
@@ -213,7 +229,7 @@ export function generateSchedules(
     const search = (depth: number, credits: number): void => {
       if (depth === order.length) {
         feasibleFound++;
-        const hit = { score: scoreOf(chosen, preferences), chosen: [...chosen] };
+        const hit = { score: scoreOf(chosen, preferences, blocked), chosen: [...chosen] };
         // Keep the best maxResults, in order.
         const at = found.findIndex((f) => rank(hit, f) < 0);
         found.splice(at < 0 ? found.length : at, 0, hit);
@@ -271,7 +287,9 @@ export function generateSchedules(
         ? "truncated"
         : schedules.length
           ? "complete"
-          : "infeasible",
+          : reasons.some((r) => r.severity === "error")
+            ? "infeasible"
+            : "unknown",
     truncation,
     schedules,
     feasibleFound,
