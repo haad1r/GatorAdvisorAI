@@ -27,7 +27,7 @@ import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow, ImportDocu
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { COURSE_CODE, GRADES, mergeImport, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
+import { COURSE_CODE, GRADES, NOT_LISTED, mergeImport, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 
 export const IMPORT_COPY = {
@@ -94,6 +94,9 @@ export function ImportView() {
     </div>
   )
 }
+
+/** A school the student or the document named; the import's "not listed" doesn't count. */
+const hasSchool = (r: CourseworkRow) => !!r.institution?.trim() && r.institution !== NOT_LISTED
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -262,9 +265,9 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   /** Degree audits don't name the school, so the first one typed fills every other non-UF course still missing one. */
   function fillSchool(i: number) {
     const school = rows[i].institution?.trim()
-    if (!school) return
+    if (!school || school === NOT_LISTED) return
     setLastSchool(school)
-    const blanks = rows.flatMap((r, j) => (j !== i && r.source !== "uf" && !r.institution?.trim() ? [j] : []))
+    const blanks = rows.flatMap((r, j) => (j !== i && r.source !== "uf" && !hasSchool(r) ? [j] : []))
     if (!blanks.length) return
     setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (blanks.includes(j) ? { ...r, institution: school } : r)) }))
     clearErrors(blanks.map((j) => key(j, "institution")))
@@ -273,7 +276,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     touch()
   }
 
-  const knownSchool = lastSchool ?? rows.find((r) => r.source !== "uf" && r.institution?.trim())?.institution?.trim() ?? null
+  const knownSchool = lastSchool ?? rows.find((r) => r.source !== "uf" && hasSchool(r))?.institution?.trim() ?? null
 
   function blurCode(i: number) {
     const code = normalizeCourseCode(rows[i].courseCode)
@@ -612,7 +615,16 @@ function RowEditor({
         </FormField>
         {row.source !== "uf" && (
           <FormField id={key(i, "institution")} label={FIELD_LABEL.institution} error={fieldError(form, key(i, "institution"))} required>
-            {(p) => <Input {...p} value={row.institution ?? ""} placeholder="e.g. Santa Fe College" onChange={(e) => onChange({ institution: e.target.value })} onBlur={onBlurSchool} />}
+            {(p) => (
+              /* "Not listed" is only a hint, so typing doesn't mean deleting it first; an empty field keeps it. */
+              <Input
+                {...p}
+                value={row.institution === NOT_LISTED ? "" : (row.institution ?? "")}
+                placeholder={row.institution === NOT_LISTED ? NOT_LISTED : "e.g. Santa Fe College"}
+                onChange={(e) => onChange({ institution: e.target.value || (row.institution === NOT_LISTED || row.enteredVia === "import" ? NOT_LISTED : "") })}
+                onBlur={onBlurSchool}
+              />
+            )}
           </FormField>
         )}
         <FormField

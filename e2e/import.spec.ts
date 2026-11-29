@@ -49,18 +49,31 @@ test("the first school typed fills the others that have none, and each can still
   await expect(chm.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
 })
 
+test("schools the degree audit doesn't name fill in from the first one typed", async ({ page }) => {
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  const eco = page.locator("li > fieldset").filter({ hasText: "ECO 2013" })
+  const spc = page.locator("li > fieldset").filter({ hasText: "SPC 2608" })
+  await expect(eco.getByLabel("School")).toHaveValue("")
+  await expect(eco.getByLabel("School")).toHaveAttribute("placeholder", "Not listed on the degree audit")
+
+  await eco.getByLabel("School").fill("Pasco-Hernando State College")
+  await eco.getByLabel("School").blur()
+  await expect(spc.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+})
+
 const pdf = { name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }
 
 test("an upload adds only new courses, to be checked and saved", async ({ page }) => {
   await page.getByLabel("PDF file").setInputFiles(pdf)
   await page.getByRole("button", { name: "Read courses" }).click()
-  await expect(page.getByText("2 added, 0 updated, 1 already listed. Check them, then save.")).toBeVisible()
+  await expect(page.getByText("4 added, 0 updated, 1 already listed. Check them, then save.")).toBeVisible()
   await expect(page.locator("fieldset").filter({ hasText: "STA 3032" })).toBeVisible()
   await expect(page.getByText("Unsaved changes")).toBeVisible()
 
   await page.getByLabel("PDF file").setInputFiles(pdf)
   await page.getByRole("button", { name: "Read courses" }).click()
-  await expect(page.getByText("0 added, 0 updated, 3 already listed. Check them, then save.")).toBeVisible()
+  await expect(page.getByText("0 added, 0 updated, 5 already listed. Check them, then save.")).toBeVisible()
 })
 
 test("a chosen file shows its name instead of the picker, and clears after it's read", async ({ page }) => {

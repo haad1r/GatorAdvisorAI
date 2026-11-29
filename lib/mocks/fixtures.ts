@@ -3,6 +3,7 @@
  */
 
 import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import { NOT_LISTED } from "@/lib/coursework"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
@@ -68,6 +69,15 @@ export function importPreviewFixture(document: ImportDocument): ImportPreview {
     rows: [
       { ...courseworkFixture.rows[0], id: "import-1", reviewStatus: "needs-review" },
       { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026", "needs-review") },
+      // A degree audit lists transfer credit without its school.
+      ...(document === "degree_audit"
+        ? (["ECO2013", "SPC2608"] as const).map((code, i) => ({
+            ...uf(`import-${i + 3}`, code, "A", 3, "Fall 2023", "needs-review"),
+            source: "transfer" as const,
+            institution: NOT_LISTED,
+            term: null,
+          }))
+        : []),
     ],
     electiveCredits: [
       { id: "import-elective-1", label: "CGS L000 - Transfer CGS Course", credits: 3, source: "transfer", institution: null, reviewStatus: "needs-review", enteredVia: "import" },
