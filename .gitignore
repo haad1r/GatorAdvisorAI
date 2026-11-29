@@ -51,3 +51,7 @@ tools/db/out/
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Python bytecode
+__pycache__/
+*.pyc
