@@ -151,6 +151,100 @@ export type ImportPreview = {
   warnings: string[]
 }
 
+/* Plan and What-if (#21 /plan): the engine's planner results, ready to show. */
+
+export type PlanRequest = {
+  /** Last planned term, "Spring 2029". */
+  targetTerm: string
+  /** Credits per fall or spring term, 1-18. */
+  creditCap: number
+  summer: boolean
+  /** Courses the student pinned to a term. They survive regeneration. */
+  locks: { courseCode: string; term: string }[]
+}
+
+export type PlanWhy = "requirement" | "prerequisite" | "corequisite" | "tracking" | "locked" | "placeholder"
+
+/** confirmed: in that term's published schedule. historical: offered in that season before. */
+export type PlanOffering = "confirmed" | "historical" | "unconfirmed"
+
+export type PlanCourse = {
+  /** null for hours reserved for a requirement the catalog describes in words. */
+  courseCode: string | null
+  label: string
+  title: string | null
+  credits: number
+  why: PlanWhy
+  /** The requirements it fills. */
+  fills: string[]
+  locked: boolean
+  offering: PlanOffering
+  /** The Critical Tracking term it must be done by. */
+  deadline: string | null
+  notes: string[]
+}
+
+export type PlanTerm = { term: string; credits: number; creditCap: number; courses: PlanCourse[] }
+
+export type PlanView = {
+  /** infeasible: no plan meets every requirement under these choices; see blockers. */
+  status: "feasible" | "infeasible"
+  program: { id: string; name: string }
+  targetTerm: string
+  terms: PlanTerm[]
+  blockers: string[]
+  /** Courses or requirements no term could take, with why. */
+  unplaced: { label: string; reasons: string[] }[]
+  /** What the plan assumes but nobody has confirmed. */
+  assumptions: string[]
+  /** Errors mean the plan can't work as written; warnings rest on something unconfirmed. */
+  issues: { severity: "error" | "warning"; message: string; term: string | null }[]
+  /** What no plan here covers, so it never looks more complete than it is. */
+  notIncluded: string[]
+  credits: { planned: number; earned: number; inProgress: number }
+}
+
+export type PlanResponse = {
+  /** The student's saved choices, or null when nothing is saved. */
+  saved: {
+    version: number
+    savedAt: string
+    request: PlanRequest
+    /** Courses or the record changed since it was saved, so check it again. */
+    stale: boolean
+  } | null
+  /** The plan for the saved choices; null when nothing is saved. */
+  plan: PlanView | null
+  /** Where to start when nothing is saved. */
+  defaults: PlanRequest
+  /** Fall and spring terms that can still be planned, soonest first. */
+  termOptions: string[]
+}
+
+export type ProgramOutlook = {
+  programId: string
+  name: string
+  status: AuditStatus
+  completedCredits: number
+  inProgressCredits: number
+  /** null when it can't be worked out. */
+  remainingCredits: number | null
+  requirements: { met: number; inProgress: number; notMet: number; unknown: number }
+}
+
+export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string }
+
+/** Another major on a copy of the record. Nothing is saved. */
+export type WhatIfView = {
+  baseline: ProgramOutlook[]
+  scenario: ProgramOutlook[]
+  currentPlan: PlanView
+  scenarioPlan: PlanView
+  coursesAdded: string[]
+  coursesDropped: string[]
+  caveats: string[]
+}
+
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
 export type MeetingKind = "lecture" | "lab" | "discussion" | "exam"

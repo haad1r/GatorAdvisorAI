@@ -9,6 +9,11 @@ import type {
   DataFreshness,
   ImportDocument,
   ImportPreview,
+  PlanRequest,
+  PlanResponse,
+  PlanView,
+  WhatIfRequest,
+  WhatIfView,
   WeekSchedule,
   Profile,
   ProgramList,
@@ -54,6 +59,14 @@ export function createApiClient(transport: Transport) {
     getAudit: () => call<DegreeAudit>({ method: "GET", path: "/api/audit" }),
     /** #8 answer 4. Provisional shape. */
     getTracking: () => call<TrackingResult>({ method: "GET", path: "/api/tracking" }),
+
+    getPlan: () => call<PlanResponse>({ method: "GET", path: "/api/plan" }),
+    /** A plan for these choices, without saving it. */
+    generatePlan: (request: PlanRequest) => call<PlanView>({ method: "POST", path: "/api/plan/generate", body: request }),
+    /** Saves the choices; `version` is the saved plan's (0 for the first save). */
+    savePlan: (version: number, request: PlanRequest) =>
+      call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
+    whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
 
     /** #21 /courses. Provisional shape (ours). */
     getCourses: (filters: CourseFilters = {}) =>

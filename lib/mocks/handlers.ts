@@ -2,10 +2,12 @@ import type {
   ApiError,
   ApiResult,
   Coursework,
+  PlanRequest,
   Profile,
   SurveyAnswer,
   SurveyQuestionId,
   SurveySubmission,
+  WhatIfRequest,
 } from "@/lib/api/types"
 import { hasErrors, type FieldErrors } from "@/lib/forms"
 import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
@@ -24,12 +26,15 @@ import {
   weeklyMeetingsFixture,
 } from "./fixtures"
 import { auditFixture, trackingFixture } from "./audit-fixtures"
+import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
+import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
 
 type Store = {
   profile: Profile
   coursework: Coursework
   survey: SurveySubmission | null
+  plan: { version: number; request: PlanRequest } | null
 }
 
 let store: Store = freshStore()
@@ -39,6 +44,7 @@ function freshStore(): Store {
     profile: profileFixture,
     coursework: courseworkFixture,
     survey: surveyFixture,
+    plan: null,
   })
 }
 
@@ -157,11 +163,36 @@ export const routes: Record<string, Handler> = {
       profile: structuredClone(emptyProfile),
       coursework: { ...emptyCoursework(), version: store.coursework.version + 1 },
       survey: null,
+      plan: null,
     }
     return ok(null)
   },
 
   "GET /api/coursework": () => ok(store.coursework),
+
+  "GET /api/plan": () =>
+    ok({
+      saved: store.plan ? { version: store.plan.version, savedAt: "2026-11-29T12:00:00Z", request: store.plan.request, stale: false } : null,
+      plan: store.plan ? mockPlan(store.plan.request) : null,
+      defaults: planDefaults,
+      termOptions: planTermOptions,
+    }),
+
+  "POST /api/plan/generate": (body) => {
+    const errors = validatePlanRequest(body as PlanRequest)
+    return hasErrors(errors) ? invalid(errors) : ok(mockPlan(body as PlanRequest))
+  },
+
+  "PUT /api/plan": (body) => {
+    const { version, ...request } = body as PlanRequest & { version: number }
+    if (version !== (store.plan?.version ?? 0)) return fail({ code: "STALE_WRITE", message: "Your plan was changed somewhere else." })
+    const errors = validatePlanRequest(request)
+    if (hasErrors(errors)) return invalid(errors)
+    store.plan = { version: version + 1, request: structuredClone(request) }
+    return routes["GET /api/plan"](undefined, new URLSearchParams())
+  },
+
+  "POST /api/what-if": (body) => ok(mockWhatIf(body as WhatIfRequest)),
 
   "POST /api/import/parse": (body) => {
     const file = body instanceof FormData ? body.get("file") : null
