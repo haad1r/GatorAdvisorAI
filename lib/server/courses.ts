@@ -88,7 +88,7 @@ async function undergradSections(courseIds: string[], terms: string[]): Promise<
   }
 }
 
-async function ratingsFor(names: string[]): Promise<Map<string, ProfessorRating | null>> {
+export async function ratingsFor(names: string[]): Promise<Map<string, ProfessorRating | null>> {
   const ratings = new Map<string, ProfessorRating | null>(names.map((n) => [n, null]))
   if (!names.length) return ratings
   const matches = await db().schema("catalog").from("instructor_matches").select("instructor_name, rmp_id").in("instructor_name", names)
