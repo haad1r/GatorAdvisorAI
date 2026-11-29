@@ -68,6 +68,13 @@ in `groupShape` matters:
   electives at the 4000 level") can't be matched to courses. An unfilled
   prose slot is `unknown`, and it is listed in `remainingOptions.openSlots`.
   A credit pool with no list at all is `unknown` for the same reason.
+- **A list plus prose can be unknown.** Computer Science's electives list
+  courses and also accept "any 4000-level or higher CISE course". When the
+  pool is short but courses nothing else counts (at the level the prose names)
+  could close the gap, the group is `unknown`, not `not_satisfied`. When even
+  those fall short it stays `not_satisfied`. Headings inside a list ("Options:")
+  and "a similar course with prior approval" don't count: an approval is a
+  substitution in the record.
 - **A language sequence is one language.** The CLAS language requirement
   (84 programs) is an 8-credit pool over 43 courses with `is_sequence`.
   Read as a plain pool, ARA 1130 + CHI 1130 would meet it. The pool claims

@@ -13,11 +13,11 @@
   "validation": {
     "courses": 5022,
     "requisites": {
-      "coreq:complete": 199,
-      "coreq:partial": 8,
+      "coreq:complete": 201,
+      "coreq:partial": 6,
       "coreq:unparsed": 12,
-      "prereq:complete": 3280,
-      "prereq:partial": 663,
+      "prereq:complete": 3293,
+      "prereq:partial": 650,
       "prereq:unparsed": 312
     },
     "resolved_lab_suffix": {

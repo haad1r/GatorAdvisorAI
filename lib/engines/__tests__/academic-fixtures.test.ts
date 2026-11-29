@@ -11,9 +11,10 @@ import type { AcademicRecord, Term } from "../schemas";
  * before the engine ran; the arithmetic is in
  * examples/fixtures/README-004-009.md.
  *
- * The "findings" block at the end holds cases where the catalog's own wording
- * and the engine's answer differ. Those are written as the answer a person
- * would give (`it.fails`), or as a question (`it.todo`), for the engine owner.
+ * The "findings" block at the end holds the cases where the catalog's own
+ * wording and the first run's answer differed. Fixed ones are normal tests,
+ * with a check that the fix doesn't overreach; the one that needs a rules
+ * decision is still `it.fails`, and open questions are `it.todo`.
  */
 
 const DIR = join(__dirname, "..", "examples", "fixtures");
@@ -108,7 +109,7 @@ for (const name of NAMES) {
   });
 }
 
-describe("findings for the engine owner (issue #20)", () => {
+describe("findings from the fixtures (issue #20)", () => {
   const spring: Term = { season: "spring", year: 2027 };
   const load = (n: string) => read(`student-${n}.record.json`) as AcademicRecord;
   const passed = (attemptId: string, courseId: string, credits: number): AcademicRecord["attempts"][number] => ({
@@ -121,8 +122,8 @@ describe("findings for the engine owner (issue #20)", () => {
     term: { season: "spring", year: 2026 },
   });
 
-  // The inputs of the findings below. They are built here, and checked by a
-  // normal test, because an it.fails stays green when anything in it throws.
+  // The inputs of the findings below. A normal test checks them, because an
+  // it.fails stays green when anything in it throws.
   const withMas4105 = () => {
     const r = load("009");
     r.attempts.push(passed("z1", "mas4105", 4));
@@ -177,19 +178,23 @@ describe("findings for the engine owner (issue #20)", () => {
   });
 
   // data/catalog/requisites.csv, sta4241: "STA 4322 and STA 4210 and
-  // ( MAS 3114 or 4105 )." The bare "4105" is stored as unparsed text, not
-  // mas4105, so a student with MAS 4105 gets "unknown".
-  it.fails("STA 4241: MAS 4105 satisfies 'MAS 3114 or 4105'", () => {
+  // ( MAS 3114 or 4105 )." Fixed in the requisite parser: a bare number takes
+  // the subject before it.
+  it("STA 4241: MAS 4105 satisfies 'MAS 3114 or 4105'", () => {
     expect(engine.eligibility(withMas4105(), "sta4241", spring).status).toBe("eligible");
   });
 
   // cop4600: "CDA 3101 and COP 3530 ; knowledge of C or C++ recommended."
-  // A recommendation is stored as a required (unparsed) AND branch, so nobody
-  // can ever be eligible. Student 005 holds both real prerequisites.
-  it.fails("COP 4600: a 'recommended' note is not a prerequisite", () => {
+  // Fixed in the requisite parser: an advice-only clause is not a requirement.
+  // Student 005 holds both real prerequisites.
+  it("COP 4600: a 'recommended' note is not a prerequisite", () => {
     expect(engine.eligibility(load("005"), "cop4600", spring).status).toBe("eligible");
+    const withoutStructures = load("005");
+    withoutStructures.attempts = withoutStructures.attempts.filter((a) => a.courseId !== "cop3530");
+    expect(engine.eligibility(withoutStructures, "cop4600", spring).status).toBe("not_eligible");
   });
 
+  // NOT FIXED: needs the engine owner's decision.
   // sta3100: "STA 2023 with a minimum grade of B or ( STA 3024 or STA 3032
   // with a minimum grade of B-) or (AP statistics score of 4 or 5)." AP score
   // 3 grants STA 2023 (exam_credit/awards.csv), and the engine lets exam
@@ -200,29 +205,41 @@ describe("findings for the engine owner (issue #20)", () => {
     expect(engine.eligibility(apStatsThreeOnly(), "sta3100", spring).status).not.toBe("eligible");
   });
 
-  // uglas-csc_bs "select-one" is a 4-credit pool over PHY 2048, 2048L, 2053,
-  // 2053L. The tracking tab states them as lecture + lab pairs ("PHY 2053 /
-  // PHY 2053L or PHY 2048 / PHY 2048L"), but the pool accepts a mixed pair
-  // (and PHY 2053's 4 credits alone). select-one-2 has the same shape.
-  it.fails("CS physics: PHY 2048 with the PHY 2053 lab is not one of the choices", () => {
-    expect(csRow(mixedPhysics(), "select-one")!.status).not.toBe("satisfied");
+  // uglas-csc_bs "select-one" was a 4-credit pool over PHY 2048, 2048L, 2053,
+  // 2053L. The model plan on the same page prints lecture + lab options; the
+  // data now carries them (scraper: bundle_plan_options).
+  it("CS physics: PHY 2048 with the PHY 2053 lab is not one of the choices", () => {
+    expect(csRow(mixedPhysics(), "select-one")!.status).toBe("not_satisfied");
+    const pair = mixedPhysics();
+    pair.attempts = [passed("z1", "phy2053", 4), passed("z2", "phy2053l", 1)];
+    expect(csRow(pair, "select-one")!.status).toBe("satisfied");
+    pair.attempts.pop(); // the lecture alone has the credits, not the lab
+    expect(csRow(pair, "select-one")!.status).toBe("not_satisfied");
   });
 
   // ugbus-fin_bsba: the 6-credit "Career Readiness Requirement" header says
   // "complete the minimum number of required credits in all four phases", and
-  // explore 1 + enrich 2 + apply 1 + advance 2 are those same 6 credits. Both
-  // are counting rows, so the 6 credits are required twice, and the header
-  // (no course list) stays unknown for a student who finished all phases.
-  it.fails("Finance: career readiness credits are required once, not twice", () => {
+  // explore 1 + enrich 2 + apply 1 + advance 2 are those same 6 credits. The
+  // header is now in section "options": shown, not counted.
+  it("Finance: career readiness credits are required once, not twice", () => {
     expect(careerCredits()).toBe(6);
   });
 
   // uglas-csc_bs electives also accept "Any 4000-level or higher CISE course,
-  // beyond the Core Requirements", which is prose. With 9 credits of such
-  // courses the audit says not_satisfied, "9 more needed", and lists them as
-  // unapplied. It can't match them, so the answer should be unknown.
-  it.fails("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
+  // beyond the Core Requirements", which is prose the audit can't match. With
+  // courses that could close the gap that way, the answer is unknown.
+  it("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
     expect(csRow(otherCiseElectives(), "required-major-electives")!.status).toBe("unknown");
+    // 6 credits can't close a 9-credit gap however the prose is read.
+    const two = otherCiseElectives();
+    two.attempts = two.attempts.filter((a) => a.courseId !== "cis4930");
+    expect(csRow(two, "required-major-electives")!.status).toBe("not_satisfied");
+    // "A similar course with prior approval" is a substitution in the record:
+    // free courses alone don't make Finance's communication row unknown.
+    const finance = load("007");
+    finance.attempts = finance.attempts.filter((a) => a.courseId !== "geb3218");
+    const talk = engine.auditProgram(finance, "ugbus-fin_bsba").requirements;
+    expect(talk.find((x) => x.requirementKey === "professional-communication-course")!.status).toBe("not_satisfied");
   });
 
   it.todo("Finance: professional-communication-course has no required_credits, so totals.required is null for every Finance student; should it be 3 (or 4)?");

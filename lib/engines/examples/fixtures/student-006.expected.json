@@ -4,7 +4,7 @@
   "audit": {
     "ugbus-fin_bsba": {
       "overallStatus": "not_satisfied",
-      "totals": {"required": null, "completed": 7, "inProgress": 15, "remaining": 77},
+      "totals": {"required": null, "completed": 7, "inProgress": 15, "remaining": 71},
       "requirements": {
         "core-courses": {"status": "not_satisfied", "applied": [], "pending": ["man3025", "mar3023"], "remainingTotal": 6},
         "major-courses": {"status": "not_satisfied", "applied": [], "pending": [], "remainingTotal": 5},
@@ -25,7 +25,7 @@
       "unapplied": ["acg2021", "cgs2531", "eco2023", "mac2311", "psy2012", "sta2023"]
     }
   },
-  "student": {"credits": {"earned": 28, "inProgress": 16}, "gpa": {"uf_cumulative": 2.93, "gradePoints": 41, "gpaHours": 14}, "sharedCourses": ["geb2216"], "unknownKeys": ["restricted-elective-courses", "career-readiness-requirement"]},
+  "student": {"credits": {"earned": 28, "inProgress": 16}, "gpa": {"uf_cumulative": 2.93, "gradePoints": 41, "gpaHours": 14}, "sharedCourses": ["geb2216"], "unknownKeys": ["restricted-elective-courses"]},
   "tracking": {
     "ugbus-fin_bsba": {
       "currentSemester": 3,

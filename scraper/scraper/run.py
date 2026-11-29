@@ -321,6 +321,8 @@ def cmd_programs(args: argparse.Namespace) -> int:
                 if stale:
                     qa_result.add(qa.ERROR, f"stale override, re-review the page and re-stamp it: {stale}")
                 status = qa.final_status(qa_result, forced)
+                programs.bundle_plan_options(parsed)
+                programs.mark_rollup_headers(parsed)
 
                 # Gen ed groups are added AFTER scoring: they come from the plan's
                 # placeholders plus the catalog's area lists, a template rather

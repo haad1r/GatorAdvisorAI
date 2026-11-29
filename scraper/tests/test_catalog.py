@@ -101,3 +101,44 @@ def test_lowercase_words_are_never_course_codes():
     r = catalog.parse_requisite("3 credits at the 3000 level or above")
     assert r.mentions == []
     assert r.status == "unparsed"
+
+
+def _courses_in(raw):
+    return [leaf["course_id"] for leaf in catalog.leaves(catalog.parse_requisite(raw).tree)
+            if leaf["type"] == "course"]
+
+
+def test_a_bare_number_takes_the_subject_before_it():
+    req = catalog.parse_requisite("STA 4322 and STA 4210 and ( MAS 3114 or 4105 ).")
+    assert req.status == "complete"
+    assert req.tree["items"][2] == {"type": "or", "items": [
+        {"type": "course", "course_id": "mas3114"}, {"type": "course", "course_id": "mas4105"}]}
+    assert _courses_in("BSC 2011 and 2011L with minimum grades of C.") == ["bsc2011", "bsc2011l"]
+    assert _courses_in("PET 2320C, 2350C, 3351C.") == ["pet2320c", "pet2350c", "pet3351c"]
+
+
+def test_numbers_that_name_no_course_stay_as_words():
+    assert _courses_in("MAC 2311 and 3000-level standing") == ["mac2311"]
+    assert _courses_in("ENC 1101 and 2000 words of writing") == ["enc1101"]
+    assert _courses_in("STA 3024 or 4000 or higher") == ["sta3024"]
+    # left as written, so they stay "unknown" instead of reading wrong
+    assert _courses_in("BCN 4612C/BCN 5618C, 4720 graduate standing") == ["bcn4612c", "bcn5618c"]
+    assert "bot3303c" not in _courses_in("BOT 2011C or 3303C; or consent of instructor.")
+
+
+def test_a_recommendation_clause_is_not_a_requirement():
+    for raw in ("CDA 3101 and COP 3530 ; knowledge of C or C++ recommended.",
+                "CDA 3101 and COP 3530. Recommended: PHY 2048."):
+        req = catalog.parse_requisite(raw)
+        assert req.status == "complete" and req.raw_text == raw
+        assert req.mentions == ["cda3101", "cop3530"]
+    assert _courses_in("FOS 4310L ; biochemistry recommended but not required.") == ["fos4310l"]
+
+
+def test_advice_is_kept_when_dropping_it_could_lose_a_requirement():
+    # nothing but advice: dropping it would read as "no prerequisite"
+    assert catalog.parse_requisite("ARH 2051 recommended.").status != "complete"
+    assert catalog.parse_requisite("FRE 3320 or LIN 2011 recommended.").status != "complete"
+    # a clause that may also hold a requirement
+    assert "eco7424" in catalog.parse_requisite("STA 2023; ECO 7424 required, ECO 7426 recommended").mentions
+    assert "mac2311" in catalog.parse_requisite("STA 2023; MAC 2311, MAC 2312 recommended").mentions

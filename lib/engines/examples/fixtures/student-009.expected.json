@@ -1,6 +1,6 @@
 {
   "record": "student-009.record.json",
-  "summary": "Statistics minor one course short (STA 4211): dual enrollment outside the UF GPA, more electives than needed, a partial prerequisite. Worked by hand in README-004-009.md.",
+  "summary": "Statistics minor one course short (STA 4211): dual enrollment outside the UF GPA, more electives than needed, an unmet either-of prerequisite. Worked by hand in README-004-009.md.",
   "audit": {
     "uglas-sta_umn": {
       "overallStatus": "not_satisfied",
@@ -17,7 +17,7 @@
   "tracking": {"untracked": ["uglas-sta_umn"]},
   "eligibility": [
     {"course": "STA 4211", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
-    {"course": "STA 4241", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "STA 4241", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
     {"course": "STA 4273", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
     {"course": "STA 4502", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "in_progress", "offering": "not_scheduled"}
   ],

@@ -207,7 +207,60 @@ function evaluateGroups(
     }
     outcomes.set(group.key, out);
   });
+
+  // After every group has claimed, so only courses nothing else counts remain.
+  for (const group of order) {
+    const domain = countingDomain(group);
+    const out = outcomes.get(group.key)!;
+    if (domain) allowForProse(group, out, holdings, claims.get(domain)!);
+  }
   return outcomes;
+}
+
+/** Prose that describes more courses ("any 4000-level CISE course", "a similar
+ *  course with prior approval", "ADV 4XXX ..."), as opposed to a heading the
+ *  page prints inside a list ("Options:", "School of Music", "OR"). */
+const DESCRIBES_COURSES = /\b(courses?|electives?|credits?|approv\w*|level)\b|\b[A-Z]{3} ?(\d{4}|\d?X{3,4})\b|\b[1-7](000|XXX)\b/i;
+
+/** "A similar course with prior approval" is an advisor exception, which the
+ *  record states when it exists (a substitution): none recorded, none applies. */
+const NEEDS_APPROVAL = /\bprior approval\b|\bsimilar\b.*\bcourse\b/i;
+
+/** A pool that is a list AND prose ("or any 4000-level CISE course") can't be
+ *  matched against the prose. If courses nothing else counts could close the
+ *  gap that way, "not met" isn't known: the group is unknown. If even all of
+ *  them fall short, it stays not met. This never makes a group met. */
+function allowForProse(
+  group: RequirementGroup,
+  out: GroupOutcome,
+  holdings: ReturnType<typeof holdingsOf>,
+  claimed: ReadonlyMap<string, string>,
+): void {
+  const need = out.need;
+  if (out.value !== "not_met" || (need?.kind !== "credits" && need?.kind !== "count")) return;
+  const prose = openSlotsOf(group).filter(
+    (s) => DESCRIBES_COURSES.test(s.label) && !NEEDS_APPROVAL.test(s.label) && !s.label.trimEnd().endsWith(":"),
+  );
+  const short = need.kind === "credits" ? need.credits : need.count;
+  if (!prose.length || short <= 0) return;
+  const floor = Math.min(...prose.map((s) => levelFloor(s.label)));
+  const candidates = [...holdings.byCourse.values()].filter(
+    (h) => !claimed.has(h.courseId) && Number(h.courseId[3]) >= floor,
+  );
+  if (sum(candidates.map((h) => (need.kind === "credits" ? h.holding.credits : 1))) + EPSILON < short) return;
+  out.value = "unknown";
+  out.reasons.push({
+    code: "rule_not_modeled",
+    message: `The page also accepts ${prose.map((s) => `"${s.label}"`).join(", ")}, which isn't a list. Courses not counted elsewhere might fill the rest; an advisor should check.`,
+    courseIds: candidates.map((h) => h.courseId),
+  });
+}
+
+/** The lowest course level a prose row names ("3000/4000-level" is 3), or 1
+ *  when it names none. */
+function levelFloor(label: string): number {
+  const levels = [...label.matchAll(/\b([1-7])(?:000|XXX)\b(?!\s*(?:words|hours))/gi)].map((m) => Number(m[1]));
+  return levels.length ? Math.min(...levels) : 1;
 }
 
 function waived(message: string): GroupOutcome {
