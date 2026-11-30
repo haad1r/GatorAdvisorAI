@@ -12,6 +12,7 @@ import type { Recommendation, RecommendationEventName, RecommendationList } from
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
+import { INTEREST_IDS, interestLabel } from "@/lib/survey"
 import { eventBatch } from "@/lib/recommendation-events"
 
 export function RecommendationsView() {
@@ -27,6 +28,9 @@ export function RecommendationsView() {
   }
   return <Recommendations key={state.data.requestId} list={state.data} onReload={retry} />
 }
+
+/** The scorer names interests by id; students see the list's display text. */
+const readable = (reason: string) => INTEREST_IDS.reduce((text, id) => text.replaceAll(id, interestLabel(id)), reason)
 
 /**
  * Logs a "shown" event for each course that actually appears on screen, once per
@@ -105,7 +109,9 @@ function Recommendations({ list, onReload }: { list: RecommendationList; onReloa
           </>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">Courses that score the same are listed by course code.</p>
+            <p className="text-sm text-muted-foreground">
+              Without picked interests, or while you&apos;re exploring, similar topics are spread down the list. Ties are listed by course code.
+            </p>
             <ol className="grid gap-3 lg:grid-cols-2">
               {results.map((item) => (
                 <Card key={item.courseCode} item={item} list={list} onSeen={onSeen} onDismissed={onDismissed} />
@@ -121,7 +127,9 @@ function Recommendations({ list, onReload }: { list: RecommendationList; onReloa
 /** What this list does and doesn't take into account. */
 function Notices({ list }: { list: RecommendationList }) {
   const notes = [
-    !list.interestMatching && "Interest matching isn't available yet: no course topics have been reviewed, so your interests don't change this list.",
+    list.interestMatching && "Your interests are matched to each course's subject area, not its description, so matches are broad.",
+    list.survey === "used" && !list.interestMatching && "You didn't pick any interests, so courses aren't matched to topics.",
+    list.lowerInterestIgnored && "Topics you marked as less interesting don't lower any course yet: course topics haven't been checked against course descriptions.",
     list.survey === "none" && "No interest survey is saved for you, so no preferences are applied.",
     list.survey === "unreadable" && "Your saved survey answers couldn't be read, so no preferences are applied.",
     !list.requirementProgress && "No major in the catalog is declared, so requirement progress isn't used. Choose your major in Settings.",
@@ -140,6 +148,9 @@ function Notices({ list }: { list: RecommendationList }) {
           <li key={n}>{n}</li>
         ))}
       </ul>
+      <Link href="/settings/survey" className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-brand-blue underline underline-offset-4">
+        {list.survey === "none" ? "Take the interest survey" : "Retake the interest survey"}
+      </Link>
     </section>
   )
 }
@@ -223,7 +234,7 @@ function Card({
         {item.reasons.length ? (
           <ul className="list-disc pl-5">
             {item.reasons.map((r) => (
-              <li key={r}>{r}</li>
+              <li key={r}>{readable(r)}</li>
             ))}
           </ul>
         ) : (

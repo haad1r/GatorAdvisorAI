@@ -1007,7 +1007,13 @@ Up to 20 ranked courses for the next fall or spring. The academic engine filters
 registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
 removed and `scoring_v2` ranks the rest. Writes nothing: the page logs what it shows through
 `POST /api/recommendations/events`, using `requestId` for the "shown" events.
-`interestMatching` is false while there are no reviewed course tags.
+
+Survey answers are the newest `/api/survey` submission. Interests are matched against
+`subject_default` course tags (`data/recommendations/course-tags-v1.json`). `interestMatching` is
+true when the student picked interests; `lowerInterestIgnored` is true when they marked topics of
+less interest, which has no effect until reviewed tags exist. Reasons name interests by id.
+`capture` (list and each result) is what the ranker was given; the page copies it into the
+`context.snapshot` of "shown" events for offline evaluation.
 Errors: 401, 404 (no profile), 500.
 
 Response:
@@ -1018,6 +1024,11 @@ Response:
   "targetTerm": "Spring 2027",
   "results": [
     {
+      "capture": {
+        "level": "advanced",
+        "tags": [{ "interest": "programming_software", "source": "subject_default" }],
+        "features": { "interest_overlap": 0, "fills_requirement": 1, "level_match": 0 }
+      },
       "rank": 1,
       "courseCode": "COP3530",
       "title": "Data Structures and Algorithm",
@@ -1060,8 +1071,8 @@ Response:
   "versions": {
     "scoring": "scoring_v2",
     "survey": null,
-    "interestList": null,
-    "tags": null,
+    "interestList": "interests_v1",
+    "tags": "tags_v1",
     "engine": "<engine version>",
     "contract": "0.2.0",
     "data": "<data hash>",
@@ -1070,6 +1081,8 @@ Response:
   },
   "survey": "none",
   "interestMatching": false,
+  "lowerInterestIgnored": false,
+  "capture": { "survey": {}, "candidates": 393, "featureVersion": "features_v1" },
   "requirementProgress": true,
   "excluded": {
     "dismissed": 0,

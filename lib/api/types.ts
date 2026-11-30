@@ -285,6 +285,12 @@ export type RecommendationEventBatch = {
 export type RequirementFlag = "yes" | "no" | "unknown"
 
 export type Recommendation = {
+  /** The ranker's inputs for this course, apart from the requirement flags in `slot`. */
+  capture: {
+    level: "intro" | "advanced"
+    tags: { interest: string; source: "subject_default" | "description_reviewed" }[]
+    features: { interest_overlap: number; fills_requirement: number; level_match: number }
+  }
   /** Position in the ranked list, from 1. */
   rank: number
   /** "COP3530" */
@@ -324,7 +330,7 @@ export type RecommendationList = {
     /** null when no survey answers were used. */
     survey: string | null
     interestList: string | null
-    /** null while there are no reviewed course tags. */
+    /** The course tag set used; null if none was. */
     tags: string | null
     engine: string
     contract: string
@@ -334,8 +340,18 @@ export type RecommendationList = {
   }
   /** none: nothing saved. unreadable: saved answers didn't pass validation and were ignored. */
   survey: "used" | "none" | "unreadable"
-  /** false: no reviewed course tags, so interest answers don't affect the order. */
+  /** true: the student picked interests, and they were matched against subject-level course tags. */
   interestMatching: boolean
+  /** true: the student marked topics of less interest, which no reviewed tag can act on yet. */
+  lowerInterestIgnored: boolean
+  /** What the ranker was given; echoed into "shown" events for offline evaluation. */
+  capture: {
+    /** The answers actually used, keyed by survey_v1 question id; empty without a survey. */
+    survey: Record<string, string | string[] | undefined>
+    /** How many courses were ranked, including those not returned. */
+    candidates: number
+    featureVersion: string
+  }
   /** false: no declared major, so requirement progress doesn't affect the order. */
   requirementProgress: boolean
   /** Courses left out: marked not interested, or eligibility or offering couldn't be confirmed. */

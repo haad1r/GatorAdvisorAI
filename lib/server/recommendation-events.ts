@@ -8,6 +8,7 @@ import type { RecommendationEventBatch, RecommendationEventName } from "@/lib/ap
 
 export const EVENTS: RecommendationEventName[] = ["shown", "liked", "disliked", "not_interested", "added_to_plan"]
 export const MAX_EVENTS = 100
+// Room for a "shown" snapshot with every interest picked (tested).
 const MAX_CONTEXT_BYTES = 2000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

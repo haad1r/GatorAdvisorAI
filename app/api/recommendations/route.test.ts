@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 import { validateEventBatch } from "@/lib/server/recommendation-events"
 import { eventBatch } from "@/lib/recommendation-events"
+import { interestIds } from "@/lib/engines/recommendations/inputs"
 import type { RecommendationList } from "@/lib/api/types"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
@@ -70,7 +71,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
     expect(body.results[0].offering.message).toBeTruthy()
     expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
-    expect(body.versions).toMatchObject({ scoring: "scoring_v2", survey: null, tags: null, record: "3", catalogYear: "2026-2027" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v2", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
     expect(body.excluded.needsCheck).toBeGreaterThan(0)
     expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
     expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)
@@ -91,10 +92,10 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     saved.survey = answers({ course_level: "advanced", interests: ["ai_data"] })
     const advanced = await list()
     expect(intro.survey).toBe("used")
-    expect(intro.versions).toMatchObject({ survey: "survey_v1", interestList: "interests_v1", tags: null })
-    expect(intro.results[0].reasons).toContain("Matches your preferred intro course level")
-    expect(advanced.results[0].reasons).toContain("Matches your preferred advanced course level")
-    expect(JSON.stringify(advanced.results)).not.toMatch(/interest in/)
+    expect(intro.versions).toMatchObject({ survey: "survey_v1", interestList: "interests_v1", tags: "tags_v1" })
+    expect(intro.results.some((r) => r.reasons.includes("Matches your preferred intro course level"))).toBe(true)
+    expect(advanced.results.some((r) => r.reasons.includes("Matches your preferred advanced course level"))).toBe(true)
+    expect(advanced.results.map((r) => r.courseCode)).not.toEqual(intro.results.map((r) => r.courseCode))
   })
 
   it("ignores answers it can't validate and says so", async () => {
@@ -108,7 +109,8 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     const body = await list()
     expect(body.requirementProgress).toBe(false)
     expect(body.results.length).toBeGreaterThan(0)
-    expect(body.results.every((r) => r.slot.fillsRequirement === "unknown" && r.reasons.length === 0)).toBe(true)
+    expect(body.results.every((r) => r.slot.fillsRequirement === "unknown")).toBe(true)
+    expect(body.results.flatMap((r) => r.reasons).every((r) => r.startsWith("Diversity adjustment"))).toBe(true)
   })
 
   it("fails rather than ignoring dismissals it couldn't read", async () => {
@@ -121,8 +123,25 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
   })
 
+  it("sends the ranker's inputs with shown events only, even with every interest picked", async () => {
+    saved.survey = answers({
+      interests: interestIds.slice(0, 21), lower_interest_topics: interestIds.slice(21), major_scope: "outside_major",
+      course_level: "no_preference", requirement_progress: "no_preference", exploration_mode: "exploring",
+    })
+    const body = await list()
+    const shown = eventBatch(body, body.requestId, "shown", body.results)
+    expect(validateEventBatch(shown)).toEqual({})
+    expect(shown.events[0].context!.snapshot).toMatchObject({
+      v: "snapshot_v1", candidates: body.capture.candidates, featureVersion: "features_v1",
+      survey: { lower_interest_topics: [interestIds[21]] }, features: body.results[0].capture.features,
+    })
+    expect(shown.events[0].context).toMatchObject({ tagVersion: "tags_v1" })
+    expect(eventBatch(body, body.requestId, "liked", [body.results[0]]).events[0].context).not.toHaveProperty("snapshot")
+  })
+
   it("never reads the unreviewed tag proposals", () => {
-    expect(JSON.parse(readFileSync("data/recommendations/tag-review-batch-v1.json", "utf8")).status).toBe("pending_human_review")
-    expect(readFileSync("lib/server/recommendations.ts", "utf8")).not.toMatch(/readFile|\.json"/)
+    for (const file of ["lib/server/recommendations.ts", "lib/engines/recommendations/course-tags.ts"]) {
+      expect(readFileSync(file, "utf8")).not.toMatch(/readFile|from "[^"]*tag-review/)
+    }
   })
 })

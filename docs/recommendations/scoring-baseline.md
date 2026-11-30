@@ -124,11 +124,27 @@ log `scoring_version`, `survey_version`, and `interest_list_version`.
 ## Live service
 
 `lib/server/recommendations.ts` serves `GET /api/recommendations` through
-`pipeline.ts` with these weights unchanged. No course tag has been reviewed, so
-it passes none: the interest and Q2 components are omitted for every course. A
-student with no survey is therefore ranked on requirement progress alone, and
-ties (often most of the list) fall back to course code. The "do not serve"
-note above predates this and the reviews it asks for are still open.
+`pipeline.ts` with these weights unchanged, using the student's newest survey and
+the `subject_default` tags (`tags_v1`). No tag has been reviewed, so Q2 has no
+effect. The "do not serve" note above predates this and the reviews it asks for
+are still open.
+
+A student with no survey gets requirement-filling courses first, then the 0.1
+spreading step puts one course of each subject interest ahead of a second one.
+Ties are still broken by course code.
+
+Seen with the real catalog and a synthetic student, for the ML review (nothing
+here was changed):
+
+- A skipped component is dropped and the rest rescaled, so a course with no tag
+  (military science, program labels) outranks a tagged course that doesn't
+  match: its interest component is missing rather than 0.
+- The same rescaling lets a course with unknown requirement flags score 1.0 on
+  interest alone, above a matching course known to fill no requirement.
+- With one interest picked and `settled`, many courses tie at the top and are
+  listed by course code.
+- A cold start has no popularity or level signal, so the course picked for each
+  topic is simply the lowest code.
 
 ## 6. Open questions
 

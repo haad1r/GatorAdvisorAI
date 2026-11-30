@@ -5,8 +5,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Courses for Spring 2027" })).toBeVisible()
 })
 
-test("shows reasons and says interest matching is unavailable", async ({ page }) => {
-  await expect(page.getByText("Interest matching isn't available yet", { exact: false })).toBeVisible()
+test("shows reasons and links to the survey when none was taken", async ({ page }) => {
+  await expect(page.getByRole("link", { name: "Take the interest survey" })).toHaveAttribute("href", "/settings/survey")
   await expect(page.getByText("Counts toward your major")).toBeVisible()
 })
 

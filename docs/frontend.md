@@ -213,7 +213,7 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
 | `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
 | `/api/conversations` | No screen yet (#10) | Storage only |
-| `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Until #39 merges it checks the shape only, not each answer against the option lists. |
+| `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Answers are checked against the option lists (`validateSurvey()` in `lib/survey.ts`). |
 
 Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
 

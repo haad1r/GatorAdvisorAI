@@ -10,6 +10,7 @@ const base = {
   reasons: [],
   score: 0,
   adjustedScore: 0,
+  capture: { level: "advanced", tags: [], features: { interest_overlap: 0, fills_requirement: 0, level_match: 0 } },
 } satisfies Partial<Recommendation>
 
 const RESULTS: Recommendation[] = [
@@ -48,6 +49,8 @@ export function recommendationsFixture(dismissed: Set<string>): RecommendationLi
     versions: { scoring: "scoring_v2", survey: null, interestList: null, tags: null, engine: "mock", contract: "mock", data: "mock", catalogYear: "2026-2027", record: "1" },
     survey: "none",
     interestMatching: false,
+    lowerInterestIgnored: false,
+    capture: { survey: {}, candidates: RESULTS.length, featureVersion: "features_v1" },
     requirementProgress: true,
     excluded: { dismissed: RESULTS.length - results.length, needsCheck: 2 },
     caveats: [],

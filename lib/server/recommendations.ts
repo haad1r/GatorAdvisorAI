@@ -8,9 +8,11 @@ import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
 import { latestSurvey } from "@/lib/server/survey"
+import { COURSE_TAGS, TAG_VERSION } from "@/lib/engines/recommendations/course-tags"
+import { courseFeatures, FEATURE_VERSION } from "@/lib/engines/recommendations/features"
 import { surveyForScoring } from "@/lib/engines/recommendations/inputs"
 import { recommendCourses } from "@/lib/engines/recommendations/pipeline"
-import { SCORING_VERSION, type Survey, type Tag } from "@/lib/engines/recommendations/scoring"
+import { SCORING_VERSION, type Survey } from "@/lib/engines/recommendations/scoring"
 import { nextRegularTerm, toCourseId } from "@/lib/engines/schemas/common"
 import { UNDECLARED } from "@/lib/programs"
 import type { RecommendationList } from "@/lib/api/types"
@@ -22,14 +24,6 @@ import type { RecommendationList } from "@/lib/api/types"
 
 export const LIST_SIZE = 20
 
-/*
- * No course tag has been reviewed yet. data/recommendations/tag-review-batch-v1.json
- * holds model-assisted proposals awaiting a person (docs/recommendations/tag-review-batch-v1.md),
- * so it must not be read here. Replace both values together when a reviewed set exists.
- */
-const COURSE_TAGS: Readonly<Record<string, Tag[]>> = {}
-const TAG_VERSION: string | null = null
-
 type Answers = { status: RecommendationList["survey"]; survey: Survey }
 
 /** The newest saved answers. Answers that fail validation are ignored, and said to be. */
@@ -38,7 +32,7 @@ async function savedAnswers(userId: string): Promise<Answers | { response: Respo
   if ("error" in result) return { response: dbError(result.error, "We couldn't load your interest survey.") }
   if (!result.survey) return { status: "none", survey: {} }
   try {
-    // /api/survey only checks the shape, so an option that doesn't exist can be stored.
+    // A stored row can predate today's checks, so it is validated again here.
     return { status: "used", survey: surveyForScoring(result.survey) }
   } catch {
     return { status: "unreadable", survey: {} }
@@ -84,7 +78,11 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
 
   const results = ranked.results.slice(0, LIST_SIZE).map((row): RecommendationList["results"][number] => {
     const course = catalog.courses[row.courseId]
+    const level = Number(row.courseId[3]) < 3 ? "intro" as const : "advanced" as const
+    const tags = COURSE_TAGS[row.courseId] ?? []
+    const fillsRequirement = row.fillsRequirement === "unknown" ? null : row.fillsRequirement === "yes"
     return {
+      capture: { level, tags, features: courseFeatures({ level, tags, fillsRequirement }, survey) },
       rank: row.rank,
       courseCode: row.courseId.toUpperCase(),
       title: course.name,
@@ -124,7 +122,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     versions: {
       scoring: SCORING_VERSION,
       survey: used ? "survey_v1" : null,
-      interestList: used || TAG_VERSION ? "interests_v1" : null,
+      interestList: "interests_v1",
       tags: TAG_VERSION,
       engine: ranked.versions.engineVersion,
       contract: ranked.versions.contractVersion,
@@ -133,7 +131,11 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
       record: ranked.versions.recordVersion,
     },
     survey: answers.status,
-    interestMatching: Object.keys(COURSE_TAGS).length > 0,
+    interestMatching: !!survey.interests?.length,
+    // Q2 needs description_reviewed tags, and there are none.
+    lowerInterestIgnored: !!survey.lower_interest_topics?.length,
+    // What the ranker was given, so an impression can be replayed offline.
+    capture: { survey, candidates: ranked.results.length, featureVersion: FEATURE_VERSION },
     requirementProgress: declared,
     excluded: { dismissed: ranked.dismissed.length, needsCheck: ranked.decisions.filter((d) => d.decision === "needs_check").length },
     caveats: declared ? ranked.caveats.map((c) => c.message) : [],
