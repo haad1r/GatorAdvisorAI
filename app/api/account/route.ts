@@ -16,7 +16,8 @@ async function mark(userId: string, values: Record<string, unknown>) {
  * is safe to repeat, and success is only reported once both are done.
  */
 export async function DELETE() {
-  const user = await requireUser()
+  // A blocked (non-UF) account can still delete itself.
+  const user = await requireUser({ anyEmail: true })
   if ("response" in user) return user.response
   const { userId } = user
 

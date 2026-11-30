@@ -1,0 +1,95 @@
+{
+  "version": "interest_judgements_v1",
+  "author": "Written by an AI assistant from course titles, before looking at any model output for it. Not reviewed by a person.",
+  "use": "A small fixed check for interest matching (scripts/evaluate-course-vectors.ts). Not training data, not tags.",
+  "interests": {
+    "programming_software": {
+      "relevant": ["cop2273", "cop3502c", "cop3503c", "cop3530", "cop2800", "cop4600", "cop4020", "cop4331", "cen3031", "cen4072", "cop4620", "cop3275", "cop4533", "cap3027", "cis4301"],
+      "irrelevant": ["amh2010", "rel2300", "nur3123", "art2030c", "spn1130", "ans3216", "mus1010", "eco2013"]
+    },
+    "ai_data": {
+      "relevant": ["cap4770", "cap4621", "cap4641", "cap4410", "cap4773", "sta2023", "sta4241", "sta4242", "sta3100", "mas4115", "eel3850", "eel3872", "esi4610", "ism4210", "cgn4304"],
+      "irrelevant": ["amh2020", "rel2240", "art2330c", "spn1130", "mut1111", "dan2100", "ans3216", "enl2330"]
+    },
+    "engineering_design": {
+      "relevant": ["egn2020c", "eel3111c", "eml3005", "eml3100", "bme1008", "cgn2002", "eml2023", "egn3353c", "eml4321", "eel3701c", "cgn3501c", "egn4951", "eml2322l", "bme3012", "eel3000"],
+      "irrelevant": ["rel2300", "fre1130", "crw1101", "syg2000", "the2000", "amh2010", "psy2012", "mul2010"]
+    },
+    "construction_planning": {
+      "relevant": ["bcn1001", "bcn1210", "bcn1251c", "bcn3027c", "bcn3611c", "bcn3224c", "bcn2405c", "urp2001", "urp4000", "urp4744", "urp4340c", "urp4740", "dcp3210", "arc1104", "bcn1010"],
+      "irrelevant": ["chm2045", "rel2240", "mut1111", "spn1130", "nur3123", "crw1301", "apk3200", "phi2100"]
+    },
+    "math_physical_sciences": {
+      "relevant": ["mac2311", "mac2312", "mac2313", "mas4105", "mas4301", "phy2048", "phy2049", "phy2053", "chm2045", "chm2046", "ast1002", "gly2010c", "mas4203", "chm2200", "ast3018"],
+      "irrelevant": ["spn1130", "adv3008", "jou3101", "the2000", "spm2000", "crw1101", "lae3005", "pur3000"]
+    },
+    "life_sciences": {
+      "relevant": ["bsc2010", "bsc2011", "bsc2005", "pcb3063", "pcb3134", "mcb3020", "bch4024", "bot2010c", "zoo4307c", "pcb4043c", "mcb2000", "pcb4233", "bot2011c", "pcb4522", "bch3025"],
+      "irrelevant": ["acg2021", "fin3403", "spn1130", "mut1111", "arc1301", "amh2010", "mar3023", "adv3008"]
+    },
+    "environment_agriculture": {
+      "relevant": ["evr2001", "sws2003", "sws3022", "agr4214c", "hos1014", "hos3281c", "fnr3500c", "fnr3003c", "fos2040", "orh3513c", "aeb2451", "agr4212", "sws4244", "evr3323", "hos3020c"],
+      "irrelevant": ["mut1111", "fin4504", "cop3530", "enl2330", "phh3100", "art2330c", "rel2240", "mac2311"]
+    },
+    "animals_wildlife": {
+      "relevant": ["ans3006", "ans3008", "ans3216", "wis3401", "wis3402", "wis2040", "fas4202c", "zoo4472c", "zoo4462c", "zoo4485", "vme3001", "zoo3513c", "wis4424", "ans3251", "fas4405"],
+      "irrelevant": ["acg2021", "mut1111", "enc3246", "fin3403", "arc1301", "phi2100", "cop3502c", "spn1130"]
+    },
+    "health_medicine": {
+      "relevant": ["phc2100", "hsc2000", "hsc3502", "nur3066c", "nur3123", "hsc3527", "phc4101", "hsa3111", "phc4024", "hsc2103", "apk2105c", "apk2100c", "phc3440", "nur3196", "hsa4154"],
+      "irrelevant": ["amh2010", "rel2300", "fin3403", "cop3530", "enl2330", "arc1301", "mut1111", "mac2311"]
+    },
+    "sports_fitness": {
+      "relevant": ["apk3110c", "apk3113c", "apk3200", "apk3220c", "apk3163", "apk2322", "apk3400", "apk3405", "spm2000", "spm3306", "spm3012", "pet3181", "pet2063", "apk4112", "spm4515"],
+      "irrelevant": ["rel2300", "chm2200", "enl2330", "cop3530", "acg4632", "spn1130", "arc1301", "mas4105"]
+    },
+    "business_management": {
+      "relevant": ["man3025", "mar3023", "ent3003", "man4301", "man4723", "mar3503", "mar4804", "mar3400", "man3240", "ent3503", "man4504", "mar4803", "aeb3133", "ent4015", "mar4832"],
+      "irrelevant": ["chm2045", "rel2240", "zoo4472c", "mut1111", "enl3210", "phy2048", "nur3123", "spn1130"]
+    },
+    "finance_accounting": {
+      "relevant": ["acg2021", "acg2071", "acg3101", "fin3403", "fin4504", "eco2013", "eco2023", "eco3101", "eco4421", "fin4243", "fin3124", "acg4632", "aeb3144", "ree3043", "fin4533"],
+      "irrelevant": ["bot2010c", "mut1111", "rel2240", "art2030c", "apk3200", "enl2330", "zoo4485", "dan2100"]
+    },
+    "media_communication": {
+      "relevant": ["mmc1009", "jou3015", "jou3101", "adv3008", "pur3000", "mmc2100", "rtv3303", "rtv4301", "jou3220c", "mmc4200", "adv3001", "pur4100", "spc2608", "jou3305", "pur3622"],
+      "irrelevant": ["chm2200", "mac2311", "pcb3063", "acg4341", "eml3100", "zoo4462c", "mas4301", "sws3022"]
+    },
+    "visual_arts_design": {
+      "relevant": ["arc1301", "art2305c", "art2330c", "art2030c", "arh2000", "arh2050", "ind2214", "laa2360c", "arc1701", "ind1020", "art2501c", "arh2051", "laa1920", "art2013c", "ind2100"],
+      "irrelevant": ["chm2045", "acg2021", "cop3530", "fin3403", "mcb3020", "apk3110c", "pos2041", "mac2311"]
+    },
+    "performing_arts_music": {
+      "relevant": ["mus1010", "mut1111", "mut1112", "muh3211", "muh2501", "mul2010", "the2000", "the4110", "dan2100", "dan2390", "tpa2202c", "muh4016", "the2001", "dan4124", "muh3025"],
+      "irrelevant": ["chm2045", "acg2021", "cop3530", "phc4101", "eco2013", "pcb3063", "cgn3501c", "mac2311"]
+    },
+    "writing_literature": {
+      "relevant": ["lit2000", "lit2110", "crw1101", "crw1301", "enl2012", "enl2022", "enl2330", "aml2070", "enc1101", "enc1102", "crw4211", "enl3122", "lit3003", "aml3605", "enc3310"],
+      "irrelevant": ["chm2045", "acg2021", "eel3111c", "apk3110c", "bcn3027c", "ans3216", "phy2048", "fin3403"]
+    },
+    "languages_global": {
+      "relevant": ["spn1130", "spn2200", "fre1130", "ger1130", "chi1130", "jpn1130", "lin2004", "lin2011", "spn3224", "fre3300", "chi2230", "jpn2230", "ger2200", "inr2001", "gea1000"],
+      "irrelevant": ["chm2045", "eel3111c", "acg4341", "apk3220c", "pcb3134", "cop4600", "eml3100", "bcn3611c"]
+    },
+    "history_culture_philosophy": {
+      "relevant": ["amh2010", "amh2020", "euh2000", "euh2001", "phi2010", "phh3100", "phh3400", "rel2300", "rel2240", "cla2100", "cla2120", "euh3033", "phi2630", "amh3273", "phi3300"],
+      "irrelevant": ["chm2045", "acg2021", "cop3530", "apk3110c", "fin3403", "eml3100", "sta4210", "nur3123"]
+    },
+    "politics_law": {
+      "relevant": ["pos2041", "pos2112", "pos3603", "pos3606", "cpo2001", "inr2001", "pos3233", "inr3333", "cpo3403", "pos3204", "phm3400", "pos3679", "inr3603", "phm3202", "mmc4200"],
+      "irrelevant": ["chm2045", "mut1111", "art2330c", "phy2048", "zoo4472c", "cop3503c", "mac2312", "fos4311"]
+    },
+    "society_social_sciences": {
+      "relevant": ["syg2000", "syg2010", "ant2000", "ant2410", "syp4520", "ccj4014", "geo2420", "syp3510", "wst3015", "syg2430", "ant2140", "wst2612", "geo2410", "ccj3024", "syg2250"],
+      "irrelevant": ["chm2045", "mac2312", "eel3111c", "acg4341", "cop3530", "phy2049", "mut1111", "eml3100"]
+    },
+    "psychology_behavior": {
+      "relevant": ["psy2012", "clp3144", "dep3053", "sop3004", "exp3604", "exp4404", "clp4302", "clp4420", "dep4305", "sop4842", "clp4314", "dep4464", "exp3104", "apk3400", "psy4625"],
+      "irrelevant": ["chm2045", "acg2021", "eel3111c", "bcn3027c", "sws3022", "arc1301", "mas4105", "fos4311"]
+    },
+    "education_teaching": {
+      "relevant": ["edf1005", "edf3210", "edf2085", "eex3257", "eex3616", "eex3070", "lae4314", "edf3115", "edf3604", "edf3514", "eex4294", "lae3005", "edf2110", "edf3122", "eex3093"],
+      "irrelevant": ["acg2021", "eel3111c", "fin4504", "zoo4462c", "cop4600", "fos4311", "bcn3611c", "phy2048"]
+    }
+  }
+}

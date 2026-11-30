@@ -7,7 +7,7 @@ Owner: `haad1r`. Coverage refreshed 2026-11-30 against `main` at `64f1cd2` by re
 - Every screen has a real route on `main`: profile, import, coursework, audit, plan (and add to plan), schedule builder and registration check, survey, recommendations, advisor, account deletion.
 - **Signed-in journey** (`e2e/signed-in/journey.spec.ts`, `npm run test:e2e:signed-in`): sign in, onboarding with survey, settings, import, audit, plan, dashboard, schedule, account deletion. Reported passing on the #56 branch ([demo](../demo.md)). It does **not** open Recommendations or the Advisor.
 - The advisor's answer model has never made a real Gemini call; its embedding model has ([setup](../advisor/setup.md)).
-- Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is off by default. Run J4 with it on only after its matches are reviewed.
+- Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is on by default and its matches are not reviewed. In J4, check that the page says so, and repeat with it set to `false`.
 - CI runs lint, types, `npm test` and the build. It does **not** run Playwright (`e2e/`), the Python tests (`ml/`, `tools/`, `scraper/`) or tests that need `LIVE_DB=1`. The database schema checks run only when `supabase/` changes.
 - `LIVE_DB=1` ownership (9/9) and catalog (3/3) tests were reported passing on the #55 branch (comment on #49).
 

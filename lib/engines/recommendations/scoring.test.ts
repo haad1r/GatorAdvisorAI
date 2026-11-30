@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { rank, scoreCourse, SCORING_VERSION, SIMILARITY_SCORING_VERSION, type Course } from "./scoring"
+import { COURSE_TAGS } from "./course-tags"
+import { courseFeatures } from "./features"
+import { rank, scoreCourse, SCORING_VERSION, SIMILARITY_SCORING_VERSION, SIMILARITY_SHARE, type Course } from "./scoring"
 
 const course = (code: string, interest: string): Course => ({
   code, level: "intro", fillsRequirement: true, fillsMajorSlot: false,
@@ -11,17 +13,43 @@ describe("model-based interest similarity", () => {
   const withSimilarity = (c: Course, value: number): Course => ({ ...c, similarity: { interest: "ai_data", value } })
   const survey = { interests: ["ai_data"] }
 
-  it("replaces only the positive interest share, with the same weights", () => {
-    const c = withSimilarity(defaultTag(course("AAA 1000", "art")), 0.6)
-    const scored = scoreCourse(c, survey)
-    expect(scored.components).toEqual({ interest: 0.3, req: 0.25 })
-    expect(scored.reasons).toContain("Model-based match (not reviewed) to your interest in ai_data")
-    expect(scoreCourse(withSimilarity(c, 0), survey).reasons).not.toEqual(expect.arrayContaining([expect.stringContaining("Model-based")]))
+  const settled = { ...survey, exploration_mode: "settled" as const }
+  const tagged = (code: string, value: number | null) => ({ ...defaultTag(course(code, "ai_data")), similarity: value === null ? null : { interest: "ai_data", value } })
+  const untagged = (code: string, value: number) => withSimilarity(defaultTag(course(code, "art")), value)
+
+  it("blends a small share of similarity into the tag match, with the same weights", () => {
+    expect(scoreCourse(tagged("AAA 1000", 0.6), survey).components).toEqual({ interest: 0.16, req: 0.5 })
+    const scored = scoreCourse(untagged("AAA 1000", 0.6), survey)
+    expect(scored.components).toEqual({ interest: 0.015, req: 0.5 })
+    expect(scored.reasons).toContain("Small boost from a model-based match (not reviewed) to your interest in ai_data")
+    expect(scoreCourse(tagged("AAA 1000", 0.6), survey).reasons).toContain("Matches your interest in ai_data")
+    expect(scoreCourse(untagged("AAA 1000", 0), survey).reasons).not.toEqual(expect.arrayContaining([expect.stringContaining("model-based")]))
+  })
+  it("never lets similarity alone put an untagged match above a tag match", () => {
+    // The weakest tag match: one of two tags, and no similarity at all.
+    const half = tagged("ZZZ 1000", 0)
+    half.tags.push({ interest: "music", source: "subject_default" })
+    const rows = rank([untagged("AAA 1000", 1), { ...untagged("BBB 1000", 1), tags: [] }, half], settled)
+    expect(rows[0].code).toBe("ZZZ 1000")
+    // Up to five tags per course keeps that true; the committed tags stay within it.
+    expect((1 - SIMILARITY_SHARE) / 5).toBeGreaterThan(SIMILARITY_SHARE)
+    expect(Math.max(...Object.values(COURSE_TAGS).map((tags) => tags.length))).toBeLessThanOrEqual(5)
+  })
+  it("breaks ties between tag matches, and a course without a vector earns nothing for it", () => {
+    const rows = rank([tagged("AAA 1000", null), tagged("BBB 1000", 0.2), tagged("CCC 1000", 0.9)], settled)
+    expect(rows.map((r) => r.code)).toEqual(["CCC 1000", "BBB 1000", "AAA 1000"])
+    expect(rows[2].components.interest).toBe(0.145)
+  })
+  it("gives the candidate model the same blended value", () => {
+    const half = { level: "intro" as const, fillsRequirement: true, tags: defaultTag(course("AAA 1000", "ai_data")).tags }
+    expect(courseFeatures({ ...half, similarity: { interest: "ai_data", value: 1 } }, survey).interest_overlap).toBe(1)
+    expect(courseFeatures({ ...half, similarity: null }, survey, true).interest_overlap).toBeCloseTo(0.85)
+    expect(courseFeatures({ ...half, similarity: null }, survey).interest_overlap).toBe(1)
   })
   it("never lowers a score: only a reviewed tag does", () => {
     const s = { interests: ["ai_data"], lower_interest_topics: ["art"] }
-    expect(scoreCourse(withSimilarity(defaultTag(course("AAA 1000", "art")), 0), s).components.interest).toBe(0)
-    expect(scoreCourse(withSimilarity(course("AAA 1000", "art"), 0), s).components.interest).toBe(-0.5)
+    expect(scoreCourse(untagged("AAA 1000", 0), s).components.interest).toBe(0)
+    expect(scoreCourse(withSimilarity(course("AAA 1000", "art"), 0), s).components.interest).toBe(-0.17)
     // With nothing picked there is nothing to be similar to.
     const skipped = { lower_interest_topics: ["art"] }
     expect(scoreCourse(withSimilarity(course("AAA 1000", "art"), 1), skipped)).toEqual(scoreCourse(course("AAA 1000", "art"), skipped))
@@ -31,6 +59,21 @@ describe("model-based interest similarity", () => {
     expect(rows[0].scoring_version).toBe(SIMILARITY_SCORING_VERSION)
     expect(rank([withSimilarity(course("AAA 1000", "art"), 1)], {})[0].scoring_version).toBe(SCORING_VERSION)
     expect(rank([{ ...course("AAA 1000", "art"), similarity: null }], survey)[0].scoring_version).toBe(SCORING_VERSION)
+  })
+})
+
+describe("weights", () => {
+  const one = (survey: object) => scoreCourse(
+    { ...course("AAA 1000", "art"), fillsMajorSlot: true },
+    { interests: ["art"], major_scope: "inside_major", course_level: "intro", ...survey },
+  ).components
+
+  it("puts requirements and the major ahead of interests", () => {
+    expect(one({})).toEqual({ interest: 0.17, req: 0.5, major: 0.25, level: 0.08 })
+  })
+  it("weighs requirements more, not less, when asked to or when no interest is picked", () => {
+    expect(one({ requirement_progress: "yes" })).toEqual({ interest: 0.12, req: 0.6, major: 0.2, level: 0.08 })
+    expect(one({ interests: undefined })).toEqual({ req: 0.6, major: 0.2, level: 0.08 })
   })
 })
 
@@ -87,7 +130,7 @@ describe("recommendation explanations", () => {
   it("deducts for Q2 without rescaling other courses, even when nothing else applies", () => {
     const q2 = { lower_interest_topics: ["art"] }
     const rows = rank([base("AAA 1000"), course("BBB 1000", "music")], q2)
-    expect(rows.map((r) => [r.code, r.score])).toEqual([["BBB 1000", 1], ["AAA 1000", 0.125]])
+    expect(rows.map((r) => [r.code, r.score])).toEqual([["BBB 1000", 1], ["AAA 1000", 0.8]])
     expect(rank([base("AAA 1000", { fillsRequirement: null, fillsMajorSlot: null })], q2)[0].score).toBe(-1)
   })
   it("gives a student with no survey a requirement course first, and a full list", () => {

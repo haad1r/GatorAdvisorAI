@@ -41,7 +41,7 @@ def run_node(script: str, payload):
 def export_fields() -> list[str]:
     """Field names produced by the real export script, asked of the script itself."""
     return list(run_node("export_rows.mjs", [{
-        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v4",
+        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v7",
         "survey_version": None, "interest_list_version": None, "record_version": 0, "request_id": None,
         "position": None, "created_at": "2026-01-01T00:00:00Z"}])[0])
 
@@ -396,9 +396,11 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
             "public_id": hashlib.sha256(json.dumps([student, request_id]).encode()).hexdigest()[:12],
             "student": student, "at": at, "partition": split_user(student), "survey": survey,
             "candidates": candidates, "labels": item_labels, "label_events": label_events,
-            # features_v1 and v2 differ only in what interest_overlap means, so only picks matter.
+            # The feature versions differ only in what interest_overlap means, so only picks
+            # matter. Captured inputs name the version; others are read from the similarity.
             "interest_feature_version": None if not survey.get("interests") else
-                "features_v2" if any(c.get("similarity") for c in pool.values()) else "features_v1",
+                snapshot.get("feature_version")
+                or ("features_v3" if any(c.get("similarity") for c in pool.values()) else "features_v1"),
             "vector_version": snapshot.get("vector_version"),
             "served": [{"course_code": code, "position": row["position"],
                         "eligibility": pool[code]["eligibility"], "dismissed": code in dismissed}

@@ -11,7 +11,7 @@ import type { RecommendationList } from "@/lib/api/types"
 
 type Row = { user_id: string; answers: unknown; submitted_at: string }
 const stored = vi.hoisted(() => ({ surveys: [] as Record<string, unknown>[], programId: "uglas-psy_bs01" }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: "user_a" }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: "user_a", sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 vi.mock("@/lib/server/record", () => ({
   loadRecordInput: async (userId: string) => ({
     input: {
@@ -73,12 +73,15 @@ describe("onboarding survey to recommendations", { timeout: 60000 }, () => {
     await take({ interests: ["performing_arts_music"], exploration_mode: "settled" })
     const music = await list()
     expect(music).toMatchObject({ survey: "used", interestMatching: true, versions: { survey: "survey_v1", tags: "tags_v1" } })
-    expect(music.results[0].reasons).toContain("Matches your interest in performing_arts_music")
-    expect(music.results[0].capture.tags).toEqual([{ interest: "performing_arts_music", source: "subject_default" }])
+    // Requirement courses lead (they outweigh interests); the picked interest leads the rest.
+    const electives = (body: RecommendationList) => body.results.filter((r) => r.slot.fillsRequirement !== "yes")
+    expect(music.results[0].slot.fillsRequirement).toBe("yes")
+    expect(electives(music)[0].reasons).toContain("Matches your interest in performing_arts_music")
+    expect(electives(music)[0].capture.tags).toEqual([{ interest: "performing_arts_music", source: "subject_default" }])
 
     await take({ interests: ["politics_law"], exploration_mode: "settled" })
     const politics = await list()
-    expect(politics.results[0].reasons).toContain("Matches your interest in politics_law")
+    expect(electives(politics)[0].reasons).toContain("Matches your interest in politics_law")
     expect(order(politics)).not.toEqual(order(music))
     expect(politics.capture.survey).toEqual({ interests: ["politics_law"], exploration_mode: "settled" })
   })

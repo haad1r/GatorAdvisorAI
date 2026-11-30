@@ -64,7 +64,7 @@ names `export_schema_version` (`events_export_v1`); another value stops the run.
 
 **Similarity switch:** lists matched by a model also carry `vector_version` and
 each course's `similarity` in the snapshot, and are replayed with it
-(`scoring_v5`); the rest are replayed as `scoring_v4`. Data collected entirely
+(`scoring_v8`); the rest are replayed as `scoring_v7`. Data collected entirely
 with the switch off, or entirely with it on, can be compared. Data from both is
 not evaluable, because `interest_overlap` would mean two things.
 
@@ -175,7 +175,7 @@ Ryan's revision.** Ryan has not reviewed or approved them. They settle the runne
 | # | Question | Decision | Why |
 |---|---|---|---|
 | 1 | Candidate pool | Shown courses only; no new table | Only shown courses can be labeled. So a model is judged at re-ordering a list, never at choosing from the whole eligible pool |
-| 2 | Candidate model and features | Logistic regression (L2, standardized) on `interest_overlap`, `fills_requirement`, `level_match`, from one feature version (`features_v1` or `features_v2`) | Three coefficients are about what a first pilot's labels can support, and the features are already captured with each impression. It ignores Q2, Q3, Q5 and Q6 |
+| 2 | Candidate model and features | Logistic regression (L2, standardized) on `interest_overlap`, `fills_requirement`, `level_match`, from one feature version (`features_v1`, `features_v2` or `features_v3`) | Three coefficients are about what a first pilot's labels can support, and the features are already captured with each impression. It ignores Q2, Q3, Q5 and Q6 |
 | 3 | Feedback linkage | `list_id`, else `request_id` | It is what the app sends |
 | 4 | Export schema version | `events_export_v1` on every row; the runner and the gate decision check it | A changed format must not pass unnoticed |
 | 5 | Salt and split | Keep one `EXPORT_SALT` for the whole evaluation, outside the repo | A new salt moves students between train and test. The pinned file hashes catch a swap |

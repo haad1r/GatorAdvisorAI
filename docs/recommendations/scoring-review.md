@@ -3,6 +3,7 @@
 > Later: the weights and ranking behaviours were decided on 2026-11-30 by the team
 > lead's delegate in Ryan's absence, open to Ryan's revision, in
 > [scoring-baseline.md section 6](scoring-baseline.md#6-review-of-weights-and-ranking-behaviour).
+> The team lead later replaced the weights (same section, `scoring_v7`/`scoring_v8`).
 > The text below is the earlier code review of `scoring_v1`.
 
 Review of `scoring_v1` for issue #11. `scoring_v2` now exposes the diversity

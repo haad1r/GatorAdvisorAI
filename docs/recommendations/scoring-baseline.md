@@ -1,4 +1,4 @@
-# GatorAdvisor scoring baseline: scoring_v4 and scoring_v5 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v7 and scoring_v8 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
@@ -35,11 +35,12 @@ All six survey answers are preferences. None removes a course.
 
 | Version | Interest matching |
 |---|---|
-| `scoring_v4` | Subject tags. What is served by default |
-| `scoring_v5` | Model similarity, when [switched on](#model-based-interest-matching-scoring_v5-off-by-default) and the student picked interests |
+| `scoring_v8` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v8-on-by-default). What is served by default when the student picked interests |
+| `scoring_v7` | Subject tags alone: no picks, the switch off, or no usable vectors |
 
-`scoring_v2` (tags) and `scoring_v3` (similarity) are the previous pair, which
-rescaled each course by what was known about it. Stored events may name them.
+Earlier versions, which stored events may name: `scoring_v4` (tags) and
+`scoring_v6` (blend) had [other weights](#6-review-of-weights-and-ranking-behaviour);
+`scoring_v2` (tags), `scoring_v3` and `scoring_v5` (similarity alone) are older.
 
 ```
 score = ( w_interest*interest + w_req*req + w_major*major + w_level*level )
@@ -60,24 +61,24 @@ A component that does not apply is dropped for every course and the remaining
 weights are rescaled. A course with no evidence for a component that applies (no
 tags, or an unknown flag) earns nothing for it and gets no reason for it, so
 knowing less about a course never raises its score. (With similarity on, a course
-the vector artifact lacks falls back to its tags.) Unknown still differs from
+the vector artifact lacks keeps its tags and earns nothing for similarity.) Unknown still differs from
 "no": it is never treated as an `outside_major` match, and the engine's
 `yes`/`no`/`unknown` stays `true`/`false`/`null`. When nothing applies and
 nothing is deducted, the score is 0.
 
 | Component | Survey question | Value |
 |---|---|---|
-| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked, minus the share marked "less". Can be negative. |
+| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked (in `scoring_v8`, 0.85 of that share plus 0.15 of the similarity), minus the share marked "less". Can be negative. |
 | `req` | Q5 `requirement_progress`, slot data | 1 if the course fills any open requirement slot, else 0 |
 | `major` | Q3 `major_scope`, slot data | `inside_major`: 1 if it fills a major slot. `outside_major`: the reverse. `mix` or hidden: skipped. |
 | `level` | Q4 `course_level` | 1 if it matches intro/advanced, else 0. `no_preference`: skipped. |
 
-**Weights (configurable, versioned, unvalidated starting guesses)**
+**Weights (configurable, versioned; the team lead's decision, not validated)**
 
 | Case | interest | req | major | level |
 |---|---|---|---|---|
-| Default | 0.50 | 0.25 | 0.15 | 0.10 |
-| Q5 = yes, or Q1 skipped | 0.35 | 0.40 | 0.15 | 0.10 |
+| Default | 0.17 | 0.50 | 0.25 | 0.08 |
+| Q5 = yes, or Q1 skipped | 0.12 | 0.60 | 0.20 | 0.08 |
 
 ## 3. Decisions made (and why)
 
@@ -108,10 +109,10 @@ nothing is deducted, the score is 0.
 
 | Student | Result |
 |---|---|
-| A: wants requirements, inside major | STA 3100 first, 0.725 = 0.35x0.5 + 0.40x1 + 0.15x1 + 0.10x0 |
-| B: likes psychology, less interested in environment | CLP 3144 first (0.667). ANT 2402 (0) gets "Lowered: tagged environment_agriculture (description_reviewed)". |
+| A: wants requirements, inside major | STA 3100 first, 0.86 = 0.12x0.5 + 0.60x1 + 0.20x1 + 0.08x0 |
+| B: likes psychology, less interested in environment | STA 3100, a requirement course, first (0.746). ANT 2402 (0.619) gets "Lowered: tagged environment_agriculture (description_reviewed)". CLP 3144, the interest match that fills nothing, scores 0.254. |
 | C: skipped everything | Requirement-filling courses first, then spread by interest |
-| D: skipped Q1, filled Q2 only | ANT 2402 (0.563) ranks below STA 3100 (1.0), a requirement course with no lowered tag |
+| D: skipped Q1, filled Q2 only | ANT 2402 (0.9) ranks below STA 3100 (1.0), a requirement course with no lowered tag |
 
 The script's eight checks pass, including determinism, Q2 lowering a score when
 Q1 is skipped, subject-default tags never lowering a score, untagged courses,
@@ -120,11 +121,11 @@ and Q1/Q2 overlap being rejected.
 ## 5. Output contract (per course)
 
 ```json
-{ "rank": 1, "code": "STA 3100", "score": 0.725,
-  "components": { "interest": 0.175, "req": 0.4, "major": 0.15, "level": 0 },
+{ "rank": 1, "code": "STA 3100", "score": 0.86,
+  "components": { "interest": 0.06, "req": 0.6, "major": 0.2, "level": 0 },
   "reasons": ["Matches your interest in ai_data", "Counts toward a requirement", "Counts toward your major"],
-  "diversity_penalty": 0, "adjusted_score": 0.725,
-  "scoring_version": "scoring_v4" }
+  "diversity_penalty": 0, "adjusted_score": 0.86,
+  "scoring_version": "scoring_v7" }
 ```
 
 `score` remains the normalized base score. `diversity_penalty` is the adjustment
@@ -137,63 +138,110 @@ the scoring weights and diversity ranking algorithm are unchanged. It
 also adds reasons for matching level and outside-major preferences. Version 3
 added model similarity. Versions 4 and 5 change which weights a score is divided
 by (section 2), without and with similarity; weights, reasons and the output
-shape are unchanged. Sid must review the contract before it is exposed through
+shape are unchanged. Version 6 replaces version 5: tags decide and similarity
+refines, so a list matched by the model keeps the tag reasons and adds "Small
+boost from a model-based match (not reviewed) to your interest in ...". Versions
+7 and 8 are versions 4 and 6 with the weights above. Sid must review the contract before it is exposed through
 the advisor API.
 
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
-## Model-based interest matching (scoring_v5, off by default)
+## Model-based interest matching (scoring_v8, on by default)
 
-With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true`, picked interests, and a vector
-artifact that matches today's catalog and interest list, the positive part of the
-interest component is embedding similarity instead of the share of picked tags.
-Weights, eligibility, spreading, tie-breaks and Q2 are unchanged: a model match
-is not a human review, so it never lowers a score. Such lists are
-`scoring_v5` with `features_v2` (`interest_overlap` is the similarity) and name
-the artifact in `versions.vectors`. Everything else is `scoring_v4` and
-`features_v1`, including every list for a student with no picks.
+**Switched on by the team lead's instruction, with no person having reviewed the
+matches.** `RECOMMENDATIONS_SEMANTIC_INTERESTS` unset, empty or `true` is on;
+anything else (use `false`) turns it off. With it on, picked interests, and a
+vector artifact that matches today's catalog and queries, the positive part of
+the interest component is
 
-- **Value:** each interest's cosine is calibrated against the whole catalog: 0 at
-  or below the 90th percentile, 1 at or above the 99th, linear between. A course
-  takes its best value over the picked interests. Starting guesses, not evaluated.
-- **Reason:** "Model-based match (not reviewed) to your interest in ...", only
-  when the value is above 0.
+```
+0.85 * (share of the course's tags the student picked) + 0.15 * similarity
+```
+
+- **Tags decide.** A course with a matching tag (up to five tags) beats any
+  course without one on this component, whatever the model says. Similarity
+  orders courses the tags tie: among the tagged, and among the untagged.
+- **A small say.** At most 0.0255 of a score under the default weights (0.018 when
+  requirements are weighted up), before rescaling, less than any other component's weight and less
+  than one diversity step.
+- **Never negative.** Q2 still needs a description-reviewed tag. A course the
+  artifact lacks earns nothing for similarity, so missing data never helps.
+- **Same as tags alone:** top-level weights, eligibility, spreading and tie-breaks.
+- **Reasons:** the tag reason as before, plus "Small boost from a model-based
+  match (not reviewed) to your interest in ..." when the similarity is above 0.
+- **Versions:** such lists are `scoring_v8` with `features_v3`
+  (`interest_overlap` is the blend above) and name the artifact in
+  `versions.vectors`. Everything else is `scoring_v7` and `features_v1`,
+  including every list for a student with no picks.
 - **Fallback:** switch off, artifact missing, unreadable, partial, or built from
-  another catalog or interest list: subject tags, exactly as before. A course
-  the artifact doesn't know falls back to its tags.
-- **Not reviewed.** The interest list asks for model-made matches to be reviewed
-  before they reach students, so the switch stays off until someone has.
+  another catalog or set of queries: subject tags alone.
+
+**Similarity value:** each interest has a few short queries
+([`interest-queries.ts`](../../lib/engines/recommendations/interest-queries.ts),
+written from the subject appendix of [interest-list.md](interest-list.md) by an AI
+assistant, not reviewed). For each query a cosine is calibrated against the whole
+catalog: 0 at or below the 90th percentile, 1 for the closest course, linear
+between. A course takes its best query, then its best picked interest.
 
 **Model:** [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
 (MIT, 384 dimensions), the ONNX copy `Xenova/bge-small-en-v1.5` at a pinned
 revision, run on the builder's CPU. No key, no cost, nothing sent anywhere. As
-the model asks, interest labels carry its query instruction and course texts
+the model asks, queries carry its query instruction and course texts
 ("title. description") carry none. The vectors are committed, so the app, CI and
 deployment never load the model; its runtime (`@huggingface/transformers`, about
 480 MB installed) lives in its own package, `tools/embed`, outside the app's
 dependencies.
 
-Build and review it (from the repo root, Node 22.20 or newer):
+Build, measure and review it (from the repo root, Node 22.20 or newer):
 
 ```bash
 npm ci --prefix tools/embed                      # once
 node scripts/build-course-vectors.ts             # about a minute; first run downloads ~130 MB
 node scripts/build-course-vectors.ts --check
+node scripts/evaluate-course-vectors.ts
 node scripts/review-course-vectors.ts --top 15
 ```
 
-Commit the artifact. Rebuild it after a catalog refresh or a reworded interest
-(a test fails until you do). Changing the model means changing `COURSE_MODEL` in
-`lib/engines/recommendations/vectors.ts` and judging the matches again.
+Commit the artifact. Rebuild it after a catalog refresh or a changed query (a
+test fails until you do). Changing the model means changing `COURSE_MODEL` in
+`lib/engines/recommendations/vectors.ts` and measuring again.
 
-**First look at the matches** (not a human review of the 22 lists): across the
-catalog a cosine's median is about 0.52, the 90th percentile 0.55 to 0.63 and
-the 99th 0.64 to 0.72, so the percentile mapping has room to work. Each interest
-has about 50 courses at the full value of 1, so ties among the best matches are
-still broken by course code. Weak spots seen: `health_medicine` favours
-humanities courses about health, `languages_global` puts every "Overseas
-Studies" listing on top, and `history_culture_philosophy` leans to religion.
+### What was measured
+
+[`interest-judgements-v1.json`](../../data/recommendations/interest-judgements-v1.json)
+holds 15 obviously relevant and 8 obviously irrelevant courses per interest. **An
+AI assistant wrote it from course titles; no person has reviewed it.** It was
+committed before the queries were tried. Means over the 22 interests, ranking the
+whole catalog, ties averaged:
+
+| Ordering | Relevant in top 20 | in top 100 | Median rank of a relevant course | Courses tied first |
+|---|---|---|---|---|
+| Subject tags alone (`scoring_v7`) | 0.12 | 0.54 | 223 | 217 |
+| Similarity before: label query, 99th-percentile ceiling (`scoring_v5`) | 0.16 | 0.59 | 207 | 51 |
+| Similarity now | 0.33 | 0.74 | 56 | 4 |
+| Blend with the old similarity | 0.25 | 0.72 | 68 | 29 |
+| **Blend now** (`scoring_v8`) | **0.35** | **0.78** | **45** | **3** |
+
+No irrelevant course reached the top 100 under any of them, so those only guard
+against gross failure. With 15 relevant courses an interest, and relevant pools of
+hundreds, these numbers compare orderings; they are not precision or recall of the
+catalog.
+
+**How much to trust it.** The same set chose among seven ways of combining
+queries and calibrating, and five small models (bge-base-en-v1.5,
+snowflake-arctic-embed-s, e5-small-v2 and gte-small did not clearly beat
+bge-small with several queries, so the model stayed). The gain is therefore
+somewhat optimistic. Most relevant courses were picked from the interest's own
+departments, which favours the tags. It says nothing about what students like.
+
+**Still weak:** `languages_global` (about a quarter of its judged courses reach
+the top 100) and `environment_agriculture` (under half). By similarity alone,
+`animals_wildlife` and `writing_literature` did slightly worse than before.
+`health_medicine` still puts a medical humanities course among the first, and
+`history_culture_philosophy` leads with classics, modern Europe, modern
+philosophy and religion; United States survey courses (AMH 2010 and 2020) moved
+from about rank 400 by similarity to 48 and 11.
 
 ## Live service
 
@@ -207,13 +255,46 @@ spreading step puts one course of each subject interest ahead of a second one.
 
 ## 6. Review of weights and ranking behaviour
 
+### Weights set by the team lead (2026-11-30, `scoring_v7` and `scoring_v8`)
+
+**The team lead's decision.** It replaces the "keep the weights" row below.
+Requirements and the major now lead and interests follow; asking for requirement
+progress, or picking no interest, never weighs requirements less than the default.
+
+| Case | before (interest/req/major/level) | now |
+|---|---|---|
+| Default | 0.50/0.25/0.15/0.10 | 0.17/0.50/0.25/0.08 |
+| Q5 = yes, or Q1 skipped | 0.35/0.40/0.15/0.10 | 0.12/0.60/0.20/0.08 |
+
+Nothing else changed: components that don't apply still rescale, and
+eligibility, Q2, the similarity blend, spreading and tie-breaks are as before.
+Not validated against student feedback.
+
+**The diversity step (0.1, unchanged) now weighs much more against interests.**
+It is subtracted from the rescaled score, per earlier course sharing a tag. With
+only `interest` and `req` applying, a full tag match is worth 0.254 of a score
+(it was 0.667), so one overlap now takes 39% of it (was 15%) and three overlaps
+cancel it. With all four components applying it is 0.17 (59% per overlap), or
+0.12 under the requirements weights (83%). So when a student is `exploring`,
+about two or three courses matching a picked interest rise before unrelated
+courses overtake the rest: on the committed catalog with one fixture student and
+one picked interest (AI and data, health, history, finance), the top 20 held 3
+subject-tag matches, against 6 or 7 under the old weights. `settled` lists don't
+spread and are not affected by the step.
+
+Smaller effects: Q2 deducts less (its deduction uses the interest weight), and
+the similarity refinement spans fewer rounded score values, so more courses tie
+and are listed by course code.
+
+### Earlier review
+
 **Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
 Ryan's revision.** Ryan has not reviewed these. They rest on code and synthetic
 examples, not on student feedback.
 
 | Question | Decision | Why |
 |---|---|---|
-| Weights 0.50/0.25/0.15/0.10 and 0.35/0.40/0.15/0.10 | Keep | No data favors other numbers; changing a guess for another guess gains nothing |
+| Weights 0.50/0.25/0.15/0.10 and 0.35/0.40/0.15/0.10 (since replaced, above) | Keep | No data favors other numbers; changing a guess for another guess gains nothing |
 | Diversity step 0.1 | Keep | Same |
 | Cold-start fallback | Keep | A requirement course always leads; no popularity data exists to add |
 | Untagged courses outranked tagged non-matches | Changed in `scoring_v4` and `scoring_v5` | Missing a tag was rewarded over a tag that doesn't match |

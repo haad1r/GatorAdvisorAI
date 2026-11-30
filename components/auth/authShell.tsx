@@ -10,7 +10,7 @@ type AuthShellProps = {
 export default function AuthShell({
   className = "",
 }: AuthShellProps) {
-  /* Clerk's card title is the <h1> on sign-in and sign-up, so the headline steps aside there. */
+  /* The card title is the <h1> on sign-in (Clerk's) and sign-up (ours), so the headline steps aside there. */
   const Headline = /^\/sign-(in|up)(\/|$)/.test(usePathname()) ? "p" : "h1";
   return (
     <aside

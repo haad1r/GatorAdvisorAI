@@ -57,7 +57,7 @@ describe("the passage index", () => {
 
   it("never searches course descriptions: their vectors are from another model", () => {
     // The committed course vectors, beside these passages: still passages only.
-    cpSync("data/recommendations/course-vectors-v1.json", join(data, "recommendations/course-vectors-v1.json"))
+    cpSync("data/recommendations/course-vectors-v2.json", join(data, "recommendations/course-vectors-v2.json"))
     expect(search(-1).map((p) => p.key)).toEqual(["a-001", "a-003"])
   })
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { syntheticPdf } from "@/lib/server/__tests__/pdf-fixture"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 // A parse never touches the database; importing it would fail this test.
 vi.mock("@/lib/server/db", () => ({
   db: () => {
@@ -70,7 +70,7 @@ describe("POST /api/import/parse", () => {
     ["a damaged PDF", "%PDF-1.4 broken", "degree_audit", /couldn't open/],
     ["no document type", audit, "other", /degree audit or a transcript/],
     ["the wrong document", audit, "transcript", /looks like a degree audit/],
-    ["a PDF over 5 MB", `%PDF-${"x".repeat(5 * 1024 * 1024)}`, "degree_audit", /too big/],
+    ["a PDF over 4 MB", `%PDF-${"x".repeat(4 * 1024 * 1024)}`, "degree_audit", /too big. The limit is 4 MB/],
   ])("explains %s", async (_name, content, kind, message) => {
     const res = await upload(content, kind)
     expect(res.status).toBe(400)

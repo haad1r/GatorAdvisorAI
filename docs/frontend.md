@@ -13,13 +13,14 @@ Route groups in brackets do not appear in the URL. `/sign-in`, `/sign-up`, and `
 | `/` | `app/(app)/page.tsx` | Redirects to `/dashboard`. | Braydin |
 | `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. All of them are built, with real routes behind them (see the live/mocked table below). | Owners per #21 |
 | `/preview` | `app/preview/page.tsx` | Gallery of the shared components with their loading, empty, error, and status states, plus a mock API demo. The API demo always uses the mocks. Card buttons go through `useApi()`, so with live endpoints they would call the real, signed-in API. Needs no sign-in. | Braydin |
-| `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`. A redirect here is not access control. | Zain |
-| `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Clerk `<SignUp />`. | Zain |
+| `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`, which can't create accounts. A redirect here is not access control. | Zain |
+| `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Our own `@ufl.edu` form with an email code (`components/auth/sign-up-form.tsx`). | Zain |
+| `/ufl-only` | `app/(auth)/ufl-only/page.tsx` | Where an account without a verified `@ufl.edu` primary email lands: sign out, try again, or delete it. Public. See [ufl-access.md](ufl-access.md). | Zain |
 | `/onboarding` | `app/(auth)/onboarding/page.tsx` | Wizard with real majors and catalog years from `/api/programs`; first-term and graduation choices are generated from today's date. Saves the profile on Review, ends with the optional interest survey (#19), then offers transcript import. Needs sign-in once an endpoint is live. | Zain |
 | `/settings/survey` | `app/(app)/settings/survey/page.tsx` | Take or retake the interest survey, pre-filled from the latest answers. Opened from Settings. | Zain |
 | `/account-deleted` | `app/(auth)/account-deleted/page.tsx` | Where deleting an account lands, after signing out. Public. Says "signed out" only once Clerk confirms it; otherwise offers a Sign out button. | Braydin |
 
-`proxy.ts` is the first gate. Signed out, every `/api/*` request gets a JSON 401 (`UNAUTHENTICATED`), and every page except `/sign-in`, `/sign-up`, `/preview` and `/account-deleted` redirects to `/sign-in`. Pages stay open while every endpoint is mocked (`NEXT_PUBLIC_API_MOCKS=true` and `NEXT_PUBLIC_API_LIVE` empty), since there is no real data behind them and the e2e suite browses signed out. The proxy is not authorization on its own: each route handler still reads the user from Clerk's `auth()` and filters by it.
+`proxy.ts` is the first gate. Signed out, every `/api/*` request gets a JSON 401 (`UNAUTHENTICATED`), and every page except `/sign-in`, `/sign-up`, `/preview`, `/account-deleted` and `/ufl-only` redirects to `/sign-in`. A signed-in account without a verified `@ufl.edu` primary email is sent to `/ufl-only` and gets 403 from the API ([ufl-access.md](ufl-access.md)). Pages stay open while every endpoint is mocked (`NEXT_PUBLIC_API_MOCKS=true` and `NEXT_PUBLIC_API_LIVE` empty), since there is no real data behind them and the e2e suite browses signed out. The proxy is not authorization on its own: each route handler still gets the user from `requireUser()` and filters by it.
 
 Pages without an agreed API shape stay placeholders. New signed-in routes go in `app/(app)/` and get one entry in `components/nav/nav-items.ts`, which drives the sidebar, menu, tab bar, and page title.
 
@@ -105,7 +106,7 @@ These are the patterns the shell, dialog, and calendar already follow. New scree
 - **Focus is always visible** (`focus-visible:ring-3`), and dialogs use `finalFocus` when the action removes the button that opened them.
 - **Dates are formatted by hand or in `America/New_York`.** `Intl` output can differ between Node and the browser, which breaks hydration (see `formatWeekRange`).
 
-On `/sign-in` and `/sign-up`, Clerk's card title is the `<h1>`, so the `AuthShell` headline renders as a `<p>` there. On `/onboarding` the headline is the `<h1>`.
+On `/sign-in` and `/sign-up`, the card title (Clerk's and ours) is the `<h1>`, so the `AuthShell` headline renders as a `<p>` there. On `/onboarding` the headline is the `<h1>`.
 
 ## API client boundary
 
@@ -114,7 +115,7 @@ The rules:
 - Feature components call one shared client. They do not `fetch` Supabase, the degree engines, or live academic services themselves.
 - Mock responses use the same client functions, so a screen cannot tell a fixture from a later network call.
 - The client is responsible for expired-session, authorization, validation, quota, and stale-record responses. Map those onto `FormState`, `ErrorPanel`, and `StatusBadge` in the screen. Do not invent a second error shape.
-- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Restricting sign-up to @ufl.edu is a Clerk dashboard setting (Haadi).
+- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Only `@ufl.edu` accounts get in; the dashboard steps are in [ufl-access.md](ufl-access.md) (Haadi).
 
 ### Using it
 
@@ -167,12 +168,12 @@ First time only: `npx playwright install chromium`.
 
 `npm run test:e2e` reuses a dev server on port 3001 if one is running, otherwise it starts one. It needs `.env.local` with the Clerk publishable key and `NEXT_PUBLIC_API_MOCKS=true`, the same setup as `npm run dev`. A server it starts has every endpoint mocked (`NEXT_PUBLIC_API_LIVE` is forced empty), whatever `.env.local` says; a reused `npm run dev` must have `NEXT_PUBLIC_API_LIVE` empty too. No extra Clerk, Supabase, or test projects are needed. Every test runs twice: desktop (1280px) and mobile (375px).
 
-`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@example.com`, which never receives email) and takes that student through onboarding with the interest survey, Settings, Import (a made-up degree audit PDF), Audit, Plan, the Dashboard, the schedule builder with its registration check, and account deletion. With `DEMO_SHOTS=<folder>` it saves a screenshot per step; [demo.md](demo.md) is built from those. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
+`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@ufl.edu`, which never receives email) and takes that student through onboarding with the interest survey, Settings, Import (a made-up degree audit PDF), Audit, Plan, the Dashboard, the schedule builder with its registration check, and account deletion. With `DEMO_SHOTS=<folder>` it saves a screenshot per step; [demo.md](demo.md) is built from those. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
 
 | File in `e2e/` | Covers |
 | --- | --- |
 | `navigation.spec.ts` | Root redirect, skip link, every sidebar link and its `aria-current`, the mobile tab bar and menu (Escape returns focus), no sideways scroll at 375px |
-| `auth-boundary.spec.ts` | Signed-out "Sign in" link reaches Clerk's form, sign-up renders, expired-session and forbidden responses show their messages, one `<h1>` on each auth page |
+| `auth-boundary.spec.ts` | Signed-out "Sign in" link reaches Clerk's form, the sign-up form rejects a non-UF address, `/ufl-only` renders, expired-session and forbidden responses show their messages, one `<h1>` on each auth page |
 | `loading-failures.spec.ts` | Loading state, server/network/quota errors with "Try again", recovery after a retry, footer freshness failure, no `/api` requests while mocks are on |
 | `theme.spec.ts` | Follows the OS with no saved choice, the toggle saves and survives a reload, a saved dark theme applies before first paint |
 | `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/plan`, `/courses`, `/courses/cop3530`, `/schedule`, `/schedule/build`, `/import`, `/settings`, `/settings/survey`, `/preview` in light and dark |

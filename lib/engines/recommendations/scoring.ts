@@ -1,4 +1,4 @@
-// GatorAdvisor scoring baseline: scoring_v4, or scoring_v5 with similarity (PRELIMINARY).
+// GatorAdvisor scoring baseline: scoring_v7, or scoring_v8 with similarity (PRELIMINARY).
 // Follows docs/recommendations/survey.md (survey_v1) and interest-list.md (interests_v1).
 // Spec: docs/recommendations/scoring-baseline.md
 //
@@ -16,7 +16,7 @@ export type Course = {
   fillsMajorSlot: boolean | null    // null = unknown; never treat it as false
   fillsRequirement: boolean | null  // any requirement slot incl. Gen Ed; null = unknown
   // Embedding similarity to the picked interests: the best one, 0 to 1. Model-made
-  // and unreviewed. Absent or null: the interest component comes from the tags.
+  // and unreviewed. It only refines the tag match (SIMILARITY_SHARE).
   similarity?: { interest: string; value: number } | null
 }
 
@@ -32,17 +32,24 @@ export type Survey = {
 
 // scoring_v2 (tags) and scoring_v3 (similarity) rescaled each course by what was known
 // about it. Stored events may still name them, so those names are not reused.
-export const SCORING_VERSION = "scoring_v4"
-// The same rules and weights, with the positive part of the interest component taken from
-// embedding similarity. A list ranked from tags alone is still SCORING_VERSION.
-export const SIMILARITY_SCORING_VERSION = "scoring_v5"
+export const SCORING_VERSION = "scoring_v7"
+// The same rules and weights, with embedding similarity given a small share of the positive
+// part of the interest component. A list ranked from tags alone is still SCORING_VERSION.
+// scoring_v4 (tags) and scoring_v6 (blend) had other weights; scoring_v5 took that whole part
+// from similarity.
+export const SIMILARITY_SCORING_VERSION = "scoring_v8"
+// Subject tags are the main interest signal. With up to five tags, one match (0.85 / 5)
+// still beats an unmatched course's best similarity (0.15).
+export const SIMILARITY_SHARE = 0.15
+export const blendInterest = (tagShare: number, similarity: number) =>
+  (1 - SIMILARITY_SHARE) * tagShare + SIMILARITY_SHARE * similarity
 const DIVERSITY_STEP = 0.1
 
-// Configurable and versioned. Starting guesses, left unchanged by the decision of 2026-11-30
-// (team lead's delegate, in Ryan's absence; open to Ryan's revision).
+// Configurable and versioned. Set by the team lead on 2026-11-30: requirements and the major
+// lead, interests follow. Not validated against student feedback.
 const WEIGHTS = {
-  default:   { interest: 0.50, req: 0.25, major: 0.15, level: 0.10 },
-  wantsReqs: { interest: 0.35, req: 0.40, major: 0.15, level: 0.10 },
+  default:   { interest: 0.17, req: 0.50, major: 0.25, level: 0.08 },
+  wantsReqs: { interest: 0.12, req: 0.60, major: 0.20, level: 0.08 },
 }
 
 // The survey must never accept the same interest in Q1 and Q2.
@@ -51,8 +58,8 @@ export function validateSurvey(s: Survey) {
   if (both.length) throw new Error(`Interest picked in both Q1 and Q2: ${both.join(", ")}`)
 }
 
-/** Whether any candidate has a known value for each requirement flag. */
-export type Known = { req: boolean; major: boolean }
+/** Whether any candidate has a known value for each requirement flag, and a similarity. */
+export type Known = { req: boolean; major: boolean; similarity?: boolean }
 
 // Every candidate in a list is divided by the same weights: those of the components the
 // answers call for and the data can answer for at least one candidate. A course with no
@@ -75,12 +82,15 @@ export function scoreCourse(c: Course, s: Survey, known: Known = { req: true, ma
   // Interest component: share of the course's tags the student picked, minus the share
   // they marked "less". Can be negative. Skipped Q1 with a filled Q2 still applies Q2,
   // as a deduction only. A course with no tags has no interest evidence.
-  // With similarity, it replaces the share of picked tags. Q2 stays as it is: only a
-  // description_reviewed tag lowers a score, never the model.
+  // In a list with similarity, the share of picked tags is blended with it, for every
+  // course alike: one the model has no vector for earns nothing for that part. Q2 stays
+  // as it is: only a description_reviewed tag lowers a score, never the model.
   const similarity = noPositiveSignal ? null : c.similarity ?? null
+  const modelList = !noPositiveSignal && (known.similarity ?? similarity !== null)
   let interest: number | null = null
-  if (similarity) interest = similarity.value - (n > 0 ? lowerHits.length / n : 0)
-  else if (n > 0) {
+  if (modelList && (n > 0 || similarity)) {
+    interest = blendInterest(n > 0 ? hits.length / n : 0, similarity?.value ?? 0) - (n > 0 ? lowerHits.length / n : 0)
+  } else if (n > 0) {
     if (!noPositiveSignal) interest = hits.length / n - lowerHits.length / n
     // A non-matching or unreviewed Q2 tag is not evidence of a negative signal.
     // Including a zero here would still alter the score by changing normalization.
@@ -123,8 +133,8 @@ export function scoreCourse(c: Course, s: Survey, known: Known = { req: true, ma
 
   // Every reason maps to an input that actually moved the score.
   const reasons = [
-    ...(!similarity && hits.length ? [`Matches your interest in ${hits.map((t) => t.interest).join(", ")}`] : []),
-    ...(similarity && similarity.value > 0 ? [`Model-based match (not reviewed) to your interest in ${similarity.interest}`] : []),
+    ...(hits.length ? [`Matches your interest in ${hits.map((t) => t.interest).join(", ")}`] : []),
+    ...(similarity && similarity.value > 0 ? [`Small boost from a model-based match (not reviewed) to your interest in ${similarity.interest}`] : []),
     ...lowerHits.map((t) => `Lowered: tagged ${t.interest} (${t.source})`),
     ...(c.fillsRequirement ? ["Counts toward a requirement"] : []),
     ...(s.major_scope === "inside_major" && c.fillsMajorSlot ? ["Counts toward your major"] : []),
@@ -140,7 +150,11 @@ export function rank(courses: Course[], s: Survey) {
   validateSurvey(s)
   const spread = s.exploration_mode === "exploring" || !(s.interests?.length)
   const version = s.interests?.length && courses.some((c) => c.similarity) ? SIMILARITY_SCORING_VERSION : SCORING_VERSION
-  const known = { req: courses.some((c) => c.fillsRequirement !== null), major: courses.some((c) => c.fillsMajorSlot !== null) }
+  const known = {
+    req: courses.some((c) => c.fillsRequirement !== null),
+    major: courses.some((c) => c.fillsMajorSlot !== null),
+    similarity: courses.some((c) => c.similarity),
+  }
   const pool = courses.map((c) => ({ c, r: scoreCourse(c, s, known), overlaps: 0, interests: new Set(c.tags.map((t) => t.interest)) }))
   const out: Array<(typeof pool)[number] & { diversity_penalty: number; adjusted_score: number }> = []
   // Update each remaining candidate once per selected course. A selected course

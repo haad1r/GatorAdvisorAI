@@ -8,7 +8,7 @@ const clerk = vi.hoisted(() => ({
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
 
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: async () => ({ userId: clerk.userId }),
+  auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }),
   currentUser: async () => (clerk.email ? { primaryEmailAddress: { emailAddress: clerk.email } } : null),
 }))
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))

@@ -31,7 +31,7 @@ The formula in code is [scoring-baseline.md](../recommendations/scoring-baseline
 | Requirement progress | Q5 | TEAM-02 requirement-slot data |
 | Exploration diversity | Q6 | Measurable via interest spread in top-*k* (define in eval reports) |
 
-**Weights and tie-breaking** are versioned (`scoring_v4` from subject tags, `scoring_v5` with model similarity); a change that can move a ranking bumps the version, which is logged with impressions. The current review of them is in [scoring-baseline.md section 6](../recommendations/scoring-baseline.md#6-review-of-weights-and-ranking-behaviour).
+**Weights and tie-breaking** are versioned (`scoring_v7` from subject tags, `scoring_v8` when model similarity refines them); a change that can move a ranking bumps the version, which is logged with impressions. The current review of them is in [scoring-baseline.md section 6](../recommendations/scoring-baseline.md#6-review-of-weights-and-ranking-behaviour).
 
 Any **learned model** is compared against this baseline on the **same** held-out examples and metrics below—not against an ad hoc or implicit ranker.
 
@@ -94,7 +94,7 @@ Each report records: `dataset_version`, `scoring_version`, `survey_version`, `in
 
 ## Candidate model
 
-One candidate, `candidate_logistic_v1`: L2 logistic regression on standardized `interest_overlap`, `fills_requirement` and `level_match`. A dataset is either `features_v1` (`interest_overlap` is the share of picked tags) or `features_v2` (model similarity, when [switched on](../recommendations/scoring-baseline.md#model-based-interest-matching-scoring_v5-off-by-default)), never both: requests with picked interests of both kinds make the run not evaluable. Requests with no picks fit either. Anything richer waits until a comparison shows the data can support it.
+One candidate, `candidate_logistic_v1`: L2 logistic regression on standardized `interest_overlap`, `fills_requirement` and `level_match`. A dataset is either `features_v1` (`interest_overlap` is the share of picked tags) or `features_v3` (that share blended with model similarity, [on by default](../recommendations/scoring-baseline.md#model-based-interest-matching-scoring_v8-on-by-default); `features_v2`, similarity alone, is the earlier form), never both: requests with picked interests of both kinds make the run not evaluable. Requests with no picks fit either. Anything richer waits until a comparison shows the data can support it.
 
 ---
 

@@ -15,9 +15,28 @@ test("signed out, the shell offers a sign-in link that opens Clerk", async ({ pa
   await expect(page.locator(".cl-signIn-root")).toBeVisible({ timeout: 20_000 })
 })
 
-test("the sign-up page renders Clerk's form", async ({ page }) => {
+test("the sign-up form turns away a non-UF address before sending it", async ({ page }) => {
   await page.goto("/sign-up")
-  await expect(page.locator(".cl-signUp-root")).toBeVisible({ timeout: 20_000 })
+  const sent: string[] = []
+  page.on("request", (r) => {
+    if (r.postData()?.includes("gmail.com")) sent.push(r.url())
+  })
+  const email = page.getByLabel("UF email")
+  // Retried: a click before hydration would submit nothing.
+  await expect(async () => {
+    await email.fill("student@gmail.com")
+    await page.getByLabel("Password").fill("not-a-real-password")
+    await page.getByRole("button", { name: "Create account" }).click()
+    await expect(page.getByText("Use your @ufl.edu email address.", { exact: true })).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(email).toHaveAttribute("aria-invalid", "true")
+  expect(sent).toEqual([])
+})
+
+test("the UF-only page offers a signed-out visitor sign-in", async ({ page }) => {
+  await page.goto("/ufl-only")
+  await expect(page.getByRole("heading", { name: "GatorAdvisor is for UF students" })).toBeVisible()
+  await expect(page.getByRole("main").getByRole("link", { name: "Sign in" })).toBeVisible({ timeout: 20_000 })
 })
 
 test("an expired session shows a sign-in-again message, not a blank page", async ({ page }) => {
@@ -36,6 +55,7 @@ for (const [path, title] of [
   ["/sign-up", "Create your account"],
   ["/onboarding", "Plan your UF degree with confidence."],
   ["/account-deleted", "Plan your UF degree with confidence."],
+  ["/ufl-only", "Plan your UF degree with confidence."],
 ] as const) {
   test(`${path} has exactly one h1`, async ({ page }) => {
     await page.goto(path)

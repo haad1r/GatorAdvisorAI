@@ -1,6 +1,6 @@
 /*
- * Embeds every course (title and description) and the 22 interests with an open
- * model run on this machine, and writes data/recommendations/course-vectors-v1.json.
+ * Embeds every course (title and description) and each of the 22 interests' queries
+ * with an open model run on this machine, and writes data/recommendations/course-vectors-v2.json.
  * No key, no cost, and no text leaves the machine.
  *
  *   npm ci --prefix tools/embed                      # once: the model runtime
@@ -20,8 +20,10 @@ import { parseCsv } from "../lib/engines/catalog/csv.ts"
 import { COURSE_MODEL, courseText, encodeVector, interestsSha, interestText, loadVectors, QUANTIZATION, quantize, sha256, TEXT_FORMAT, VECTOR_FORMAT } from "../lib/engines/recommendations/vectors.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { INTEREST_GROUPS, INTEREST_LIST_VERSION } from "../lib/survey.ts"
+// @ts-expect-error Node requires the extension when stripping types directly.
+import { INTEREST_QUERIES } from "../lib/engines/recommendations/interest-queries.ts"
 
-export const OUTPUT = "data/recommendations/course-vectors-v1.json"
+export const OUTPUT = "data/recommendations/course-vectors-v2.json"
 export const CACHE = "data/recommendations/course-vectors.local.cache.jsonl"
 const CATALOG = "data/catalog/courses.csv"
 const BATCH = 32
@@ -52,9 +54,13 @@ export function inputs(csvText: string) {
     .map((row) => ({ id: row.id, text: courseText(row.name, row.description) as string }))
   return {
     courses,
-    interests: interests().map((i) => ({ id: i.value, text: interestText(i.label) as string })),
+    interests: interests().map((i) => {
+      const queries: readonly string[] | undefined = INTEREST_QUERIES[i.value]
+      if (!queries?.length) throw new Error(`No queries for ${i.value}`)
+      return { id: i.value, texts: queries.map((q) => interestText(q) as string) }
+    }),
     catalogSha256: sha256(csv) as string,
-    interestsSha256: interestsSha(interests()) as string,
+    interestsSha256: interestsSha(INTEREST_QUERIES) as string,
   }
 }
 
@@ -83,8 +89,8 @@ async function localModel(root: string): Promise<Embed> {
 }
 
 /** One vector per line, so a rebuild after a catalog refresh gives a readable diff. */
-function serialize(header: object, interestVectors: [string, string][], courseVectors: [string, string][]) {
-  const block = (entries: [string, string][]) => entries.map(([id, v]) => `    ${JSON.stringify(id)}: ${JSON.stringify(v)}`).join(",\n")
+function serialize(header: object, interestVectors: [string, string[]][], courseVectors: [string, string][]) {
+  const block = (entries: [string, string | string[]][]) => entries.map(([id, v]) => `    ${JSON.stringify(id)}: ${JSON.stringify(v)}`).join(",\n")
   return `${JSON.stringify(header, null, 2).slice(0, -2)},\n  "interests": {\n${block(interestVectors)}\n  },\n  "courses": {\n${block(courseVectors)}\n  }\n}\n`
 }
 
@@ -105,11 +111,10 @@ export async function build(argv: string[], { embed, log = console.log }: Deps =
 
   const size = Number(args.batch ?? BATCH)
   if (!Number.isInteger(size) || size < 1) throw new Error("--batch needs a positive whole number")
-  const items = [...data.interests, ...data.courses]
   const key = (text: string) => sha256(`${COURSE_MODEL.repo}\n${COURSE_MODEL.revision}\n${COURSE_MODEL.dtype}\n${text}`) as string
   const cachePath = join(root, CACHE)
   const cache = readCache(cachePath)
-  const unique = [...new Set(items.map((i) => i.text))]
+  const unique = [...new Set([...data.interests.flatMap((i) => i.texts), ...data.courses.map((c) => c.text)])]
   const todo = unique.filter((t) => !cache.has(key(t)))
   log(JSON.stringify({ model: COURSE_MODEL.repo, dimensions: COURSE_MODEL.dimensions, texts: unique.length, cached: unique.length - todo.length, toEmbed: todo.length }))
   if (args["dry-run"]) {
@@ -140,7 +145,7 @@ export async function build(argv: string[], { embed, log = console.log }: Deps =
     }
   }
 
-  const entry = (item: { id: string; text: string }): [string, string] => [item.id, cache.get(key(item.text))!]
+  const vector = (text: string) => cache.get(key(text))!
   const header = {
     format: VECTOR_FORMAT,
     model: COURSE_MODEL.name,
@@ -160,7 +165,7 @@ export async function build(argv: string[], { embed, log = console.log }: Deps =
   const path = join(root, OUTPUT)
   mkdirSync(dirname(path), { recursive: true })
   // Through a temporary file, so the artifact is always whole.
-  writeFileSync(`${path}.tmp`, serialize(header, data.interests.map(entry), data.courses.map(entry)))
+  writeFileSync(`${path}.tmp`, serialize(header, data.interests.map((i) => [i.id, i.texts.map(vector)]), data.courses.map((c) => [c.id, vector(c.text)])))
   renameSync(`${path}.tmp`, path)
   log(`Wrote ${OUTPUT}`)
 }
