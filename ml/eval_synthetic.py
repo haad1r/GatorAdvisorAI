@@ -72,7 +72,7 @@ def generate(seed: int, students: int = 200) -> tuple[str, str]:
                                     "fillsMajorSlot": flag[course["fills_major_slot"]],
                                     "features": course["features"]}}
                 return {"context": context, "user_id": user_id, "course_code": course["course_code"], "event": event,
-                        "scoring_version": "scoring_v4", "survey_version": "survey_v1" if survey else None,
+                        "scoring_version": "scoring_v7", "survey_version": "survey_v1" if survey else None,
                         "interest_list_version": "interests_v1" if survey else None, "record_version": 1,
                         "request_id": sent, "position": position, "created_at": clock}
 

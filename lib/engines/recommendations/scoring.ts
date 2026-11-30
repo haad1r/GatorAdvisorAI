@@ -1,4 +1,4 @@
-// GatorAdvisor scoring baseline: scoring_v4, or scoring_v6 with similarity (PRELIMINARY).
+// GatorAdvisor scoring baseline: scoring_v7, or scoring_v8 with similarity (PRELIMINARY).
 // Follows docs/recommendations/survey.md (survey_v1) and interest-list.md (interests_v1).
 // Spec: docs/recommendations/scoring-baseline.md
 //
@@ -32,11 +32,12 @@ export type Survey = {
 
 // scoring_v2 (tags) and scoring_v3 (similarity) rescaled each course by what was known
 // about it. Stored events may still name them, so those names are not reused.
-export const SCORING_VERSION = "scoring_v4"
+export const SCORING_VERSION = "scoring_v7"
 // The same rules and weights, with embedding similarity given a small share of the positive
 // part of the interest component. A list ranked from tags alone is still SCORING_VERSION.
-// scoring_v5 took that whole part from similarity.
-export const SIMILARITY_SCORING_VERSION = "scoring_v6"
+// scoring_v4 (tags) and scoring_v6 (blend) had other weights; scoring_v5 took that whole part
+// from similarity.
+export const SIMILARITY_SCORING_VERSION = "scoring_v8"
 // Subject tags are the main interest signal. With up to five tags, one match (0.85 / 5)
 // still beats an unmatched course's best similarity (0.15).
 export const SIMILARITY_SHARE = 0.15
@@ -44,11 +45,11 @@ export const blendInterest = (tagShare: number, similarity: number) =>
   (1 - SIMILARITY_SHARE) * tagShare + SIMILARITY_SHARE * similarity
 const DIVERSITY_STEP = 0.1
 
-// Configurable and versioned. Starting guesses, left unchanged by the decision of 2026-11-30
-// (team lead's delegate, in Ryan's absence; open to Ryan's revision).
+// Configurable and versioned. Set by the team lead on 2026-11-30: requirements and the major
+// lead, interests follow. Not validated against student feedback.
 const WEIGHTS = {
-  default:   { interest: 0.50, req: 0.25, major: 0.15, level: 0.10 },
-  wantsReqs: { interest: 0.35, req: 0.40, major: 0.15, level: 0.10 },
+  default:   { interest: 0.17, req: 0.50, major: 0.25, level: 0.08 },
+  wantsReqs: { interest: 0.12, req: 0.60, major: 0.20, level: 0.08 },
 }
 
 // The survey must never accept the same interest in Q1 and Q2.

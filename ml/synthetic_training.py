@@ -41,7 +41,7 @@ def synthetic_rows():
             impression_id = f"impression-{index}-{course}"
             events.append({"event_id": impression_id, "kind": "impression", "user_id": user,
                            "course_id": course_id, "request_id": f"synthetic-request-{index}", "at": at, "position": course + 1,
-                           "scoring_version": "scoring_v4", "features": {"interest_overlap": interest,
+                           "scoring_version": "scoring_v7", "features": {"interest_overlap": interest,
                            "fills_requirement": requirement, "level_match": level}})
             events.append({"event_id": f"feedback-{index}-{course}", "kind": "like" if label else "dislike",
                            "impression_id": impression_id, "user_id": user, "course_id": course_id, "at": at})

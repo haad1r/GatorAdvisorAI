@@ -76,7 +76,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
     expect(body.results[0].offering.message).toBeTruthy()
     expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
-    expect(body.versions).toMatchObject({ scoring: "scoring_v4", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v7", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
     expect(body.excluded.needsCheck).toBeGreaterThan(0)
     expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
     expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)
@@ -152,7 +152,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
   it("matches by subject tags alone when there are no vectors", async () => {
     saved.survey = answers({ interests: ["ai_data"] })
     const body = await list()
-    expect(body.versions).toMatchObject({ scoring: "scoring_v4", vectors: null })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v7", vectors: null })
     expect(body.capture.featureVersion).toBe("features_v1")
     expect(body.results[0].capture).not.toHaveProperty("similarity")
     expect(eventBatch(body, body.requestId, "shown", body.results).events[0].context).not.toHaveProperty("vectorVersion")
@@ -170,7 +170,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
       match: (id, picked) => ({ interest: picked[0], value: id === target ? 1 : 0 }),
     }
     const body = await list()
-    expect(body.versions).toMatchObject({ scoring: "scoring_v6", vectors: semantic.vectors.version, tags: "tags_v1" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v8", vectors: semantic.vectors.version, tags: "tags_v1" })
     expect(body.capture.featureVersion).toBe("features_v3")
     const match = body.results.find((r) => r.courseCode.toLowerCase() === target)!
     expect(match.reasons).toContain("Small boost from a model-based match (not reviewed) to your interest in ai_data")
@@ -194,7 +194,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
   it("keeps the subject-tag versions for a student who picked no interests", async () => {
     saved.survey = answers({ course_level: "intro" })
     semantic.vectors = { version: "unused", model: "m", scores: () => new Map(), match: () => ({ interest: "ai_data", value: 1 }) }
-    expect(await list()).toMatchObject({ versions: { scoring: "scoring_v4", vectors: null }, capture: { featureVersion: "features_v1" } })
+    expect(await list()).toMatchObject({ versions: { scoring: "scoring_v7", vectors: null }, capture: { featureVersion: "features_v1" } })
   })
 
   it("fits a similarity snapshot in an event even with every interest picked", async () => {
