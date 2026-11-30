@@ -174,3 +174,11 @@
     @apply font-sans;
   }
 }
+
+/* Buttons, including links styled as buttons, are at least 40px on touch screens; a mouse keeps the compact sizes. */
+@media (pointer: coarse) {
+  .group\/button {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
+}
