@@ -285,6 +285,30 @@ export type ChatRole = "user" | "assistant" | "tool"
 
 export type ChatMessage = { id: string; role: ChatRole; content: string; sources: unknown; createdAt: string }
 
+/* The advisor (#10). An assistant message's `sources` holds AdvisorMeta, written only by the server. */
+
+export type AdvisorStatus = AuditStatus | "at_risk" | "eligible" | "pending" | "not_eligible" | "info"
+
+/** One thing the academic engine said. `text` carries no name, email, grade or GPA value. */
+export type AdvisorFact = { id: string; status: AdvisorStatus; text: string; sources: SourceReference[] }
+
+/** Why the AI didn't answer and the engine did. */
+export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "provider_quota" | "provider_error" | "validation" | "stale"
+
+export type AdvisorMeta = {
+  version: 1
+  /** ai: AI wording that passed the checks. engine: the engine's own text. unknown: no answer from the records. */
+  kind: "ai" | "engine" | "unknown"
+  notice: AdvisorNotice | null
+  /** The facts an AI answer cites; empty otherwise. */
+  facts: { id: string; text: string }[]
+  sources: SourceReference[]
+  /** The coursework version the answer was based on, or null when no record was read. */
+  recordVersion: number | null
+}
+
+export type AdvisorReply = { question: ChatMessage; answer: ChatMessage }
+
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
 export type MeetingKind = "lecture" | "lab" | "discussion" | "exam"

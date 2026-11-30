@@ -1,4 +1,5 @@
 import type {
+  AdvisorMeta,
   ApiError,
   ApiResult,
   ChatMessage,
@@ -209,6 +210,35 @@ export const routes: Record<string, Handler> = {
     const message = { id: `message-${found.messages.length + 1}`, role: "user" as const, content, sources: null, createdAt: new Date().toISOString() }
     found.messages.push(message)
     return ok(message)
+  },
+
+  /* No AI in the mocks: a policy question gets "unknown", anything else the mock tracking text. */
+  "POST /api/conversations/:id/reply": (body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    if (!found) return fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+    const content = (body as { content?: string }).content?.trim() ?? ""
+    if (!content) return invalid({ content: ["Write a message."] })
+    const unknown = /policy|petition|appeal|drop/i.test(content)
+    const next = trackingFixture.nextDeadline
+    const createdAt = new Date().toISOString()
+    const meta: AdvisorMeta = {
+      version: 1,
+      kind: unknown ? "unknown" : "engine",
+      notice: unknown ? null : "no_key",
+      facts: [],
+      sources: unknown ? [] : (next?.sources ?? []),
+      recordVersion: unknown ? null : store.coursework.version,
+    }
+    const question: ChatMessage = { id: `message-${found.messages.length + 1}`, role: "user", content, sources: null, createdAt }
+    const answer: ChatMessage = {
+      id: `message-${found.messages.length + 2}`,
+      role: "assistant",
+      content: unknown ? "I can't answer that from your records." : `Next Critical Tracking deadline (sample data): ${next?.description ?? "none"}.`,
+      sources: meta,
+      createdAt,
+    }
+    found.messages.push(question, answer)
+    return ok({ question, answer })
   },
 
   "GET /api/plan": () =>
