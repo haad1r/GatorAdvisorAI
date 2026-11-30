@@ -4,6 +4,10 @@ Defines when the team may treat **real user feedback** as sufficient for offline
 
 Until this gate passes, production serves the **deterministic baseline** only; synthetic experiments may run for plumbing only (see [evaluation-design.md](./evaluation-design.md)).
 
+**Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
+Ryan's revision.** Ryan has not reviewed or approved them. This covers the numbers, the decision
+block and the export schema version below.
+
 **Gate owner:** Ryan documents criteria and records pass/fail. **Export owner:** Maria (TEAM-01 event export and development access).
 
 ---
@@ -12,8 +16,8 @@ Until this gate passes, production serves the **deterministic baseline** only; s
 
 All must be true before counting data toward the gate:
 
-- [ ] TEAM-01 **event export** API or batch export documented with schema version.
-- [ ] Export includes: impressions (position, scoring/survey versions), feedback types (like, dislike, not-interested), selections, and account deletion behavior verified.
+- [ ] TEAM-01 **event export** API or batch export documented with schema version (`events_export_v1`, `scripts/export-events.mjs`).
+- [ ] Export includes: impressions (position, scoring/survey versions), feedback types (like, dislike, not-interested), selections (`added_to_plan`), and account deletion behavior verified.
 - [ ] Development/staging access for Ryan and Haadi to run holdout eval **without** production PII in notebooks/repos.
 - [ ] Alan’s offline pipeline can ingest the export format (`dataset_version` pinned).
 
@@ -21,17 +25,19 @@ Missing prerequisites → status **BLOCKED (access)**, not “insufficient data 
 
 ---
 
-## Sufficiency criteria (draft — numbers TBD at pilot)
+## Sufficiency criteria
 
-Record actual numbers in the gate decision when the export first becomes available. Suggested dimensions:
+These allow a comparison to **run**. Promoting a model needs more
+([evaluation-design.md](./evaluation-design.md#go--no-go-for-a-learned-model)).
+Record the actual numbers in the gate decision.
 
-| Dimension | Draft guidance | Recorded value |
-|-----------|----------------|----------------|
-| Calendar span | ≥ 2 weeks of pilot traffic after recommendations UI is live | TBD |
-| Unique users with ≥1 impression | Enough for user holdout (target ≥ 50; revise with team) | TBD |
-| Users with ≥1 explicit feedback label | Enough for ranking metrics (target ≥ 30; revise with team) | TBD |
-| Impressions per scoring version | Sufficient to compare before/after weight changes | TBD |
-| Tag coverage | `description_reviewed` tags cover enough courses that Q2 behavior is representative, or eval scope excludes Q2 hard-filter mode | TBD |
+| Dimension | Minimum |
+|-----------|---------|
+| Calendar span of impressions | 14 days |
+| Users with at least 1 impression | 50 |
+| Users with at least 1 label (like, dislike, not-interested, add to plan) | 30 |
+| Impressions per scoring version | No target: the comparison replays one scorer. Report the counts |
+| Tag coverage | No target: Q2 never filters. With no `description_reviewed` tags, say the comparison tells nothing about Q2 |
 
 **Empty or synthetic-only event tables do not satisfy the gate.**
 
@@ -45,7 +51,7 @@ Before **PASS**, confirm:
 - [ ] **Deletion:** exported data respects account deletion within agreed latency.
 - [ ] **Version fields:** `survey_version`, `interest_list_version`, `scoring_version` present on impressions where required.
 - [ ] **No training on ineligible:** candidate pool in export matches pre-rank filters, or eval script re-applies engine rules.
-- [ ] **Label integrity:** not-interested and dismissals reflected in labels used for ranking eval.
+- [ ] **Label integrity:** not-interested and dismissals reflected in labels used for ranking eval; the latest feedback is the label.
 
 Failures → **FAIL** with remediation owner (usually Maria or Alan).
 
@@ -60,9 +66,19 @@ Gate decision: PASS | FAIL | BLOCKED (access)
 Date:
 Export schema version:
 Dataset version:
+Cutoff:
+Events SHA-256:
 Ryan:
 Notes:
 ```
+
+Add `Inputs SHA-256:` when an `--inputs` file is used. The runner prints both
+hashes in a run without a decision, and refuses a decision for other files,
+another cutoff or another export schema. Keep the export and its salt until the
+comparison is reviewed, then delete the export.
+
+The `Ryan:` line names who decided. While Ryan is unavailable, who may record a
+decision is for the team lead to say; this document appoints nobody.
 
 - **PASS:** Haadi may run real-data baseline vs candidate comparison; Ryan schedules real-data checkpoint per evaluation-design.md.
 - **FAIL:** Document what is missing; deterministic baseline remains; do not cite partial real-data metrics as quality proof.

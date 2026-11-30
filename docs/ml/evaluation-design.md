@@ -4,6 +4,10 @@ ML evaluation contract for [issue #11](https://github.com/haad1r/GatorAdvisorAI/
 
 **Owners:** Ryan — evaluation design, checkpoint reviews, real-data quality recommendation; Alan — deterministic scorer, features, offline pipeline; Sid — API and advisor-facing explanations; Haadi — experiment runner per agreed spec (#11 step 13).
 
+**Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
+Ryan's revision.** Ryan has not reviewed or approved them. This covers every
+definition and number added below on that date; the original design is Ryan's.
+
 **Status:** Deterministic baseline is the production default until a learned model passes the [data sufficiency gate](./data-sufficiency.md) and promotion review. Synthetic runs validate pipeline mechanics only; they are not evidence of recommendation quality.
 
 ---
@@ -16,18 +20,18 @@ The **baseline** is the **deterministic ranker** described in issue #11 step 5 a
 - Course interest tags (`interests_v1`, `tags_v*`) with provenance (`subject_default` vs `description_reviewed`).
 - Academic engine outputs when available (TEAM-02): eligibility filtering before rank, major-to-subject for Q3, requirement-slot progress for Q5.
 
-Until Alan and Sid publish a single formula in code, treat the baseline as a **weighted combination** of:
+The formula in code is [scoring-baseline.md](../recommendations/scoring-baseline.md) (`scoring.ts`), a **weighted combination** of:
 
 | Component | Source | Notes |
 |-----------|--------|--------|
 | Interest match | Q1 + course tags | Normalized overlap score per survey spec; skipped Q1 → component omitted, not zero |
-| Avoid topics | Q2 | Hard filter only on `description_reviewed` tags; until those exist, **penalty** not filter (document in release notes) |
+| Avoid topics | Q2 | A penalty on `description_reviewed` tags only; **never a filter** (`survey_v1`) |
 | Major scope | Q3 | Requires major + major-to-subject map (TEAM-02) |
 | Course level | Q4 | From catalog course number |
 | Requirement progress | Q5 | TEAM-02 requirement-slot data |
 | Exploration diversity | Q6 | Measurable via interest spread in top-*k* (define in eval reports) |
 
-**Default weights and tie-breaking** must be versioned (`scoring_v1`, etc.) in implementation. Ryan reviews weights at the agreed design checkpoint; changing weights bumps the scoring version and should be logged with impressions.
+**Weights and tie-breaking** are versioned (`scoring_v3` now); a change that can move a ranking bumps the version, which is logged with impressions. The current review of them is in [scoring-baseline.md section 6](../recommendations/scoring-baseline.md#6-review-of-weights-and-ranking-behaviour).
 
 Any **learned model** is compared against this baseline on the **same** held-out examples and metrics below—not against an ad hoc or implicit ranker.
 
@@ -39,12 +43,13 @@ When event persistence exists (TEAM-01):
 
 | Event | Use |
 |-------|-----|
-| Impression (course, position, request/scoring versions) | Exposure logging; position-aware metrics |
-| Selection / open detail | Weak positive |
-| Like | Positive |
-| Dislike / not-interested | Negative; suppress from future lists |
+| `shown` (course, position, request/scoring versions) | Exposure logging; position-aware metrics |
+| `added_to_plan` (the selection event) | Positive |
+| `liked` | Positive |
+| `disliked` | Negative; the course may still be recommended |
+| `not_interested` | Negative; suppressed until a later like or add-to-plan |
 
-**Labels for ranking experiments** should be defined in the dataset spec (Alan) and approved at the evaluation checkpoint—for example binary relevance from like vs not-interested, or graded from explicit feedback only. Do not train on ineligible courses that should have been filtered pre-rank.
+**Labels** are binary, from the table above. The latest feedback on a shown course wins; opposite feedback at one instant gives no label; silence is unlabeled, never negative. There is no "open detail" event and none is planned. Do not train on ineligible courses that should have been filtered pre-rank.
 
 ---
 
@@ -55,10 +60,12 @@ Report a **small fixed set** each run; add exploratory metrics in an appendix, n
 ### Pre-rank / safety (gate before ranking quality)
 
 - **Eligibility precision:** share of top-*k* results that are eligible now (per engine rules).
-- **Hard constraint violations:** must be **zero** for Q2 when acting as hard filter; track separately when Q2 is penalty-only.
+- **Hard constraint violations:** must be **zero** for eligibility, completed and dismissed courses. Q2 is not one: track the share of results with a reviewed lower-interest tag.
 - **Explanation alignment:** each displayed reason must map to inputs used in the score for that course (#11 acceptance).
 
 ### Ranking (offline, held-out)
+
+**Primary (the only go/no-go number):** NDCG@5 over each request's labeled items, only for requests with both a positive and a negative label, averaged per held-out student and then over students, with a 95% bootstrap interval that resamples students. The rest are reported, not gating.
 
 - **NDCG@k** (e.g. *k* = 5, 10) on labeled pairs from feedback.
 - **MRR** or hit-rate@*k* for “any positive in top-*k*” if labels are sparse.
@@ -67,7 +74,7 @@ Report a **small fixed set** each run; add exploratory metrics in an appendix, n
 
 ### Cold start
 
-- Users with **no survey** and **no behavioral history** must still receive useful top-*k* (manual spot-check + automated checks on requirement-progress-only or catalog-popularity fallback if defined).
+- Users with **no survey** and **no behavioral history** must still receive a useful top-*k*: a full list, a requirement course in it whenever the pool has one, and nothing ineligible or dismissed. There is no popularity fallback.
 
 ### Comparison reports (Haadi / Alan)
 
@@ -79,8 +86,15 @@ Each report records: `dataset_version`, `scoring_version`, `survey_version`, `in
 
 - **No random row splits** on impressions alone.
 - Use **user-level** holdout: some students entirely in test.
-- Use **time-aware** holdout where possible: train on events before cutoff *T*, evaluate on events after *T* for held-out users or sessions.
-- **Exposure bias:** document that users mostly see top positions; prefer position-aware or conservative interpretation when reporting offline lifts. Full IPS/debiasing is optional v2—must be stated in the report if omitted.
+- Hold out one fifth of students (`sha256(pseudonym) mod 5 == 0`, one export salt throughout). Train on the others' feedback before cutoff *T*; evaluate held-out students' requests at or after *T*.
+- *T* is the first 00:00 UTC after two thirds of the impression span, recorded in the gate decision before the comparison.
+- **Exposure bias:** report the positive rate by served position and state that nothing is corrected (no IPS). Only shown courses are stored, so a model is judged at re-ordering them.
+
+---
+
+## Candidate model
+
+One candidate, `candidate_logistic_v1`: L2 logistic regression on standardized `features_v1` (`interest_overlap`, `fills_requirement`, `level_match`). Anything richer waits until a comparison shows the data can support it.
 
 ---
 
@@ -104,16 +118,24 @@ Learned-model **promotion** on the advisor (#10) is a separate review; recommend
 
 ---
 
-## Go / no-go for learned model (draft)
+## Go / no-go for a learned model
 
-Promotion requires **all** of:
+Promotion requires **all** of the following. The runner checks the first group (`promotion` in `ml/eval_config.json`); it never decides.
 
 - Data gate **passed** (see [data-sufficiency.md](./data-sufficiency.md)).
-- Candidate **beats baseline** on primary ranking metrics on held-out real data without regressing eligibility precision or hard-constraint checks.
-- Failure modes documented (cold start, sparse tags, Q2 penalty mode).
-- Rollback path: serve deterministic `scoring_v*` baseline (Sid).
+- At least 20 held-out students and 50 requests in the primary metric.
+- Primary lift over the baseline of at least **0.05**, with the whole 95% interval above zero.
+- No hard-constraint violations; eligibility precision@5 and @10 not lower than the baseline.
+- At no-survey, no-history requests, a requirement course reaches the top *k* at least as often as with the baseline. Not measured counts as not met.
+- Every shown reason matches an input of the score. `candidate_logistic_v1` emits no reasons, so **it cannot be served as it is**.
 
-Numeric thresholds (e.g. minimum NDCG lift) are **TBD** at pipeline checkpoint and recorded here when set.
+And, checked by people:
+
+- Failure modes documented (cold start, sparse tags, Q2 having no reviewed tags).
+- Rollback path: serve the deterministic `scoring_v*` baseline (Sid).
+- The model review. Who gives it while Ryan is unavailable is for the team lead to decide.
+
+A small pilot will probably not reach 20 held-out students. That outcome is "keep the baseline", not a reason to lower the bar after seeing results.
 
 ---
 

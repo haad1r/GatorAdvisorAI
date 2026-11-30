@@ -6,8 +6,9 @@ and [data-sufficiency.md](./data-sufficiency.md).
 
 **Status:** mechanics only. No real data has been evaluated, no gate decision
 exists, and nothing here is evidence of recommendation quality. The runner is
-built against the ML prototypes in `ml/`; Alan's dataset handoff and Ryan's
-review of the [open questions](#open-questions-for-the-ml-lead) are outstanding.
+built against the ML prototypes in `ml/`; Alan's dataset handoff is outstanding,
+and Ryan has not reviewed the runner. The [decisions](#decisions) it follows were
+made in Ryan's absence and are open to his revision.
 
 ## Run it
 
@@ -28,6 +29,9 @@ python -B ml/eval_runner.py --events events.jsonl \
   --cutoff 2027-01-15T00:00:00Z --out <dir>
 ```
 
+Run it once without `--gate-decision` first: the blocked report gives the data
+volume and the file hashes (`inputs_sha256`) that the decision must name.
+
 The runner writes `report.md` and `report.json`. It exits 0 for a synthetic run
 or a real comparison, and 2 when real-data evaluation is blocked. It reads only
 the files named on the command line plus the repository's code; it opens no
@@ -44,7 +48,7 @@ request IDs, course codes and reasons that name survey interests.
 | `ml/eval_runner.py` | Command line, metrics, report |
 | `ml/eval_data.py` | Export and input parsing, gate, labels, filters, split |
 | `ml/eval_synthetic.py` | Generated fixtures |
-| `ml/eval_config.json` | Versioned k values, seed, label mapping, draft gate numbers |
+| `ml/eval_config.json` | Versioned k values, seed, label mapping, gate and promotion numbers |
 | `ml/baseline_rank.ts` | Calls the real `rank()` in `lib/engines/recommendations/scoring.ts` |
 | `ml/export_rows.mjs` | Calls the real `toExportRow()` with a stubbed database client |
 
@@ -55,7 +59,8 @@ Reused: `prepare()` and `split_user()` (leakage rules and holdout),
 ## Inputs
 
 **Events:** the JSONL from `scripts/export-events.mjs`. The runner asks that
-script which fields it produces and rejects a file that differs.
+script which fields it produces and rejects a file that differs. Every row also
+names `export_schema_version` (`events_export_v1`); another value stops the run.
 
 **Scorer inputs:** survey answers, tags, eligibility and features can't be
 rebuilt later, so the page captures them with each "shown" event
@@ -112,16 +117,17 @@ every field filled in except optionally `Notes`.
 ## Gate behaviour
 
 Real data is compared only when all of these hold: the recorded decision is
-`PASS` for the same dataset version, the export and inputs are present, the
-draft numbers are met (14 days of impressions, 50 users with an impression, 30
-with explicit feedback), there are no duplicate event rows and nothing is marked
-synthetic. Meeting the numbers never passes the gate without Ryan's decision.
+`PASS` and names this export schema version, dataset version, cutoff and file
+hashes, the export and inputs are present, the numbers are met (14 days of
+impressions, 50 users with an impression, 30 with feedback), there are no
+duplicate event rows and nothing is marked synthetic. Meeting the numbers never
+passes the gate without a recorded decision.
 
 Otherwise the report says real-data evaluation is **BLOCKED**, makes no quality
 claim, trains no model and contains no ranking metrics. It lists the reasons and
 data-volume counts. The remaining prerequisites and quality checks in
-data-sufficiency.md (access, account deletion, tag coverage and so on) are not
-machine-checked: Ryan's `PASS` asserts them.
+data-sufficiency.md (access, account deletion and so on) are not
+machine-checked: the person recording `PASS` asserts them.
 
 A synthetic run prints metrics so the mechanics can be checked, labeled as
 synthetic. `SYN` course codes mark fixtures.
@@ -132,9 +138,13 @@ synthetic. `SYN` course codes mark fixtures.
   courses the student's latest earlier word dismissed.
 - **Split:** `sha256(pseudonym) mod 5 == 0` is held out. Train on other users'
   labels given before cutoff T; test held-out users' requests at or after T.
-- **Labels:** `liked` is 1; `disliked` and `not_interested` are 0;
-  `added_to_plan` and silence are unlabeled. Feedback must share the
-  impression's `request_id`. Conflicting labels are dropped.
+- **Labels:** `liked` and `added_to_plan` are 1; `disliked` and
+  `not_interested` are 0; silence is unlabeled. Feedback must name the
+  impression's list. The latest feedback wins; opposite feedback at the same
+  instant gives no label.
+- **Primary metric:** NDCG@5 over requests with both a positive and a negative
+  label, averaged per held-out student, with a 95% bootstrap interval over
+  students, and the [promotion check](evaluation-design.md#go--no-go-for-a-learned-model).
 - **NDCG, hit rate, MRR @5 and @10:** over each request's **labeled** items in
   the order each ranker gave them. Requests with no positive are counted and left out.
 - **Over the full top k:** eligibility precision (`eligible` only), coverage of
@@ -150,69 +160,32 @@ synthetic. `SYN` course codes mark fixtures.
 
 Every dropped event or request is counted under "Excluded records".
 
-## Open questions for the ML lead
+## Decisions
 
-Where the runner had to do something, the provisional behaviour is given. None
-of these is decided.
+**Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
+Ryan's revision.** Ryan has not reviewed or approved them. They settle the runner's former open questions. Numbers are in
+`ml/eval_config.json` (`eval_config_v2`).
 
-### Blocking a real-data run
-
-1. **Candidate pool:** impressions capture the ranker's inputs for shown courses
-   only. Is that enough, or must the whole eligible pool be stored (a new table
-   and migration)? *Provisional: shown courses only.*
-2. **Candidate model and features** are not specified in the design.
-   *Provisional: the prototype's logistic regression on three features, which
-   ignores Q2, Q3, Q5 and Q6.*
-3. **Feedback linkage:** the page sends feedback under a new `request_id`.
-   *Provisional: join on `list_id` (from `context.listId`), else `request_id`.*
-4. **Export schema version:** the gate asks for one; the export has none.
-   *Provisional: the report records the field list; the decision's value is not checked.*
-5. **Salt and split:** the holdout hashes the pseudonym, so a different
-   `EXPORT_SALT` moves students between train and test. Must the salt be fixed
-   per dataset version?
-
-### Spec disagrees with the survey spec or code
-
-6. **Q2:** the design calls it a hard filter on reviewed tags (penalty until
-   they exist). `survey_v1` and `scoring_v2` say it never filters.
-   *Provisional: follow the survey and code; penalty-only, never a violation.*
-7. **Dislike:** the design says dislike and not-interested suppress a course.
-   `dismissedCourses()` suppresses only not-interested, and a later like or
-   add-to-plan restores it. *Provisional: follow the code.*
-8. **Events:** the design lists "selection / open detail" as a weak positive. No
-   such event exists; `added_to_plan` does and the design does not mention it.
-   *Provisional: unlabeled, matching the prototype's explicit-feedback rule.*
-9. **Cold start:** the baseline doc describes requirement-filling courses first,
-   but the diversity step can lift others above them (see scoring-review.md).
-   *Provisional: reported as a rate, not pass/fail.*
-
-### Definitions the design leaves open
-
-10. Binary or graded relevance? How should conflicting feedback resolve?
-    *Provisional: binary; conflicts dropped.*
-11. NDCG on labeled items only, or on the full list with unlabeled as 0? The
-    first saturates when requests have few labels (hit rate@10 especially).
-12. Which metric is **primary**, and what lift, uncertainty estimate or minimum
-    number of held-out requests is needed? None is computed or assumed.
-13. Cutoff T, holdout fraction, and whether held-out *sessions* of training users
-    also count. *Provisional: T is required on the command line; one fifth of users.*
-14. Is `eligible_pending` "eligible now"? *Provisional: rankable, not counted as eligible.*
-15. Coverage over the candidate pool or the catalog? Entropy definition, and
-    which group do skipped-Q6 and undeclared students belong to?
-16. What counts as "useful" cold-start top k, and is there a popularity
-    fallback? None is defined in code.
-17. If served `scoring_version` differs from the current scorer, should the run
-    block? *Provisional: both are recorded; the current scorer is replayed.*
-18. Position bias: is a table of positive rate by served position enough? No IPS
-    or other correction is applied.
-19. Explanation alignment cannot be applied to a candidate that emits no
-    reasons. Does that bar promotion? Only replayed reasons are checked, since
-    displayed reasons are not logged.
-
-### Gate numbers
-
-20. The 14 / 50 / 30 targets are drafts. "Users with feedback" counts liked,
-    disliked and not-interested. Impressions per scoring version and tag coverage
-    have no target, so the first is only reported and the second is not measured.
-21. Should a gate decision also pin the input file hashes? It pins only the
-    dataset version name.
+| # | Question | Decision | Why |
+|---|---|---|---|
+| 1 | Candidate pool | Shown courses only; no new table | Only shown courses can be labeled. So a model is judged at re-ordering a list, never at choosing from the whole eligible pool |
+| 2 | Candidate model and features | Logistic regression (L2, standardized) on `features_v1`: `interest_overlap`, `fills_requirement`, `level_match` | Three coefficients are about what a first pilot's labels can support, and the features are already captured with each impression. It ignores Q2, Q3, Q5 and Q6 |
+| 3 | Feedback linkage | `list_id`, else `request_id` | It is what the app sends |
+| 4 | Export schema version | `events_export_v1` on every row; the runner and the gate decision check it | A changed format must not pass unnoticed |
+| 5 | Salt and split | Keep one `EXPORT_SALT` for the whole evaluation, outside the repo | A new salt moves students between train and test. The pinned file hashes catch a swap |
+| 6 | Q2 | A preference: it never filters and is never a violation | `survey_v1` and the scorer already say so; the student was told the same |
+| 7 | Dislike | A negative label; does not suppress. Only not-interested suppresses, until a later like or add-to-plan | The page offers both buttons, so they mean different things |
+| 8 | Selection events | No "open detail" event is added. `added_to_plan` is the selection and counts as positive | It is a deliberate choice, logged only after the plan saves. The report counts labels by event so its effect shows |
+| 9 | Cold-start order | A requirement course must lead; the spreading step may lift others above later ones | See [scoring-baseline.md](../recommendations/scoring-baseline.md#6-review-of-weights-and-ranking-behaviour) |
+| 10 | Relevance and conflicts | Binary; latest feedback wins | A student changing their mind is a correction. Grades would need weights nobody can justify yet |
+| 11 | Unlabeled items | Left out of NDCG, hit rate and MRR | Silence is not dislike |
+| 12 | Primary metric and bar | See [go / no-go](evaluation-design.md#go--no-go-for-a-learned-model) | |
+| 13 | Cutoff, holdout | One fifth of students held out; their requests at or after T only; no held-out sessions of training students. T is the first 00:00 UTC after two thirds of the impression span, written in the gate decision before the comparison | Choosing T after seeing metrics would let the result be picked |
+| 14 | `eligible_pending` | Rankable, not counted as eligible now | It depends on current courses being passed |
+| 15 | Coverage and entropy | Over the candidate pool; entropy in bits over tag interests per list, by Q6, with skipped Q6 as its own group. Exploratory only | The export has no catalog pool or major |
+| 16 | Useful cold start | Full list, a requirement course in the top k whenever the pool has one, nothing ineligible or dismissed. No popularity fallback | There is no popularity data |
+| 17 | Served scorer differs from current | Do not block; record both and note it in the report | The model would replace the current scorer, so that is the baseline |
+| 18 | Position bias | The positive-rate-by-position table, stated as uncorrected | IPS needs exposure probabilities the app does not record |
+| 19 | Candidate without reasons | May be compared; cannot be promoted | Every shown reason must come from the score |
+| 20 | Gate numbers | 14 days, 50 users shown, 30 with feedback, to run a comparison. No target for tag coverage or impressions per scoring version | Enough to run, not to promote; promotion has its own bar. Q2 never filters, and the replay uses one scorer |
+| 21 | Pin input hashes | Yes: events, and the inputs file when one is used, plus the cutoff | Otherwise a `PASS` could be reused on other data |
