@@ -16,13 +16,11 @@ import { embedTexts, questionText } from "../lib/ai/embeddings.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { parseCsv } from "../lib/engines/catalog/csv.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
-import { loadPolicyVectors, loadVectors, quantize, sha256 } from "../lib/engines/recommendations/vectors.ts"
-// @ts-expect-error Node requires the extension when stripping types directly.
-import { inputs as courseInputs, OUTPUT as COURSE_VECTORS } from "./build-course-vectors.ts"
+import { loadPolicyVectors, quantize, sha256 } from "../lib/engines/recommendations/vectors.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { inputs as policyInputs, OUTPUT as POLICY_VECTORS } from "./build-advisor-vectors.ts"
 
-/** The first six should find a passage; the rest should score below the threshold. */
+/** The first five should find a passage; the rest should score below the threshold. */
 export const PROBES = [
   "What happens if I drop a class after drop/add?",
   "How does repeating a course change my GPA?",
@@ -47,22 +45,7 @@ export async function probe(argv: string[], { embed = embedTexts, log = console.
   const policy = loadPolicyVectors(read(POLICY_VECTORS), { passagesSha256: sha256(csv), ids: policyInputs(csv).passages.map((p: { id: string }) => p.id) })
   if (!("vectors" in policy)) throw new Error(`${POLICY_VECTORS} can't be used (${policy.reason})`)
 
-  const catalog = read("data/catalog/courses.csv")
-  let courses = null
-  try {
-    const data = courseInputs(catalog)
-    const loaded = loadVectors(read(COURSE_VECTORS), {
-      catalogSha256: data.catalogSha256,
-      interestsSha256: data.interestsSha256,
-      interestIds: data.interests.map((i: { id: string }) => i.id),
-      courseIds: data.courses.map((c: { id: string }) => c.id),
-    })
-    if ("vectors" in loaded) courses = loaded.vectors
-  } catch {
-    // Not built yet.
-  }
-  if (!courses) log("No usable course vectors: searching policy passages only.")
-  const index = passageIndex({ policy: policy.vectors, policyRows, courses, courseRows: courses ? parseCsv(catalog) : [] })
+  const index = passageIndex({ policy: policy.vectors, policyRows })
 
   const questions = argv.length ? argv : PROBES
   const { vectors } = await embed(questions.map((q) => questionText(q)), { key, model: index.model, dimensions: index.dimensions })

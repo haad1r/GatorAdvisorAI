@@ -1,6 +1,6 @@
 # Advisor setup (for the team lead)
 
-The advisor (#10) is built and tested against a mocked provider. It has never made a real Gemini call.
+The advisor (#10) is built and tested against a mocked provider. Its answer model has never made a real Gemini call; the embedding model (catalog passage search, below) has.
 
 ## What to set
 
@@ -49,21 +49,20 @@ Server logs record only an HTTP status or a rejection reason, never questions, f
 
 ## Quoting the catalog
 
-Off until `data/advisor/policy-vectors-v1.json` is built and committed. Without it, or without a key, nothing changes.
+On when `data/advisor/policy-vectors-v1.json` matches the committed passages and a key is set. Without either, nothing changes. The committed file was built with `gemini-embedding-2` (768 dimensions).
 
-The sources are the seven academic-regulation pages in `data/policies/passages.csv` (collected by `python -m scraper.run policies`, each row with its URL and read date) and, once `data/recommendations/course-vectors-v1.json` exists, course descriptions. Building the course vectors alone does not turn this on, and does not need `RECOMMENDATIONS_SEMANTIC_INTERESTS`.
+The only source is the seven academic-regulation pages in `data/policies/passages.csv` (collected by `python -m scraper.run policies`, each row with its URL and read date). **Course descriptions are not searched.** The course vectors used by recommendations come from a local model, and vectors from two models can't be compared with a Gemini question vector. Adding courses would need them embedded with Gemini too (about 4,900 texts, more than one day of the free quota, which stopped at 900).
 
-From the repo root, Node 22.20 or newer:
+After the passages change, from the repo root, Node 22.20 or newer:
 
 ```bash
-node scripts/build-course-vectors.ts --dry-run
-node --env-file=.env.local scripts/build-course-vectors.ts
 node scripts/build-advisor-vectors.ts --dry-run
 node --env-file=.env.local scripts/build-advisor-vectors.ts
+node scripts/build-advisor-vectors.ts --check
 node --env-file=.env.local scripts/probe-advisor-retrieval.ts
 ```
 
-**Choose the threshold before committing the file.** `0.65` is a guess that has never met the real model. The probe prints scores for six on-topic and four off-topic made-up questions: set `ADVISOR_MIN_SIMILARITY` between the two groups, and add your own questions as arguments.
+**Threshold:** `0.68` by default. In a probe with made-up questions, relevant ones scored 0.77 to 0.85 and off-topic ones at most 0.59. That is a small sample: add your own questions to the probe as arguments, and override with `ADVISOR_MIN_SIMILARITY`.
 
 How an answer works:
 
@@ -74,7 +73,7 @@ How an answer works:
 - Passage text is web page text and treated as untrusted: the model is told it is data, it is never part of choosing tools, and a reply with anything but offered ids is rejected. It can still sway which offered ids are picked.
 - Passages are general rules. They are not checked against the student's catalog year or record.
 
-Rebuild after `scraper.run policies` changes the passages, or after a catalog refresh; a stale file turns search off (`--check` tells you). A search adds about 2,500 reserved tokens to a question that finds passages, so fewer questions fit in the daily limit.
+A stale file turns search off (`--check` tells you). A search adds about 2,500 reserved tokens to a question that finds passages, so fewer questions fit in the daily limit.
 
 ## Smoke check with a real key
 
@@ -97,4 +96,4 @@ A question reserves roughly 6,000 to 10,000 tokens (a deliberately high estimate
 
 ## Not done
 
-Policy pages beyond the seven listed, catalog-year applicability of quotes, course search as a tool, schedule and recommendation tools, streaming, OpenAI as a second provider, explanations written by the model, and an evaluation with a real model of whether it picks the right facts.
+Policy pages beyond the seven listed, catalog-year applicability of quotes, course search or quoted course descriptions, schedule and recommendation tools, streaming, OpenAI as a second provider, explanations written by the model, and an evaluation with a real model of whether it picks the right facts.

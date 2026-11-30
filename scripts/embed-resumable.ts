@@ -1,6 +1,6 @@
 /*
- * Embeds many texts slowly enough for a rate limit, saving each batch as it
- * arrives so a stopped run resumes where it was. Shared by the vector builders.
+ * Embeds many texts with Gemini slowly enough for a rate limit, saving each
+ * batch as it arrives so a stopped run resumes where it was.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
@@ -8,6 +8,10 @@ import { dirname } from "node:path"
 import { embedTexts, EmbeddingError, MAX_BATCH } from "../lib/ai/embeddings.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { encodeVector, quantize, sha256 } from "../lib/engines/recommendations/vectors.ts"
+// @ts-expect-error Node requires the extension when stripping types directly.
+import { parseArgs } from "./build-course-vectors.ts"
+
+export { parseArgs }
 
 /** USD per million input tokens for gemini-embedding-2, paid standard tier, 2026-11-30. */
 export const PRICE_PER_MILLION = 0.2
@@ -21,18 +25,6 @@ export type Deps = { embed?: Embed; sleep?: (ms: number) => Promise<void>; log?:
 
 /** About four characters to a token for English text. */
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4)
-
-/** --name value flags. Unknown flags stop the run, so a typo can't start a real one. */
-export function parseArgs(argv: string[], names: string[]) {
-  const out: Record<string, string> = {}
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i].replace(/^--/, "")
-    if (flag === "dry-run") out[flag] = "true"
-    else if (names.includes(flag) && argv[i + 1] !== undefined) out[flag] = argv[++i]
-    else throw new Error(`Unknown or incomplete argument: ${argv[i]}`)
-  }
-  return out
-}
 
 export const PACE_FLAGS = ["batch", "texts-per-minute", "tokens-per-minute", "max-texts"]
 export function paceFrom(args: Record<string, string>): Pace {

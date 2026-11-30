@@ -1,14 +1,15 @@
 /*
  * Embeds the regulation passages the advisor can quote (data/policies/passages.csv)
- * and writes data/advisor/policy-vectors-v1.json. Course descriptions need no
- * second embedding: the advisor reuses scripts/build-course-vectors.ts's output.
+ * with Gemini and writes data/advisor/policy-vectors-v1.json. Questions are
+ * embedded with the same model at answer time. (The course vectors for
+ * recommendations come from a different, local model and are not searched.)
  *
  *   node scripts/build-advisor-vectors.ts --dry-run
  *   node --env-file=.env.local scripts/build-advisor-vectors.ts
  *   node scripts/build-advisor-vectors.ts --check
  *
- * Use the same --model and --dimensions as the course vectors, or the advisor
- * searches the policy passages only. Only public catalog text is sent.
+ * Only public catalog text is sent. Options: --model, --dimensions, --batch,
+ * --texts-per-minute, --tokens-per-minute, --max-texts. Stopped runs resume.
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -18,7 +19,7 @@ import { documentText, EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "../lib/ai/e
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { parseCsv } from "../lib/engines/catalog/csv.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
-import { loadPolicyVectors, POLICY_FORMAT, QUANTIZATION, sha256, TEXT_FORMAT } from "../lib/engines/recommendations/vectors.ts"
+import { loadPolicyVectors, POLICY_FORMAT, POLICY_TEXT_FORMAT, QUANTIZATION, sha256 } from "../lib/engines/recommendations/vectors.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { embedAll, PACE_FLAGS, paceFrom, parseArgs, writeWhole, type Deps } from "./embed-resumable.ts"
 
@@ -66,7 +67,7 @@ export async function build(argv: string[], deps: Deps = {}, root = process.cwd(
     model,
     dimensions,
     quantization: QUANTIZATION,
-    text_format: TEXT_FORMAT,
+    text_format: POLICY_TEXT_FORMAT,
     input: PASSAGES,
     passages_sha256: data.passagesSha256,
     generator: "scripts/build-advisor-vectors.ts",

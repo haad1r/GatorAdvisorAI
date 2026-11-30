@@ -8,8 +8,10 @@ import type { Found, PassageIndex } from "./passage-index"
 export const MAX_PASSAGES = 4
 /**
  * Below this cosine a passage is not offered, and a question with nothing above
- * it stays "unknown". A starting guess: no real model has been run. Measure with
- * scripts/probe-advisor-retrieval.ts and set ADVISOR_MIN_SIMILARITY.
+ * it stays "unknown". From a probe of gemini-embedding-2 at 768 dimensions on
+ * 2026-11-30 with a few made-up questions: relevant ones scored 0.77 to 0.85,
+ * off-topic ones at most 0.59. Re-measure with scripts/probe-advisor-retrieval.ts
+ * after changing the model or passages; ADVISOR_MIN_SIMILARITY overrides it.
  */
 export const DEFAULT_MIN_SIMILARITY = 0.65
 

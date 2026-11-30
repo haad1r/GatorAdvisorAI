@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it, vi } from "vitest"
@@ -6,15 +6,15 @@ import { parseCsv } from "@/lib/engines/catalog/csv"
 import { quantize } from "@/lib/engines/recommendations/vectors"
 import { readAdvisorIndex } from "@/lib/server/advisor-index"
 import { build } from "../../../scripts/build-advisor-vectors"
-import { build as buildCourses } from "../../../scripts/build-course-vectors"
 import { probe, PROBES } from "../../../scripts/probe-advisor-retrieval"
+import { EmbeddingError, embedTexts } from "@/lib/ai/embeddings"
 import { DEFAULT_MIN_SIMILARITY, minimumSimilarity } from "./retrieve"
 
 // Synthetic passages and vectors: no key, no network.
 const DIMENSIONS = 128
 const root = mkdtempSync(join(tmpdir(), "retrieval-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
-for (const dir of ["data/catalog", "data/policies", "data/recommendations", "data/advisor"]) mkdirSync(join(root, dir), { recursive: true })
+for (const dir of ["data/policies", "data/recommendations", "data/advisor"]) mkdirSync(join(root, dir), { recursive: true })
 
 const URL_A = "https://catalog.ufl.edu/UGRD/academic-regulations/a/"
 const header = "id,page_title,heading,part,parts,text,catalog_year,source_url,fetched_at"
@@ -28,10 +28,6 @@ const passages = [
 ]
 const csvPath = join(root, "data/policies/passages.csv")
 writeFileSync(csvPath, `${[header, ...passages].join("\n")}\n`)
-writeFileSync(
-  join(root, "data/catalog/courses.csv"),
-  `id,code,name,description,source_url,fetched_at\nabc1000,ABC 1000,Letters,"ALPHA and friends.",${URL_A},2026-11-30T00:00:00+00:00\n`,
-)
 
 /** One axis per marker word; the exception part sits on its own axis. */
 const axis = (text: string) => (text.includes("ALPHA") ? 0 : text.includes("BETA") ? 1 : 2)
@@ -59,14 +55,10 @@ describe("the passage index", () => {
     expect(search(1.01)).toEqual([])
   })
 
-  it("adds course descriptions when course vectors of the same model and size exist", async () => {
-    await buildCourses(["--dimensions", String(DIMENSIONS)], deps, root)
-    expect(search().map((p) => [p.key, p.title, p.text])).toEqual([
-      ["a-001", "Page: Drops", "ALPHA the rule.\nThe exception to it."],
-      ["abc1000", "ABC 1000: Letters (course description)", "ALPHA and friends."],
-    ])
-    await buildCourses(["--dimensions", "256"], { ...deps, embed: async (t: string[]) => ({ vectors: t.map(() => Array(256).fill(1)), tokens: 0 }) }, root)
-    expect(search().map((p) => p.key)).toEqual(["a-001"])
+  it("never searches course descriptions: their vectors are from another model", () => {
+    // The committed course vectors, beside these passages: still passages only.
+    cpSync("data/recommendations/course-vectors-v1.json", join(data, "recommendations/course-vectors-v1.json"))
+    expect(search(-1).map((p) => p.key)).toEqual(["a-001", "a-003"])
   })
 
   it("turns off when the passages change after the build", async () => {
@@ -114,5 +106,59 @@ describe("the committed passages", () => {
     // The answer must fit what the chat stores even with three of the longest.
     const longest = rows.map((r) => r.text.length).sort((a, b) => b - a).slice(0, 3)
     expect(longest.reduce((a, b) => a + b)).toBeLessThan(9000)
+  })
+})
+
+// Mocked: what the build and the question search send, and how they wait.
+describe("the Gemini embedding request", () => {
+  const options = { key: "test-key", dimensions: 2 }
+
+  it("asks for a batch at the chosen size, with the key in a header only", async () => {
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents")
+      expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("test-key")
+      expect(JSON.parse(init.body as string)).toEqual({
+        requests: ["a", "b"].map((text) => ({
+          model: "models/gemini-embedding-2",
+          content: { parts: [{ text }] },
+          embedContentConfig: { outputDimensionality: 2 },
+        })),
+      })
+      return Response.json({ embeddings: [{ values: [1, 0] }, { values: [0, 1] }] })
+    })
+    expect((await embedTexts(["a", "b"], options)).vectors).toEqual([[1, 0], [0, 1]])
+    vi.unstubAllGlobals()
+  })
+
+  it("rejects a short or wrong-sized reply, and reports a quota with its wait", async () => {
+    for (const reply of [{ embeddings: [] }, { embeddings: [{ values: [1, 0, 0] }] }, {}]) {
+      vi.stubGlobal("fetch", async () => Response.json(reply))
+      await expect(embedTexts(["a"], options)).rejects.toThrow("provider_error")
+    }
+    vi.stubGlobal("fetch", async () => new Response("secret echo", { status: 429, headers: { "retry-after": "7" } }))
+    await expect(embedTexts(["a"], options)).rejects.toMatchObject({ kind: "provider_quota", retryAfterMs: 7000, message: "provider_quota (HTTP 429)" })
+    vi.unstubAllGlobals()
+  })
+
+  it("builds slowly, waits out a 429, resumes after a daily cap and stops on a hard refusal", async () => {
+    const run = (argv: string[], extra: object = {}) => build(["--dimensions", String(DIMENSIONS), "--model", "paced", ...argv], { ...deps, ...extra }, root)
+    embed.mockClear()
+    await run(["--max-texts", "2"])
+    expect(embed.mock.calls.flatMap(([texts]) => texts)).toHaveLength(2)
+
+    embed.mockClear()
+    embed.mockRejectedValueOnce(new EmbeddingError("provider_quota", 429, 5000))
+    const sleep = vi.fn(async () => {})
+    await run(["--batch", "1", "--texts-per-minute", "1"], { sleep })
+    // Only the two not yet cached, one of them twice.
+    expect(embed).toHaveBeenCalledTimes(3)
+    expect(sleep.mock.calls.map((call) => (call as unknown as number[])[0])).toEqual([5000, expect.any(Number)])
+
+    const failing = vi.fn(async () => {
+      throw new EmbeddingError("provider_error", 403)
+    })
+    await expect(build(["--model", "refused", "--dimensions", String(DIMENSIONS)], { ...deps, embed: failing }, root)).rejects.toThrow(/HTTP 403.*Progress is saved/)
+    expect(failing).toHaveBeenCalledTimes(1)
+    await expect(build(["--model", "keyless", "--dimensions", String(DIMENSIONS)], { ...deps, env: {} }, root)).rejects.toThrow(/GEMINI_API_KEY/)
   })
 })

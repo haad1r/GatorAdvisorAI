@@ -1,5 +1,6 @@
 /*
- * Gemini embeddings over plain fetch (batchEmbedContents). No imports, so the
+ * Gemini embeddings over plain fetch (batchEmbedContents), for the advisor's
+ * policy passages and the questions matched against them. No imports, so the
  * offline scripts and the server share it; the key is always passed in and is
  * never logged. Checked against the docs on 2026-11-30:
  * https://ai.google.dev/gemini-api/docs/embeddings and the v1beta discovery file.
@@ -12,7 +13,6 @@ export const EMBEDDING_DIMENSIONS = 768
 /** Texts per request. The current docs state no limit; 100 has been the API's cap. */
 export const MAX_BATCH = 100
 
-export const queryText = (query: string) => `task: search result | query: ${query}`
 /** A student's question, matched against documentText() vectors. */
 export const questionText = (question: string) => `task: question answering | query: ${question}`
 export const documentText = (title: string, text: string) => `title: ${title || "none"} | text: ${text}`

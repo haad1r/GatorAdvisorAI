@@ -1,6 +1,8 @@
 /*
- * What the advisor can quote: sections of a few UF academic-regulation pages and
- * course descriptions, ranked by embedding similarity to a question. Pure, with
+ * What the advisor can quote: sections of a few UF academic-regulation pages,
+ * ranked by embedding similarity to a question. Course descriptions are not
+ * here: their vectors come from a different model than the question's, and
+ * vectors of two models can't be compared. Pure, with
  * type imports only, so scripts/probe-advisor-retrieval.ts can use it too.
  * Every word here comes from a web page and is untrusted data.
  */
@@ -25,21 +27,7 @@ export type PassageIndex = {
 type Row = Record<string, string>
 const SOURCE = "https://catalog.ufl.edu/"
 
-/**
- * `courses` is null when there are no usable course vectors, or they come from a
- * different model or size than the policy vectors: then only policies are searched.
- */
-export function passageIndex({
-  policy,
-  policyRows,
-  courses,
-  courseRows,
-}: {
-  policy: PolicyVectors
-  policyRows: Row[]
-  courses: PolicyVectors | null
-  courseRows: Row[]
-}): PassageIndex {
+export function passageIndex({ policy, policyRows }: { policy: PolicyVectors; policyRows: Row[] }): PassageIndex {
   // A section split into parts is quoted whole, so a rule never loses its exceptions.
   const sections = new Map<string, { passage: Passage; ids: string[] }>()
   for (const row of policyRows) {
@@ -53,8 +41,6 @@ export function passageIndex({
       sections.set(key, { ids: [row.id], passage: { key: row.id, title, url: row.source_url, fetchedAt: row.fetched_at, text: row.text } })
     }
   }
-  const usable = courses && courses.model === policy.model && courses.dimensions === policy.dimensions ? courses : null
-  const coursesById = new Map(courseRows.map((row) => [row.id, row]))
 
   return {
     model: policy.model,
@@ -65,18 +51,6 @@ export function passageIndex({
       for (const { passage, ids } of sections.values()) {
         const score = Math.max(...ids.map((id) => scores.get(id) ?? -1))
         if (score >= minimum) found.push({ ...passage, score })
-      }
-      for (const [id, score] of usable?.nearest(query) ?? []) {
-        const row = coursesById.get(id)
-        if (score < minimum || !row?.description) continue
-        found.push({
-          key: id,
-          title: `${row.code}: ${row.name} (course description)`,
-          url: row.source_url,
-          fetchedAt: row.fetched_at,
-          text: row.description,
-          score,
-        })
       }
       return found
         .filter((p) => p.url.startsWith(SOURCE))
