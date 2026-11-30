@@ -27,6 +27,7 @@ The schema for #6 (private student data) and #8 (catalog persistence). `supabase
 | `chat_conversations` → `chat_messages` | AI advisor history (#10) | Only the tables are ours; the AI team owns what goes in them. Indexed so "latest 50 messages" stays fast. |
 | `recommendation_events` | shown / liked / disliked / not interested / added to plan | Feedback for #11, tagged with `scoring_version`. A caller-chosen `request_id` makes retries add nothing; `position`, the survey and interest-list versions and `context` record what was shown, including for "shown" rows a snapshot of the survey answers and ranking inputs (`context.snapshot`, [experiment runner](ml/experiment-runner.md)). |
 | `ai_usage`, `ai_usage_totals` | Per-student and daily AI usage (#10) | Written only by `consume_ai_usage()`, which checks the student's request and token limits and the global token ceiling in one step; a refused use counts nothing. The daily total isn't linked to a student, so deletion doesn't give spend back. |
+| `profiles.email` | Copy of the Clerk email | Taken from Clerk on each profile save, so it can lag a change made in Clerk until the next save. See `docs/api-contracts.md`, Data retention and deletion. |
 | `account_deletions` | Progress of each account deletion | Deliberately **not** linked to `profiles`, so it survives the deletion it's tracking. See below. |
 
 ## Ideas worth understanding

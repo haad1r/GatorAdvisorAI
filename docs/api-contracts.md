@@ -32,7 +32,8 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 - Private data lives until the student deletes their account. Deleting removes the profile and, by cascade, courses, survey answers, schedules, plans, conversations, feedback events and per-student usage. The daily usage total and the `account_deletions` progress row (Clerk id and timestamps) remain.
 - Uploaded PDFs are never stored or logged.
 - `scripts/export-events.mjs` exports events with pseudonymous ids; re-export rather than keeping old files, so deletions carry through.
-- Database backups are Supabase's; their retention follows the project's plan.
+- **Backups.** The project is on Supabase's free plan: no restorable backups and no point-in-time recovery (`supabase backups list`, checked 2026-11-30). So a deletion is final; nothing restores it. If the project moves to Pro, daily backups keep deleted data for up to 7 days, and this line and the deletion confirmation need updating. Ask Haadi before changing plans.
+- **Email changes.** Clerk holds the student's email. `profiles.email` is a copy, taken from Clerk on every profile save (never from the request), so after a change in Clerk it updates on the student's next save. Nothing signs in or contacts anyone with the copy; the advisor only uses it to remove the student's own name and email from questions, and it removes any email address anyway.
 
 ## Endpoints
 
