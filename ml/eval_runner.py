@@ -27,7 +27,7 @@ from eval_synthetic import SYNTHETIC_CUTOFF, SYNTHETIC_DATASET_VERSION, generate
 from synthetic_metrics import compare_synthetic_rankings, ranking_metrics
 from synthetic_training import FEATURES, build_model
 
-RUNNER_VERSION = "eval_runner_v2"
+RUNNER_VERSION = "eval_runner_v3"
 CANDIDATE_VERSION = "candidate_logistic_v1"
 RANKERS = ("baseline", "candidate")
 NO_REASONS = "baseline emitted no reason"
@@ -44,7 +44,8 @@ def mean(values: list) -> float | None:
 def baseline_rankings(requests: list[dict]) -> tuple[str, list[list[dict]]]:
     payload = [{"survey": r["survey"], "courses": [
         {"code": c["course_code"], "level": c["level"], "tags": c["tags"],
-         "fillsMajorSlot": c["fills_major_slot"], "fillsRequirement": c["fills_requirement"]}
+         "fillsMajorSlot": c["fills_major_slot"], "fillsRequirement": c["fills_requirement"],
+         "similarity": c.get("similarity")}
         for c in r["candidates"]]} for r in requests]
     output = eval_data.run_node("baseline_rank.ts", payload)
     if len(output["rankings"]) != len(requests) or \
@@ -63,6 +64,11 @@ def reason_is_aligned(reason: str, survey: dict, course: dict, ranked: dict) -> 
     if reason.startswith("Matches your interest in "):
         named = reason.removeprefix("Matches your interest in ").split(", ")
         return all(i in tags and i in survey.get("interests", []) for i in named)
+    if reason.startswith("Model-based match (not reviewed) to your interest in "):
+        named = reason.removeprefix("Model-based match (not reviewed) to your interest in ")
+        similarity = course.get("similarity") or {}
+        return (similarity.get("interest") == named and similarity.get("value", 0) > 0
+                and named in survey.get("interests", []))
     if reason.startswith("Lowered: tagged "):
         interest = reason.removeprefix("Lowered: tagged ").split(" ")[0]
         return tags.get(interest) == "description_reviewed" and interest in survey.get("lower_interest_topics", [])
@@ -247,6 +253,9 @@ def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, s
 
 def evaluate(data: dict, config: dict) -> dict:
     requests, train = data["test_requests"], data["train_rows"]
+    # One model can't learn a column that means two different things.
+    if len(data.get("interest_feature_versions", [])) > 1:
+        return {"not_evaluable": "requests mix features_v1 and features_v2: evaluate each feature version separately"}
     if {row["label"] for row in train} != {0, 1}:
         return {"not_evaluable": "the training partition lacks both labels"}
     if not any(1 in r["labels"].values() for r in requests):
@@ -372,6 +381,8 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
     report["versions"]["tag_version"] = inputs["tag_version"]
     for name in ("scoring_version", "survey_version", "interest_list_version"):
         report["versions"][f"served_{name}s"] = sorted({str(r[name]) for r in data["test_requests"]})
+    report["versions"]["interest_feature_versions"] = data["interest_feature_versions"]
+    report["versions"]["served_vector_versions"] = data["vector_versions"]
     report["split"] = {
         "definition": "user holdout (sha256(student pseudonym) mod 5 == 0 is test) and time cutoff T: "
                       "train users with feedback before T; held-out users with impressions at or after T",
@@ -382,7 +393,8 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
     report["limitations"] = [
         "No exposure-bias correction (no IPS); only shown courses can have labels.",
         "NDCG, hit rate and MRR use labeled items only; unlabeled impressions are not negatives.",
-        "The candidate sees three features and ignores Q2, Q3, Q5 and Q6.",
+        "The candidate sees three features and ignores Q2, Q3, Q5 and Q6. In features_v2, interest_overlap is "
+        "an unreviewed model similarity.",
         "Q2 never filters, so it is tracked and never counted as a hard violation.",
         "Eligibility comes from the supplied inputs; the runner does not call the academic engine.",
         "Explanation alignment is an automated string check, not a human review.",
@@ -391,10 +403,14 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         report["limitations"].append(
             "The candidate pool is only the courses shown, not everything that was ranked: coverage, entropy, "
             "eligibility precision and cold-start lists describe re-orderings of shown courses.")
+    if len(data["vector_versions"]) > 1:
+        report["limitations"].append(
+            "features_v2 rows come from more than one vector artifact, so interest_overlap is not calibrated "
+            "the same way in all of them.")
     problem = report["evaluation"].get("not_evaluable")
     if not problem:
         replayed = report["evaluation"]["replayed_scoring_version"]
-        if set(report["versions"]["served_scoring_versions"]) - {replayed}:
+        if set(report["versions"]["served_scoring_versions"]) - set(replayed.split(",")):
             report["limitations"].append(
                 f"Some lists were served by another scorer than the replayed {replayed}: their positions and "
                 "labels were produced under that order.")

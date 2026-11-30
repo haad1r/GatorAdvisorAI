@@ -16,6 +16,9 @@ const saved = vi.hoisted(() => ({
   events: [] as { course_code: string; event: string }[],
 }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+// The real loader and its switch have their own tests; null is the switch off or no artifact.
+const semantic = vi.hoisted(() => ({ vectors: null as import("@/lib/engines/recommendations/vectors").CourseVectors | null }))
+vi.mock("@/lib/server/course-vectors", () => ({ courseVectors: () => semantic.vectors }))
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 // The loader and its snapshot have their own tests; this is a synthetic student.
 vi.mock("@/lib/server/record", () => ({
@@ -52,6 +55,7 @@ beforeEach(() => {
   saved.attempts = [attempt("a1", "PSY2012", "Fall 2025"), attempt("a2", "ENC1101", "Fall 2025")]
   saved.survey = null
   saved.events = []
+  semantic.vectors = null
   database.queries.length = 0
   database.respond = (q) => ({ data: q.table === "survey_submissions" ? saved.survey : q.table === "recommendation_events" ? saved.events : null })
 })
@@ -72,7 +76,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
     expect(body.results[0].offering.message).toBeTruthy()
     expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
-    expect(body.versions).toMatchObject({ scoring: "scoring_v3", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v4", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
     expect(body.excluded.needsCheck).toBeGreaterThan(0)
     expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
     expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)
@@ -143,6 +147,59 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
       const exported = toExportRow({ user_id: "user_a", event: "shown", course_code: e.courseCode, context: e.context }, "a-test-salt-of-enough-length")
       expect(exported).toMatchObject({ list_id: body.requestId, snapshot: { survey: body.capture.survey, tag_version: "tags_v1" } })
     }
+  })
+
+  it("matches by subject tags while the switch is off, whatever artifact exists", async () => {
+    saved.survey = answers({ interests: ["ai_data"] })
+    const body = await list()
+    expect(body.versions).toMatchObject({ scoring: "scoring_v4", vectors: null })
+    expect(body.capture.featureVersion).toBe("features_v1")
+    expect(body.results[0].capture).not.toHaveProperty("similarity")
+    expect(eventBatch(body, body.requestId, "shown", body.results).events[0].context).not.toHaveProperty("vectorVersion")
+  })
+
+  it("ranks by model similarity when switched on, says so, and keeps the inputs for replay", async () => {
+    saved.survey = answers({ interests: ["ai_data"], exploration_mode: "settled" })
+    const plain = await list()
+    const target = plain.results.at(-1)!.courseCode.toLowerCase()
+    // A synthetic artifact: one course is a full match, the rest are none.
+    semantic.vectors = {
+      version: "vectors_v1.bge-small-en-v1.5.384.0123456789ab",
+      model: "bge-small-en-v1.5",
+      cosines: () => new Map(),
+      calibrate: () => 0,
+      match: (id, picked) => ({ interest: picked[0], value: id === target ? 1 : 0 }),
+    }
+    const body = await list()
+    expect(body.versions).toMatchObject({ scoring: "scoring_v5", vectors: semantic.vectors.version, tags: "tags_v1" })
+    expect(body.capture.featureVersion).toBe("features_v2")
+    const match = body.results.find((r) => r.courseCode.toLowerCase() === target)!
+    expect(match.reasons).toContain("Model-based match (not reviewed) to your interest in ai_data")
+    expect(match.capture).toMatchObject({ similarity: { interest: "ai_data", value: 1 }, features: { interest_overlap: 1 } })
+    expect(body.results.flatMap((r) => r.reasons).some((r) => r.startsWith("Matches your interest in"))).toBe(false)
+    expect(body.excluded).toEqual(plain.excluded)
+    expect(body.capture.candidates).toBe(plain.capture.candidates)
+
+    const shown = eventBatch(body, body.requestId, "shown", body.results)
+    expect(validateEventBatch(shown)).toEqual({})
+    for (const e of shown.events) {
+      const exported = toExportRow({ user_id: "user_a", event: "shown", course_code: e.courseCode, context: e.context }, "a-test-salt-of-enough-length")
+      expect(exported.snapshot).toMatchObject({ feature_version: "features_v2", vector_version: semantic.vectors.version })
+      expect(exported.snapshot).toHaveProperty("similarity")
+    }
+  })
+
+  it("keeps the subject-tag versions for a student who picked no interests", async () => {
+    saved.survey = answers({ course_level: "intro" })
+    semantic.vectors = { version: "unused", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "ai_data", value: 1 }) }
+    expect(await list()).toMatchObject({ versions: { scoring: "scoring_v4", vectors: null }, capture: { featureVersion: "features_v1" } })
+  })
+
+  it("fits a similarity snapshot in an event even with every interest picked", async () => {
+    saved.survey = answers({ interests: interestIds.slice(0, 21), lower_interest_topics: interestIds.slice(21), major_scope: "outside_major", course_level: "no_preference", requirement_progress: "no_preference", exploration_mode: "exploring" })
+    semantic.vectors = { version: "vectors_v1.bge-small-en-v1.5.384.0123456789ab", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
+    const body = await list()
+    expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
   })
 
   it("never reads the unreviewed tag proposals", () => {

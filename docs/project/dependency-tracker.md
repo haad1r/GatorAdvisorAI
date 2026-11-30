@@ -1,13 +1,13 @@
 # Dependency and access tracker (#7)
 
-Owner: `haad1r`. Refreshed 2026-11-30 against GitHub and git (`main` at `78da425`, after #55 and #56). "Unverified" means the repo and GitHub cannot show it. Never put secret values in this file.
+Owner: `haad1r`. Refreshed 2026-11-30 against GitHub and git (`main` at `64f1cd2`, after #55 to #57). "Unverified" means the repo and GitHub cannot show it. Never put secret values in this file.
 
 "Feature-ready" and "access-ready" are separate: a delivered key does not mean the feature is finished.
 
 ## Repository state
 
-- No open pull requests at the time of the check. CI and Supabase Preview passed on `main`.
-- Unmerged branches: `feat/advisor-retrieval` (in progress), `review/issue-11-course-tags` (draft tag proposals, awaiting a person), and the older `Zain`, `issue-8-uf-data-shaun` and `feat/issue-11-scoring-baseline` (whether they are superseded is unverified).
+- No open pull requests when checked after #56. CI and Supabase Preview passed on `main` at `78da425`; not rechecked after #57.
+- Unmerged branches: `review/issue-11-course-tags` (draft tag proposals, awaiting a person), and the older `Zain`, `issue-8-uf-data-shaun` and `feat/issue-11-scoring-baseline` (whether they are superseded is unverified).
 
 ## Open issues
 
@@ -27,6 +27,7 @@ Details are in each issue; this is what each waits on.
 | Waiting work | Needs | From |
 |---|---|---|
 | Real advisor use | Spend limit, billing alert, paid tier, a real-model run | `haad1r`, `SidVal123` |
+| Model-based interest matching (off by default, #57) | A person reviewing the matches | `fanggs` or another reviewer |
 | Q2 ("interests you less") having any effect | Description-reviewed tags | `fanggs` |
 | Real-data model evaluation | 14 days of pilot traffic, a recorded gate decision ([data sufficiency](../ml/data-sufficiency.md)) | Pilot users; gate owner |
 | Schedule generation | Meeting-time data | No owner |

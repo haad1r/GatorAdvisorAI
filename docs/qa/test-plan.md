@@ -1,12 +1,13 @@
 # End-to-end test plan (#7)
 
-Owner: `haad1r`. Coverage refreshed 2026-11-30 against `main` at `78da425` by reading the test files; the manual steps below have not been run for this refresh.
+Owner: `haad1r`. Coverage refreshed 2026-11-30 against `main` at `64f1cd2` by reading the test files; the manual steps below have not been run for this refresh.
 
 ## What can be tested today
 
 - Every screen has a real route on `main`: profile, import, coursework, audit, plan (and add to plan), schedule builder and registration check, survey, recommendations, advisor, account deletion.
 - **Signed-in journey** (`e2e/signed-in/journey.spec.ts`, `npm run test:e2e:signed-in`): sign in, onboarding with survey, settings, import, audit, plan, dashboard, schedule, account deletion. Reported passing on the #56 branch ([demo](../demo.md)). It does **not** open Recommendations or the Advisor.
-- The advisor has never made a real Gemini call ([setup](../advisor/setup.md)).
+- The advisor's answer model has never made a real Gemini call; its embedding model has ([setup](../advisor/setup.md)).
+- Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is off by default. Run J4 with it on only after its matches are reviewed.
 - CI runs lint, types, `npm test` and the build. It does **not** run Playwright (`e2e/`), the Python tests (`ml/`, `tools/`, `scraper/`) or tests that need `LIVE_DB=1`. The database schema checks run only when `supabase/` changes.
 - `LIVE_DB=1` ownership (9/9) and catalog (3/3) tests were reported passing on the #55 branch (comment on #49).
 
@@ -27,10 +28,10 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 | J1 | Sign in and onboard | `e2e/auth-boundary.spec.ts`, signed-in journey, `app/api/profile/route.test.ts` | `@ufl.edu` restriction |
 | J2 | Import and correct a transcript | `e2e/import.spec.ts`, signed-in journey, `lib/transcript/*.test.ts`, `app/api/import/parse/route.test.ts`, `app/api/coursework/route.test.ts`, `lib/server/pdf*.test.ts` | Check against de-identified real UF layouts |
 | J3 | Degree audit | `lib/engines/__tests__/{audit,fixtures,academic-fixtures,coverage,tracking}.test.ts`, `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts`, signed-in journey | Review of hand-worked answers (#20); two `it.fails` cases |
-| J4 | Recommendations | `e2e/recommendations.spec.ts` (mock), `app/api/recommendations/**/*.test.ts`, `app/api/plan/add/route.test.ts`, `lib/engines/recommendations/*.test.ts` | No signed-in run; no person has judged result quality; no tag reviewed |
+| J4 | Recommendations | `e2e/recommendations.spec.ts` (mock), `app/api/recommendations/**/*.test.ts`, `app/api/plan/add/route.test.ts`, `lib/engines/recommendations/*.test.ts` (including vector matching) | No signed-in run; no person has judged result quality; no tag reviewed |
 | J5 | Plan | `lib/engines/__tests__/planner.test.ts`, `e2e/plan.spec.ts`, `app/api/plan/route.test.ts`, signed-in journey | Credit defaults unconfirmed |
 | J6 | Schedule | `e2e/schedule-builder.spec.ts`, `lib/engines/schedule/__tests__/*.test.ts`, `lib/schedules.test.ts`, `app/api/schedules/**/*.test.ts`, signed-in journey | No meeting-time or credit-limit source |
-| J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/select.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini run, spend limit and billing alert |
+| J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/{select,retrieval}.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini answer run, spend limit and billing alert |
 
 ### J1. Sign in and onboard
 - **Preconditions:** new `@ufl.edu` test user; one non-UF address.

@@ -1,4 +1,4 @@
-# GatorAdvisor scoring baseline: scoring_v3 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v4 and scoring_v5 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
@@ -33,6 +33,14 @@ All six survey answers are preferences. None removes a course.
 
 ## 2. The score
 
+| Version | Interest matching |
+|---|---|
+| `scoring_v4` | Subject tags. What is served by default |
+| `scoring_v5` | Model similarity, when [switched on](#model-based-interest-matching-scoring_v5-off-by-default) and the student picked interests |
+
+`scoring_v2` (tags) and `scoring_v3` (similarity) are the previous pair, which
+rescaled each course by what was known about it. Stored events may name them.
+
 ```
 score = ( w_interest*interest + w_req*req + w_major*major + w_level*level )
         / (sum of the weights of the components that apply to this list)
@@ -51,7 +59,8 @@ candidate has the data:
 A component that does not apply is dropped for every course and the remaining
 weights are rescaled. A course with no evidence for a component that applies (no
 tags, or an unknown flag) earns nothing for it and gets no reason for it, so
-knowing less about a course never raises its score. Unknown still differs from
+knowing less about a course never raises its score. (With similarity on, a course
+the vector artifact lacks falls back to its tags.) Unknown still differs from
 "no": it is never treated as an `outside_major` match, and the engine's
 `yes`/`no`/`unknown` stays `true`/`false`/`null`. When nothing applies and
 nothing is deducted, the score is 0.
@@ -115,7 +124,7 @@ and Q1/Q2 overlap being rejected.
   "components": { "interest": 0.175, "req": 0.4, "major": 0.15, "level": 0 },
   "reasons": ["Matches your interest in ai_data", "Counts toward a requirement", "Counts toward your major"],
   "diversity_penalty": 0, "adjusted_score": 0.725,
-  "scoring_version": "scoring_v3" }
+  "scoring_version": "scoring_v4" }
 ```
 
 `score` remains the normalized base score. `diversity_penalty` is the adjustment
@@ -126,12 +135,65 @@ Components are weighted contributions before normalization. Version 2 changes
 the explanation contract and corrects Q2-only missing-evidence normalization;
 the scoring weights and diversity ranking algorithm are unchanged. It
 also adds reasons for matching level and outside-major preferences. Version 3
-changes which weights a score is divided by (section 2); weights, reasons and
-the output shape are unchanged. Sid must review the contract before it is
-exposed through the advisor API.
+added model similarity. Versions 4 and 5 change which weights a score is divided
+by (section 2), without and with similarity; weights, reasons and the output
+shape are unchanged. Sid must review the contract before it is exposed through
+the advisor API.
 
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
+
+## Model-based interest matching (scoring_v5, off by default)
+
+With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true`, picked interests, and a vector
+artifact that matches today's catalog and interest list, the positive part of the
+interest component is embedding similarity instead of the share of picked tags.
+Weights, eligibility, spreading, tie-breaks and Q2 are unchanged: a model match
+is not a human review, so it never lowers a score. Such lists are
+`scoring_v5` with `features_v2` (`interest_overlap` is the similarity) and name
+the artifact in `versions.vectors`. Everything else is `scoring_v4` and
+`features_v1`, including every list for a student with no picks.
+
+- **Value:** each interest's cosine is calibrated against the whole catalog: 0 at
+  or below the 90th percentile, 1 at or above the 99th, linear between. A course
+  takes its best value over the picked interests. Starting guesses, not evaluated.
+- **Reason:** "Model-based match (not reviewed) to your interest in ...", only
+  when the value is above 0.
+- **Fallback:** switch off, artifact missing, unreadable, partial, or built from
+  another catalog or interest list: subject tags, exactly as before. A course
+  the artifact doesn't know falls back to its tags.
+- **Not reviewed.** The interest list asks for model-made matches to be reviewed
+  before they reach students, so the switch stays off until someone has.
+
+**Model:** [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
+(MIT, 384 dimensions), the ONNX copy `Xenova/bge-small-en-v1.5` at a pinned
+revision, run on the builder's CPU. No key, no cost, nothing sent anywhere. As
+the model asks, interest labels carry its query instruction and course texts
+("title. description") carry none. The vectors are committed, so the app, CI and
+deployment never load the model; its runtime (`@huggingface/transformers`, about
+480 MB installed) lives in its own package, `tools/embed`, outside the app's
+dependencies.
+
+Build and review it (from the repo root, Node 22.20 or newer):
+
+```bash
+npm ci --prefix tools/embed                      # once
+node scripts/build-course-vectors.ts             # about a minute; first run downloads ~130 MB
+node scripts/build-course-vectors.ts --check
+node scripts/review-course-vectors.ts --top 15
+```
+
+Commit the artifact. Rebuild it after a catalog refresh or a reworded interest
+(a test fails until you do). Changing the model means changing `COURSE_MODEL` in
+`lib/engines/recommendations/vectors.ts` and judging the matches again.
+
+**First look at the matches** (not a human review of the 22 lists): across the
+catalog a cosine's median is about 0.52, the 90th percentile 0.55 to 0.63 and
+the 99th 0.64 to 0.72, so the percentile mapping has room to work. Each interest
+has about 50 courses at the full value of 1, so ties among the best matches are
+still broken by course code. Weak spots seen: `health_medicine` favours
+humanities courses about health, `languages_global` puts every "Overseas
+Studies" listing on top, and `history_culture_philosophy` leans to religion.
 
 ## Live service
 
@@ -154,19 +216,23 @@ examples, not on student feedback.
 | Weights 0.50/0.25/0.15/0.10 and 0.35/0.40/0.15/0.10 | Keep | No data favors other numbers; changing a guess for another guess gains nothing |
 | Diversity step 0.1 | Keep | Same |
 | Cold-start fallback | Keep | A requirement course always leads; no popularity data exists to add |
-| Untagged courses outranked tagged non-matches | Changed in `scoring_v3` | Missing a tag was rewarded over a tag that doesn't match |
-| Unknown requirement flags could score 1.0 | Changed in `scoring_v3` | Not knowing outranked a matching course known to fill nothing; unknown must not read as good |
+| Untagged courses outranked tagged non-matches | Changed in `scoring_v4` and `scoring_v5` | Missing a tag was rewarded over a tag that doesn't match |
+| Unknown requirement flags could score 1.0 | Changed in `scoring_v4` and `scoring_v5` | Not knowing outranked a matching course known to fill nothing; unknown must not read as good |
 | Ties listed by course code | Keep | Deterministic and disclosed; any other signal would be an unvalidated preference |
 | No level or popularity signal at cold start | Keep | There is no popularity data, and Q4 unanswered means no level preference |
 
-Known costs of `scoring_v3`: unknown flags now tie with "no" (the card still says
+Known costs of the change: unknown flags now tie with "no" (the card still says
 unknown), and untagged courses (military science, program labels) sink to the
 bottom for a student who picked interests unless they fill a requirement.
 
 Checked on the committed catalog with two synthetic fixture students (002, 004)
-and three surveys each, comparing the top 20 of `scoring_v2` and `scoring_v3`:
+and three surveys each, comparing the top 20 of `scoring_v2` and `scoring_v4`:
 the only changes were untagged courses leaving the top 20 when interests were
-picked. With no survey the two were identical.
+picked. With no survey the two were identical. With similarity on (the committed
+vector artifact, the same two students, three surveys with interests),
+`scoring_v3` and `scoring_v5` gave the same top 20: every candidate had a vector
+and a known requirement flag, so there was no missing evidence to treat
+differently.
 
 Not changed, found in the signed-in demo ([demo.md](../demo.md)) and visible in
 the same check: individual study, practical work and co-op courses (for example

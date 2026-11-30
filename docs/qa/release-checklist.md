@@ -2,7 +2,7 @@
 
 Release decision: `haad1r`. Deployment owner: **not named yet**. Hosting provider: **unverified** (GitHub lists no deployments for this repo).
 
-Written 2026-11-29; code, database and product statements refreshed 2026-11-30 against `main` at `78da425`. Dashboard settings were not checked.
+Written 2026-11-29; code, database and product statements refreshed 2026-11-30 against `main` at `64f1cd2`. Dashboard settings were not checked.
 
 ## Release record
 
@@ -52,6 +52,8 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 | `GEMINI_API_KEY` | Secret | main; without it the advisor picks answers by keyword |
 | `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | Server, optional | `docs/advisor/setup.md` |
 | `AI_DAILY_REQUESTS_PER_STUDENT`, `AI_DAILY_TOKENS_PER_STUDENT`, `AI_DAILY_TOKENS_OVERALL` | Server, optional | `docs/advisor/setup.md` |
+| `ADVISOR_MIN_SIMILARITY` | Server, optional | `docs/advisor/setup.md` |
+| `RECOMMENDATIONS_SEMANTIC_INTERESTS` | Server, optional, off unless `true` | `docs/recommendations/scoring-baseline.md` |
 | `EXPORT_SALT` | Secret, export script only | `scripts/export-events.mjs` |
 
 `NEXT_PUBLIC_*` values are fixed at build time, so rebuild after changing them.
@@ -113,7 +115,8 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - Two engine cases still disagree with the catalog (`it.fails` in `academic-fixtures.test.ts`): STA 3100 with AP score 3, and CS electives shown as not met where unknown.
 
 **Product**
-- The advisor has never made a real Gemini call, and policy questions are answered "unknown".
+- The advisor's answer model has never made a real Gemini call. Policy questions are answered only by quoting seven academic-regulation pages, else "unknown".
+- Model-based interest matching is off; no person has reviewed its matches.
 - Recommendation weights are unvalidated; no student feedback has been evaluated.
 - The registration check has no credit limit and cannot rule on overlaps without typed meeting times.
 

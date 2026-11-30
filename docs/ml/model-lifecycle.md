@@ -10,7 +10,9 @@ Ryan's revision.** Ryan has not reviewed or approved them.
 
 ## What is served today
 
-The deterministic ranker (`scoring_v3`) with `subject_default` tags (`tags_v1`).
+The deterministic ranker (`scoring_v4`) with `subject_default` tags (`tags_v1`).
+With the similarity switch on (off by default), lists for students with picked
+interests are `scoring_v5`.
 There is no model artifact, no model loading and no model version in the API.
 
 ## Retraining (proposed)
@@ -19,7 +21,7 @@ There is no model artifact, no model loading and no model version in the API.
   issue.
 - A run starts only after a `PASS` under [data-sufficiency.md](data-sufficiency.md),
   from a fresh export, with a new `dataset_version`.
-- Retrain when the scorer, tag set, feature version or survey version changes,
+- Retrain when the scorer, tag set, vector artifact, feature version or survey version changes,
   and at least every 30 days while a model is served. Rows from different
   `feature_version` or `tag_version` values are not mixed without saying so in
   the report.

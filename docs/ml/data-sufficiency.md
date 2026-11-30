@@ -39,6 +39,10 @@ Record the actual numbers in the gate decision.
 | Impressions per scoring version | No target: the comparison replays one scorer. Report the counts |
 | Tag coverage | No target: Q2 never filters. With no `description_reviewed` tags, say the comparison tells nothing about Q2 |
 
+While a dataset is collected, leave `RECOMMENDATIONS_SEMANTIC_INTERESTS` in one
+position and do not rebuild the course vectors. Changing the switch midway mixes
+`features_v1` and `features_v2`, which the runner refuses.
+
 **Empty or synthetic-only event tables do not satisfy the gate.**
 
 ---

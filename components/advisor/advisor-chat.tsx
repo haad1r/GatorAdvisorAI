@@ -42,7 +42,7 @@ function metaOf(message: ChatMessage): AdvisorMeta | null {
   return meta?.version === 1 ? meta : null
 }
 
-/* /advisor (#10). Answers are the engines' own text, shown as plain text. The AI at most picks and orders them. */
+/* /advisor (#10). Answers are the engines' own text and word-for-word catalog quotes, shown as plain text. The AI at most picks and orders them. */
 export function AdvisorChat() {
   const api = useApi()
   const fetcher = React.useCallback(() => api.getConversations(), [api])
@@ -250,6 +250,10 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
   // An unknown answer shows no engine results, so only the limit notice makes sense on one.
   const notice = meta?.notice && (meta.kind === "engine" || meta.notice === "quota") ? NOTICE[meta.notice] : null
   const stale = meta?.recordVersion != null && recordVersion !== null && meta.recordVersion < recordVersion
+  const quotes = meta?.quotes ?? []
+  // Passages only: no engine result was part of this answer.
+  const quotesOnly = quotes.length > 0 && meta?.recordVersion == null && !meta?.sources.length
+  const kind = quotesOnly ? "UF catalog quotes, picked by AI" : meta ? KIND[meta.kind] : "Saved answer"
 
   return (
     <article
@@ -259,7 +263,7 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
         meta?.kind === "unknown" && "border-dashed"
       )}
     >
-      <h3 className="text-xs font-medium text-muted-foreground">{mine ? "You" : `Advisor · ${meta ? KIND[meta.kind] : "Saved answer"}`}</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{mine ? "You" : `Advisor · ${kind}`}</h3>
       {notice && (
         // Part of the message log, so not an interrupting alert.
         <Alert role="note">
@@ -268,8 +272,38 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
         </Alert>
       )}
       <p className="text-[15px] break-words whitespace-pre-wrap">{message.content}</p>
+      {quotes.length > 0 && (
+        <ul aria-label="Quoted from the UF catalog" className="flex flex-col gap-3">
+          {quotes.map((q) => (
+            <li key={`${q.url}|${q.label}`}>
+              <figure className="border-l-2 border-brand-blue/40 pl-3">
+                <figcaption className="text-sm font-medium break-words">
+                  {q.url.startsWith("https://") ? (
+                    <a href={q.url} target="_blank" rel="noreferrer" className="text-brand-blue underline underline-offset-3">
+                      {q.label}
+                      <ExternalLinkIcon aria-hidden="true" className="ml-1 inline size-3.5" />
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  ) : (
+                    q.label
+                  )}
+                  {q.fetchedAt && <span className="font-normal text-muted-foreground"> · read {formatDate(q.fetchedAt)}</span>}
+                </figcaption>
+                <blockquote cite={q.url} className="mt-1 text-sm break-words whitespace-pre-wrap">
+                  {q.text}
+                </blockquote>
+              </figure>
+            </li>
+          ))}
+        </ul>
+      )}
       {stale && <p className="text-sm font-medium">Your courses have changed since this answer. Ask again for a current one.</p>}
-      {meta?.kind === "ai" && (
+      {quotes.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Quoted word for word from UF catalog pages, found by search. A quote may not apply to you, and other rules or exceptions may not be shown.
+        </p>
+      )}
+      {meta?.kind === "ai" && !quotesOnly && (
         <p className="text-sm text-muted-foreground">The AI chose which results to show, so some may be missing. The Audit and Plan pages have everything.</p>
       )}
       {meta && meta.sources.length > 0 && (

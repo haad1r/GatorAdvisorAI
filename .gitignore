@@ -60,3 +60,13 @@ __pycache__/
 # Supabase CLI link state and catalog loader scratch SQL
 supabase/.temp/
 tools/db/out/
+
+# Embedding progress, resumable between runs; the built artifact is committed
+data/recommendations/*.cache.jsonl
+data/recommendations/*.json.tmp
+data/advisor/*.cache.jsonl
+data/advisor/*.json.tmp
+
+# The local embedding model tool (not part of the app)
+tools/embed/node_modules/
+tools/embed/.cache/

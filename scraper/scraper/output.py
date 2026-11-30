@@ -254,6 +254,32 @@ def write_exam_credit(out_dir: Path, awards: list[examcredit.ExamAward], page: P
 
 
 # ============================================================================
+# Policies
+# ============================================================================
+
+POLICY_HEADER = ["id", "page_title", "heading", "part", "parts", "text", "catalog_year", "source_url", "fetched_at"]
+
+
+def write_policies(out_dir: Path, pages: list[tuple], catalog_year: str, manifest: dict) -> None:
+    """data/policies/passages.csv and manifest.json.
+    pages: [(slug, page title, [Passage], Page)]."""
+    rows = []
+    for slug, title, passages, page in pages:
+        for number, p in enumerate(passages, 1):
+            url = f"{page.url}#{p.anchor}" if p.anchor else page.url
+            rows.append([f"{slug}-{number:03d}", title, p.heading, p.part, p.parts, p.text,
+                         catalog_year, url, page.fetched_at.isoformat()])
+    count = write_csv(out_dir / "passages.csv", POLICY_HEADER, rows)
+    write_json(out_dir / "manifest.json", {
+        "source": "catalog.ufl.edu academic regulations",
+        "catalog_year": catalog_year,
+        "pages": {page.url: page.fetched_at.isoformat() for _, _, _, page in pages},
+        "files": {"passages.csv": count},
+        **manifest,
+    })
+
+
+# ============================================================================
 # Programs
 # ============================================================================
 

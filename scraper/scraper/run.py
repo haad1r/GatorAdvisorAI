@@ -5,6 +5,7 @@ Commands (one is added as each pipeline lands):
     soc       Schedule of Courses, Fall 2021 onward -> data/soc/
     examcredit  AP / IB / AICE / ... exam credit -> data/exam_credit/
     programs  majors, minors, certificates -> data/programs/ (run catalog first)
+    policies  a few academic-regulation pages -> data/policies/
     review    one program's parse beside its override; --stamp marks it checked
     report    needs_review programs by blocker, plus published programs worth auditing
 
@@ -27,7 +28,7 @@ from datetime import date
 
 from bs4 import BeautifulSoup
 
-from . import catalog, config, examcredit, ids, output, programs, qa, soc
+from . import catalog, config, examcredit, ids, output, policies, programs, qa, soc
 from .fetch import Fetcher, FetchError, NetworkBlockedError, Page
 from .overrides import OverrideError, apply_overrides, load_overrides
 from .validate import ValidationError, soc_index, validate_catalog
@@ -202,6 +203,34 @@ def cmd_examcredit(args: argparse.Namespace) -> int:
     out_dir = config.DATA_DIR / "exam_credit"
     output.write_exam_credit(out_dir, parsed.awards, page, config.CATALOG_YEAR,
                              {"network_requests": requests_made})
+    log.info("wrote %s", out_dir)
+    return 0
+
+
+# ============================================================================
+# policies
+# ============================================================================
+
+def cmd_policies(args: argparse.Namespace) -> int:
+    results = []
+    try:
+        with Fetcher("policies", force=args.force) as fetcher:
+            for slug in config.POLICY_PAGES:
+                page = fetcher.get(f"{config.REGULATIONS_BASE_URL}/{slug}/")
+                title, passages = policies.parse_policy_page(page.body)
+                results.append((slug, title, passages, page))
+                log.info("%s: %d passages", slug, len(passages))
+            requests_made = fetcher.requests_made
+    except (FetchError, policies.PolicyParseError) as exc:
+        log.error("%s", exc)
+        log.error("nothing written")
+        return 1
+
+    if args.dry_run:
+        log.info("dry run: nothing written")
+        return 0
+    out_dir = config.DATA_DIR / "policies"
+    output.write_policies(out_dir, results, config.CATALOG_YEAR, {"network_requests": requests_made})
     log.info("wrote %s", out_dir)
     return 0
 
@@ -634,6 +663,12 @@ def build_parser() -> argparse.ArgumentParser:
     exc.add_argument("--force", action="store_true", help="allow network requests during the cooldown")
     exc.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     exc.set_defaults(func=cmd_examcredit)
+
+    pol = sub.add_parser("policies", help="a few academic-regulation pages -> data/policies/")
+    pol.add_argument("--dry-run", action="store_true", help="fetch and parse, but write nothing")
+    pol.add_argument("--force", action="store_true", help="allow network requests during the cooldown")
+    pol.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    pol.set_defaults(func=cmd_policies)
 
     prg = sub.add_parser("programs", help="majors, minors, certificates -> data/programs/ (needs data/catalog/)")
     prg.add_argument("--program", help="only program ids containing this text (preview; writes nothing)")

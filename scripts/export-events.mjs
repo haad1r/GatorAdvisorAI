@@ -74,7 +74,14 @@ function snapshot(context) {
     s.tags.every((t) => Array.isArray(t) && INTERESTS.includes(t[0]) && ["subject_default", "description_reviewed"].includes(t[1])) &&
     isObject(f) && Number.isFinite(f.interest_overlap) && f.interest_overlap >= 0 && f.interest_overlap <= 1 &&
     [0, 1].includes(f.fills_requirement) && [0, 1].includes(f.level_match)
-  if (!valid) return null
+  // Lists matched by a model (features_v2) also carry the artifact and each course's similarity.
+  const model = s.featureVersion === "features_v2"
+  const sim = s.similarity
+  const validModel =
+    !model ||
+    (/^vectors_v\d+\.[a-z0-9.-]+\.\d+\.[0-9a-f]{12}$/.test(context.vectorVersion) &&
+      (sim === null || (Array.isArray(sim) && sim.length === 2 && INTERESTS.includes(sim[0]) && Number.isFinite(sim[1]) && sim[1] >= 0 && sim[1] <= 1)))
+  if (!valid || !validModel) return null
   return {
     version: "snapshot_v1",
     feature_version: s.featureVersion,
@@ -87,6 +94,7 @@ function snapshot(context) {
     fills_requirement: s.fillsRequirement,
     fills_major_slot: s.fillsMajorSlot,
     features: { interest_overlap: f.interest_overlap, fills_requirement: f.fills_requirement, level_match: f.level_match },
+    ...(model ? { vector_version: context.vectorVersion, similarity: sim === null ? null : { interest: sim[0], value: sim[1] } } : {}),
   }
 }
 

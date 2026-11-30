@@ -1,9 +1,37 @@
 import { describe, expect, it } from "vitest"
-import { rank, scoreCourse, SCORING_VERSION, type Course } from "./scoring"
+import { rank, scoreCourse, SCORING_VERSION, SIMILARITY_SCORING_VERSION, type Course } from "./scoring"
 
 const course = (code: string, interest: string): Course => ({
   code, level: "intro", fillsRequirement: true, fillsMajorSlot: false,
   tags: [{ interest, source: "description_reviewed" }],
+})
+
+describe("model-based interest similarity", () => {
+  const defaultTag = (c: Course): Course => ({ ...c, tags: c.tags.map((t) => ({ ...t, source: "subject_default" })) })
+  const withSimilarity = (c: Course, value: number): Course => ({ ...c, similarity: { interest: "ai_data", value } })
+  const survey = { interests: ["ai_data"] }
+
+  it("replaces only the positive interest share, with the same weights", () => {
+    const c = withSimilarity(defaultTag(course("AAA 1000", "art")), 0.6)
+    const scored = scoreCourse(c, survey)
+    expect(scored.components).toEqual({ interest: 0.3, req: 0.25 })
+    expect(scored.reasons).toContain("Model-based match (not reviewed) to your interest in ai_data")
+    expect(scoreCourse(withSimilarity(c, 0), survey).reasons).not.toEqual(expect.arrayContaining([expect.stringContaining("Model-based")]))
+  })
+  it("never lowers a score: only a reviewed tag does", () => {
+    const s = { interests: ["ai_data"], lower_interest_topics: ["art"] }
+    expect(scoreCourse(withSimilarity(defaultTag(course("AAA 1000", "art")), 0), s).components.interest).toBe(0)
+    expect(scoreCourse(withSimilarity(course("AAA 1000", "art"), 0), s).components.interest).toBe(-0.5)
+    // With nothing picked there is nothing to be similar to.
+    const skipped = { lower_interest_topics: ["art"] }
+    expect(scoreCourse(withSimilarity(course("AAA 1000", "art"), 1), skipped)).toEqual(scoreCourse(course("AAA 1000", "art"), skipped))
+  })
+  it("names the scoring version only when similarity was used", () => {
+    const rows = rank([withSimilarity(course("AAA 1000", "art"), 1)], survey)
+    expect(rows[0].scoring_version).toBe(SIMILARITY_SCORING_VERSION)
+    expect(rank([withSimilarity(course("AAA 1000", "art"), 1)], {})[0].scoring_version).toBe(SCORING_VERSION)
+    expect(rank([{ ...course("AAA 1000", "art"), similarity: null }], survey)[0].scoring_version).toBe(SCORING_VERSION)
+  })
 })
 
 describe("recommendation explanations", () => {
@@ -36,7 +64,7 @@ describe("recommendation explanations", () => {
     expect(result.reasons).not.toContain("Matches your preference for courses outside your major requirements")
     expect(rank([unknown], { major_scope: "outside_major" })[0].score).toBe(0)
   })
-  // scoring_v3: knowing less about a course must not raise its score.
+  // scoring_v4 / v5: knowing less about a course must not raise its score.
   const base = (code: string, patch: Partial<Course> = {}): Course => ({ ...course(code, "art"), ...patch })
   const settled = { interests: ["art"], exploration_mode: "settled" as const }
   it("does not rank an untagged course above a tagged course that doesn't match", () => {

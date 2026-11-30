@@ -1,0 +1,8 @@
+{
+  "name": "gatoradvisor-embed",
+  "private": true,
+  "description": "Offline only: the local embedding model for scripts/build-course-vectors.ts. The app never imports it.",
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}
