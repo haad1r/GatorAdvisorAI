@@ -419,6 +419,8 @@ Response:
 
 ### GET /api/audit
 
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree.
+
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
 
@@ -434,10 +436,13 @@ Response:
   "recordVersion": 1,
   "generatedAt": "2026-11-17T14:00:00Z",
   "credits": {
-    "earned": 31,
+    "earned": 34,
     "inProgress": 13,
     "required": 120,
-    "remaining": 76
+    "remaining": 76,
+    "counted": 31,
+    "countedInProgress": 13,
+    "notCounted": 3
   },
   "percentComplete": 26,
   "gpa": [
