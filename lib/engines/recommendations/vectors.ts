@@ -12,6 +12,8 @@ import { createHash } from "node:crypto"
 import { z } from "zod"
 
 export const VECTOR_FORMAT = "course_vectors_v1"
+/** The advisor's policy passages (scripts/build-advisor-vectors.ts). */
+export const POLICY_FORMAT = "policy_vectors_v1"
 /** How the embedded texts are built. Bump it when that changes, so old artifacts stop matching. */
 export const TEXT_FORMAT = "text_v1"
 /** int8, each vector scaled so its largest component is 127. Cosine ignores the scale. */
@@ -69,6 +71,9 @@ export type CourseVectors = {
   /** Names the exact artifact in versions and impression snapshots. */
   version: string
   model: string
+  dimensions: number
+  /** Every course's cosine with another vector of the same model and size. */
+  nearest(query: Int8Array): ReadonlyMap<string, number>
   /** The best match among the picked interests; null when this course has no vector. */
   match(courseId: string, picked: readonly string[]): Similarity | null
   /** Every course's raw cosine with one interest, for review. */
@@ -129,6 +134,8 @@ export function loadVectors(text: string, expected: Expected): { vectors: Course
     vectors: {
       version: `vectors_v1.${file.model}.${file.dimensions}.${sha256(text).slice(0, 12)}`,
       model: file.model,
+      dimensions: file.dimensions,
+      nearest: (query) => new Map([...courses].map(([id, vector]) => [id, cosine(query, vector)])),
       cosines: (interestId) => scoresFor(interestId).cosines,
       calibrate,
       match(courseId, picked) {
@@ -140,6 +147,49 @@ export function loadVectors(text: string, expected: Expected): { vectors: Course
         }
         return best
       },
+    },
+  }
+}
+
+const PolicyArtifact = z.object({
+  format: z.literal(POLICY_FORMAT),
+  model: z.string().regex(/^[a-z0-9.-]+$/),
+  dimensions: z.number().int().min(128).max(3072),
+  quantization: z.literal(QUANTIZATION),
+  text_format: z.literal(TEXT_FORMAT),
+  passages_sha256: z.string(),
+  passages: z.record(z.string(), z.string()),
+})
+
+export type PolicyVectors = { model: string; dimensions: number; nearest(query: Int8Array): ReadonlyMap<string, number> }
+
+/** The policy vectors, only if they were built from exactly these passages. */
+export function loadPolicyVectors(
+  text: string,
+  expected: { passagesSha256: string; ids: readonly string[] },
+): { vectors: PolicyVectors } | { reason: string } {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return { reason: "not_json" }
+  }
+  const parsed = PolicyArtifact.safeParse(json)
+  if (!parsed.success) return { reason: "format" }
+  const file = parsed.data
+  if (file.passages_sha256 !== expected.passagesSha256) return { reason: "passages_changed" }
+  const vectors: [string, Int8Array][] = []
+  for (const id of expected.ids) {
+    const vector = Object.hasOwn(file.passages, id) ? decodeVector(file.passages[id]) : null
+    if (vector?.length !== file.dimensions || !vector.some((v) => v)) return { reason: "incomplete" }
+    vectors.push([id, vector])
+  }
+  if (!vectors.length) return { reason: "incomplete" }
+  return {
+    vectors: {
+      model: file.model,
+      dimensions: file.dimensions,
+      nearest: (query) => new Map(vectors.map(([id, vector]) => [id, cosine(query, vector)])),
     },
   }
 }

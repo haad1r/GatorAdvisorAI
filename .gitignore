@@ -64,3 +64,5 @@ tools/db/out/
 # Embedding progress, resumable between runs; the built artifact is committed
 data/recommendations/*.cache.jsonl
 data/recommendations/*.json.tmp
+data/advisor/*.cache.jsonl
+data/advisor/*.json.tmp

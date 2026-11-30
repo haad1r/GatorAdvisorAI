@@ -166,6 +166,8 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     semantic.vectors = {
       version: "vectors_v1.gemini-embedding-2.768.0123456789ab",
       model: "gemini-embedding-2",
+      dimensions: 768,
+      nearest: () => new Map(),
       cosines: () => new Map(),
       calibrate: () => 0,
       match: (id, picked) => ({ interest: picked[0], value: id === target ? 1 : 0 }),
@@ -191,13 +193,13 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
 
   it("keeps the subject-tag versions for a student who picked no interests", async () => {
     saved.survey = answers({ course_level: "intro" })
-    semantic.vectors = { version: "unused", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "ai_data", value: 1 }) }
+    semantic.vectors = { version: "unused", model: "m", dimensions: 768, nearest: () => new Map(), cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "ai_data", value: 1 }) }
     expect(await list()).toMatchObject({ versions: { scoring: "scoring_v2", vectors: null }, capture: { featureVersion: "features_v1" } })
   })
 
   it("fits a similarity snapshot in an event even with every interest picked", async () => {
     saved.survey = answers({ interests: interestIds.slice(0, 21), lower_interest_topics: interestIds.slice(21), major_scope: "outside_major", course_level: "no_preference", requirement_progress: "no_preference", exploration_mode: "exploring" })
-    semantic.vectors = { version: "vectors_v1.gemini-embedding-2.768.0123456789ab", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
+    semantic.vectors = { version: "vectors_v1.gemini-embedding-2.768.0123456789ab", model: "m", dimensions: 768, nearest: () => new Map(), cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
     const body = await list()
     expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
   })

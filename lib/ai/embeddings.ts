@@ -13,6 +13,8 @@ export const EMBEDDING_DIMENSIONS = 768
 export const MAX_BATCH = 100
 
 export const queryText = (query: string) => `task: search result | query: ${query}`
+/** A student's question, matched against documentText() vectors. */
+export const questionText = (question: string) => `task: question answering | query: ${question}`
 export const documentText = (title: string, text: string) => `title: ${title || "none"} | text: ${text}`
 
 export class EmbeddingError extends Error {
