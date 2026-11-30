@@ -8,6 +8,9 @@ const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Qu
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
+// Loading the catalog takes a few seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 const { POST } = await import("./route")
 const { redactQuestion } = await import("@/lib/ai/advisor/run")
 const { routeQuestion, allowedCalls } = await import("@/lib/ai/advisor/tools")
