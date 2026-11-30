@@ -5,11 +5,17 @@ on:
     paths:
       - 'ml/**'
       - '.github/workflows/synthetic-ml.yml'
+      - 'lib/engines/recommendations/scoring.ts'
+      - 'scripts/export-events.mjs'
+      - 'scripts/synthetic-baseline.ts'
   push:
     branches: [main]
     paths:
       - 'ml/**'
       - '.github/workflows/synthetic-ml.yml'
+      - 'lib/engines/recommendations/scoring.ts'
+      - 'scripts/export-events.mjs'
+      - 'scripts/synthetic-baseline.ts'
 
 jobs:
   synthetic-ml:
@@ -29,3 +35,4 @@ jobs:
       - run: python -B -m unittest discover -s ml -p 'test_*.py'
       - run: python -B ml/synthetic_training.py
       - run: python -B ml/synthetic_comparison.py
+      - run: python -B ml/eval_runner.py --synthetic --out "$RUNNER_TEMP/eval-report"

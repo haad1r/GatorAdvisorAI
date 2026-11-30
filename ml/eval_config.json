@@ -1,0 +1,16 @@
+{
+  "config_version": "eval_config_v1",
+  "k": [5, 10],
+  "seed": 42,
+  "labels": {
+    "positive": ["liked"],
+    "negative": ["disliked", "not_interested"],
+    "excluded": ["added_to_plan"]
+  },
+  "gate_draft_thresholds": {
+    "min_span_days": 14,
+    "min_users_with_impression": 50,
+    "min_users_with_feedback": 30
+  },
+  "failure_examples_per_ranker": 5
+}
