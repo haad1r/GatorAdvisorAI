@@ -8,7 +8,7 @@ import { blendInterest, type Course, type Survey } from "./scoring"
 export const FEATURE_VERSION = "features_v1"
 /**
  * features_v3: interest_overlap is the share of picked tags blended with the embedding
- * similarity, as scoring_v6 does. (features_v2 was the similarity alone.)
+ * similarity, as scoring_v8 does. (features_v2 was the similarity alone.)
  */
 export const SIMILARITY_FEATURE_VERSION = "features_v3"
 

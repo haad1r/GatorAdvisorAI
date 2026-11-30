@@ -27,10 +27,10 @@ const students: Record<string, Survey> = {
 // ---------------- checks ----------------
 const get = (rows: ReturnType<typeof rank>, code: string) => rows.find((r) => r.code === code)!
 
-// 1. Hand-verified: STA 3100 for student A = 0.35*0.5 + 0.40*1 + 0.15*1 + 0.10*0 = 0.725
+// 1. Hand-verified: STA 3100 for student A = 0.12*0.5 + 0.60*1 + 0.20*1 + 0.08*0 = 0.86
 const a = rank(courses, students["A: wants requirements, inside major"])
 assert.equal(a[0].code, "STA 3100")
-assert.equal(a[0].score, 0.725)
+assert.equal(a[0].score, 0.86)
 
 // 2. Deterministic: same input, same output
 assert.deepEqual(rank(courses, students["A: wants requirements, inside major"]), a)

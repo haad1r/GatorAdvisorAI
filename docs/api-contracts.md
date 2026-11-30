@@ -374,7 +374,7 @@ Response: the saved record, with the new version and new row ids.
 
 ### POST /api/import/parse (multipart: file, document=degree_audit|transcript)
 
-Reads a PDF (5 MB, 60 pages) in memory and saves nothing. A row is `needs-review` only when something is in doubt, and `reviewNotes` says what: no grade or term on a UF course, a status the reader doesn't recognize, an unnamed school, a course not in the current catalog, or UF credits that don't fit it. `reviewNotes` is never saved.
+Reads a PDF (4 MB, 60 pages; Vercel refuses request bodies over 4.5 MB) in memory and saves nothing. A row is `needs-review` only when something is in doubt, and `reviewNotes` says what: no grade or term on a UF course, a status the reader doesn't recognize, an unnamed school, a course not in the current catalog, or UF credits that don't fit it. `reviewNotes` is never saved.
 Errors: 401, 500, 400 (fieldErrors.file).
 
 Response:
@@ -1018,7 +1018,7 @@ Response:
 
 Up to 20 ranked courses for the next fall or spring. The academic engine filters (ineligible, held,
 registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
-removed and the scorer (`scoring_v4`, or `scoring_v6` below) ranks the rest. Writes nothing: the page logs what it shows through
+removed and the scorer (`scoring_v7`, or `scoring_v8` below) ranks the rest. Writes nothing: the page logs what it shows through
 `POST /api/recommendations/events`, using `requestId` for the "shown" events.
 
 Survey answers are the newest `/api/survey` submission. Interests are matched against
@@ -1031,7 +1031,7 @@ less interest, which has no effect until reviewed tags exist. Reasons name inter
 Unless `RECOMMENDATIONS_SEMANTIC_INTERESTS` turns it off, and while the vector artifact is
 usable (see `docs/recommendations/scoring-baseline.md`), a list for a student with picked
 interests blends a small share of embedding similarity into the tag match: `versions.scoring` is
-`scoring_v6`, `versions.vectors` names the artifact (null otherwise), `capture.featureVersion` is
+`scoring_v8`, `versions.vectors` names the artifact (null otherwise), `capture.featureVersion` is
 `features_v3`, and each result's `capture` has `similarity` (`{ "interest", "value" }` or null).
 These matches are not reviewed by a person.
 Errors: 401, 404 (no profile), 500.
@@ -1089,7 +1089,7 @@ Response:
     }
   ],
   "versions": {
-    "scoring": "scoring_v4",
+    "scoring": "scoring_v7",
     "survey": null,
     "interestList": "interests_v1",
     "tags": "tags_v1",

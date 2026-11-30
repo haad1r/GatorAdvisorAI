@@ -1,6 +1,7 @@
 import "server-only"
+import { MAX_BYTES, TOO_BIG } from "@/lib/pdf-limit"
 
-export const MAX_BYTES = 5 * 1024 * 1024
+export { MAX_BYTES }
 export const MAX_PAGES = 60
 export const TIME_LIMIT_MS = 20_000
 
@@ -11,7 +12,7 @@ export class PdfRejected extends Error {}
  * or logged, and the document is destroyed before returning, even on failure.
  */
 export async function pdfLines(data: Uint8Array, { timeLimitMs = TIME_LIMIT_MS } = {}): Promise<string[][]> {
-  if (data.byteLength > MAX_BYTES) throw new PdfRejected("That file is too big. The limit is 5 MB.")
+  if (data.byteLength > MAX_BYTES) throw new PdfRejected(TOO_BIG)
   if (new TextDecoder().decode(data.subarray(0, 5)) !== "%PDF-") throw new PdfRejected("That file isn't a PDF.")
 
   const { getDocument, VerbosityLevel } = await import("pdfjs-dist/legacy/build/pdf.mjs")
