@@ -82,6 +82,40 @@ Each tag records where it came from:
 }
 ```
 
+### Generated subject defaults (`tags_v1`)
+
+`node scripts/build-course-tags.ts` writes
+[`course-tags-v1.json`](../../data/recommendations/course-tags-v1.json) from the
+committed catalog and the appendix below (`--check` fails if it is stale; a test
+does the same). The header records the generator version, the catalog file's
+SHA-256 and the coverage. It holds subject defaults only, and recommendations
+read it. For catalog 2026-2027:
+
+- 4940 of 5022 courses are tagged (177 of them with two interests); all 22
+  interests have at least 50 courses.
+- 105 of 109 department pages are mapped. Left out, 82 courses:
+  `military_science_` (45), `interdisciplinary_studies` (27), `honors_program`
+  (7), `career_development_program` (3).
+
+A "subject" is the department page a course is listed on (`dept_slug`); a course
+listed on several pages has only the one the catalog data kept. Choices the
+interest-list owner should confirm:
+
+- Fire and Emergency Services (`EMS`, `FES`, `FFP`) sits on the Construction
+  Management page; it is tagged `health_medicine` as the appendix says, not
+  `construction_planning`.
+- Pages whose names differ from the appendix were matched as: forest resources
+  and conservation = Forest Fisheries and Geomatics Sciences; tourism, recreation
+  and sport management = Tourism Hospitality and Event Management; Dial Center
+  for Written and Oral Communication = the Speech and Communication Studies
+  center; the `ISM` page = Information Systems and Operations Management.
+- Appendix subjects without a page of their own (for example Arabic, Latin,
+  Zoology) are covered by the department page that lists their courses.
+
+Model-assisted description proposals
+([batch 1](tag-review-batch-v1.md), [batch 2](tag-review-batch-v1.md#batch-2))
+are not tags: nothing reads them until a person reviews them.
+
 `source` is `subject_default` or `description_reviewed`. Q2 in the survey
 (topics of lower interest) uses only `description_reviewed` tags for its
 preference score. Subject defaults are too broad to justify a negative signal.
