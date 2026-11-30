@@ -77,6 +77,8 @@ export function createApiClient(transport: Transport) {
     /** Saves the choices; `version` is the saved plan's (0 for the first save). */
     savePlan: (version: number, request: PlanRequest) =>
       call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
+    /** Adds a course to the saved plan in that term, only if the planner can place it there. */
+    addToPlan: (courseCode: string, term: string) => call<PlanResponse>({ method: "POST", path: "/api/plan/add", body: { courseCode, term } }),
     whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
 
     getRecommendations: () => call<RecommendationList>({ method: "GET", path: "/api/recommendations" }),

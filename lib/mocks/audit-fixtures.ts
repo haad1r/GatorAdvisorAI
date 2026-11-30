@@ -247,12 +247,23 @@ export const auditFixture: DegreeAudit = {
   program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
   recordVersion: 1,
   generatedAt: "2026-11-17T14:00:00Z",
-  credits: { earned: 31, inProgress: 13, required: 120, remaining: 76 },
+  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3 },
+  // Matches courseworkFixture: Fall 2025 and Spring 2026 passed; this term's courses aren't in the mock's list.
+  terms: [
+    { term: "Fall 2025", passed: 11, inProgress: 0 },
+    { term: "Spring 2026", passed: 11, inProgress: 0 },
+    { term: "Fall 2026", passed: 0, inProgress: 13 },
+  ],
   percentComplete: 26,
   gpa: [
     { kind: "overall", value: 3.35 },
     { kind: "major", value: 3.5 },
-    { kind: "upper_division", value: null, note: "No 3000-level or higher courses graded yet." },
+    // The engine's own wording, which is long; the summary layout has to hold it.
+    {
+      kind: "upper_division",
+      value: null,
+      note: 'Not computed: no catalog policy in the data defines the upper-division GPA, and program pages that use it don\'t agree (one says "all courses taken after the student earned 60 credits"; most give no definition).',
+    },
   ],
   requirements,
   sharedCourses: [

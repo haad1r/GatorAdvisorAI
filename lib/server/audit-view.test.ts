@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { getEngine } from "./engine"
 import { prepareRecord, type RecordInput } from "./academic-record"
-import { toDegreeAudit, toTrackingView } from "./audit-view"
+import { termCredits, toDegreeAudit, toTrackingView } from "./audit-view"
 
 const input: RecordInput = {
   userId: "user_test",
@@ -32,6 +32,14 @@ describe("toDegreeAudit", () => {
     expect(audit.credits.required).toBeGreaterThan(100)
     expect(audit.percentComplete).toBeGreaterThanOrEqual(0)
     expect(audit.percentComplete).toBeLessThanOrEqual(100)
+  })
+
+  it("says how many earned credits a requirement uses, so the numbers agree with the percentage", () => {
+    const { counted, countedInProgress, notCounted, earned, required } = audit.credits
+    expect(counted).toBeGreaterThanOrEqual(0)
+    expect(countedInProgress).toBeGreaterThanOrEqual(0)
+    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required) * 100)))
+    expect(notCounted).toBe(Math.max(0, earned - counted))
   })
 
   it("uses the screen's status words and categories", () => {
@@ -84,5 +92,34 @@ describe("toTrackingView", () => {
 
   it("is empty for a program with no tracking", () => {
     expect(toTrackingView({ ...engine.tracking(record), programs: [] }, "ugeng-cps_bscs")).toEqual({ milestones: [], nextDeadline: null })
+  })
+})
+
+describe("termCredits", () => {
+  const at = (season: "spring" | "summer" | "fall", year: number) => ({ season, year })
+  const attempt = (over: Record<string, unknown>) => ({ attemptId: "a", courseId: "mac2311", status: "completed", credits: 3, source: "uf", term: at("fall", 2025), grade: "A", ...over })
+  const record = (attempts: Record<string, unknown>[]) => ({ attempts }) as unknown as Parameters<typeof termCredits>[0]
+
+  it("counts passing grades by the engine's rule, per term, oldest first", () => {
+    const terms = termCredits(record([
+      attempt({ term: at("spring", 2026), credits: 4, grade: "B" }),
+      attempt({ credits: 4 }),
+      attempt({ grade: "D-" }),
+      attempt({ grade: "S", credits: 1 }),
+      attempt({ grade: "W" }),
+      attempt({ grade: "E" }),
+      attempt({ grade: "U", credits: 2 }),
+    ]))
+    expect(terms).toEqual([
+      { term: "Fall 2025", passed: 8, inProgress: 0 },
+      { term: "Spring 2026", passed: 4, inProgress: 0 },
+    ])
+  })
+
+  it("adds in-progress credits, counts ungraded transfer credit, and is unknown for an ungraded UF course", () => {
+    expect(termCredits(record([attempt({ status: "in_progress", grade: undefined, credits: 4, term: at("fall", 2026) })]))).toEqual([{ term: "Fall 2026", passed: 0, inProgress: 4 }])
+    expect(termCredits(record([attempt({ source: "transfer", grade: undefined })]))[0].passed).toBe(3)
+    expect(termCredits(record([attempt({}), attempt({ grade: undefined })]))[0].passed).toBeNull()
+    expect(termCredits(record([attempt({ term: undefined })]))).toEqual([])
   })
 })

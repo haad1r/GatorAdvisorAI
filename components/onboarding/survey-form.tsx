@@ -253,7 +253,7 @@ function TopicQuestion({
                       key={topic.value}
                       className={cn(
                         "relative inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs transition-colors select-none hover:bg-muted",
-                        "has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground",
+                        "has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground motion-reduce:transition-none",
                         "has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
                         "has-disabled:cursor-not-allowed has-disabled:border-dashed has-disabled:bg-transparent has-disabled:text-muted-foreground has-disabled:line-through has-disabled:hover:bg-transparent"
                       )}

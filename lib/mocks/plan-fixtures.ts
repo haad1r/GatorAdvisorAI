@@ -27,7 +27,9 @@ export function mockPlan(request: PlanRequest): PlanView {
   const locked = new Map(request.locks.map((l) => [l.courseCode, l.term]))
   const free = CATALOG.filter((c) => !locked.has(c.courseCode!))
   const out = terms.map((term) => {
-    const pinned = CATALOG.filter((c) => locked.get(c.courseCode!) === term).map((c) => ({ ...c, locked: true, why: "locked" as const }))
+    // A lock on a course outside this small catalog (e.g. added from Recommendations) is shown as a plain course.
+    const extra = request.locks.filter((l) => l.term === term && !CATALOG.some((c) => c.courseCode === l.courseCode)).map((l) => course(l.courseCode, "Added from recommendations"))
+    const pinned = [...CATALOG.filter((c) => locked.get(c.courseCode!) === term), ...extra].map((c) => ({ ...c, locked: true, why: "locked" as const }))
     const courses = [...pinned, ...free.splice(0, Math.max(0, Math.min(2, perTerm - pinned.length)))]
     return { term, credits: courses.length * 3, creditCap: request.creditCap, courses }
   })

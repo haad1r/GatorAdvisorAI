@@ -121,7 +121,8 @@ test("Settings opens the survey, and a retake is pre-filled with the last answer
 
 for (const theme of ["light", "dark"] as const) {
   test(`the survey step has no axe violations, including turned-off topics (${theme})`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme })
+    // Reduced motion, so axe measures the chips' final colours rather than a colour transition.
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" })
     await finishProfile(page)
     await topic(page, Q1, "AI & Data Science").check()
     await topic(page, Q2, "Politics & Law").check()

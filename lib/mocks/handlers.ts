@@ -237,6 +237,16 @@ export const routes: Record<string, Handler> = {
     return hasErrors(errors) ? invalid(errors) : ok(mockPlan(body as PlanRequest))
   },
 
+  "POST /api/plan/add": (body) => {
+    const { courseCode, term } = body as { courseCode: string; term: string }
+    const base = store.plan?.request ?? planDefaults
+    const request = { ...base, locks: [...base.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] }
+    const errors = validatePlanRequest(request)
+    if (hasErrors(errors)) return fail({ code: "VALIDATION_ERROR", message: errors.locks?.[0] ?? "That can't be added to your plan.", fieldErrors: errors })
+    store.plan = { version: (store.plan?.version ?? 0) + 1, request }
+    return routes["GET /api/plan"](undefined, new URLSearchParams())
+  },
+
   "PUT /api/plan": (body) => {
     const { version, ...request } = body as PlanRequest & { version: number }
     if (version !== (store.plan?.version ?? 0)) return fail({ code: "STALE_WRITE", message: "Your plan was changed somewhere else." })

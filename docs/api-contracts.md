@@ -416,6 +416,8 @@ Response:
 
 ### GET /api/audit
 
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade.
+
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
 
@@ -431,11 +433,19 @@ Response:
   "recordVersion": 1,
   "generatedAt": "2026-11-17T14:00:00Z",
   "credits": {
-    "earned": 31,
+    "earned": 34,
     "inProgress": 13,
     "required": 120,
-    "remaining": 76
+    "remaining": 76,
+    "counted": 31,
+    "countedInProgress": 13,
+    "notCounted": 3
   },
+  "terms": [
+    { "term": "Fall 2025", "passed": 11, "inProgress": 0 },
+    { "term": "Spring 2026", "passed": 11, "inProgress": 0 },
+    { "term": "Fall 2026", "passed": 0, "inProgress": 13 }
+  ],
   "percentComplete": 26,
   "gpa": [
     {
@@ -796,6 +806,11 @@ Request:
 ```
 
 Response: same shape as GET /api/plan.
+
+### POST /api/plan/add
+
+Body `{ "courseCode": "STA3032", "term": "Spring 2027" }`, from the Recommendations page. Adds the course to the student's saved choices as a lock in that term (starting from the defaults when nothing is saved), keeps their other choices, and asks the planner again. It saves only if the course lands in that term with no error for it; otherwise nothing changes and the message gives the planner's reason (e.g. "Prerequisite not met: …"). Warnings, such as prerequisites the catalog can't be read for, don't block it; the plan shows them. Returns the plan as `GET /api/plan` does.
+Errors: 401, 400 (bad course or term, or it can't go there), 404 (no profile or major), 409, 500.
 
 ### POST /api/plan/validate
 

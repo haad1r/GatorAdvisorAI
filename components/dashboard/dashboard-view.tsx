@@ -5,20 +5,20 @@ import Link from "next/link"
 import { cn } from "cn"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
+import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
-import type { Coursework, DegreeAudit, Profile } from "@/lib/api/types"
+import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { reviewCount } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 import { termOrder } from "@/lib/onboarding"
 import { daysToShow, formatTime, meetingsOn, mondayOf, todayInGainesville } from "@/lib/schedule"
-import { passedCredits, shortTerm, termForDate, termsBetween } from "@/lib/terms"
+import { shortTerm, termForDate, termsBetween } from "@/lib/terms"
 
 /*
  * Dashboard (#21): the student's path to graduation, what needs attention,
  * and today's classes. Nothing is predicted.
- * Top recommendations and "continue planning" are not on this screen yet.
  */
 export function DashboardView() {
   const [today] = React.useState(() => todayInGainesville())
@@ -28,6 +28,10 @@ export function DashboardView() {
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-14">
         <NextUpSection />
         <TodaySection today={today} />
+      </div>
+      <div className="grid gap-12 lg:grid-cols-2 lg:gap-14">
+        <TopRecommendations />
+        <ContinuePlanning />
       </div>
     </div>
   )
@@ -53,13 +57,20 @@ function SectionHead({ id, title, link }: { id: string; title: string; link?: { 
 
 /* ---------- path to graduation ---------- */
 
-type TermBar = { term: string; state: "done" | "now" | "planned"; credits: number | null }
+type TermBar = {
+  term: string
+  state: "done" | "now" | "planned"
+  credits: number | null
+  /** Future terms only: the saved plan's courses for it, or null when nothing is planned. */
+  plan: { credits: number; courses: string[] } | null
+}
 
 function PathSection({ today }: { today: string }) {
   const api = useApi()
   const profile = useLoad(React.useCallback(() => api.getProfile(), [api]))
   const audit = useLoad(React.useCallback(() => api.getAudit(), [api]))
-  const coursework = useLoad(React.useCallback(() => api.getCoursework(), [api]))
+  // Optional: without a saved plan the later bars just say "Not planned yet".
+  const plan = useLoad(React.useCallback(() => api.getPlan(), [api]))
 
   const failed = [profile, audit].find((l) => l.state.kind === "error")
   const heading = (
@@ -68,7 +79,6 @@ function PathSection({ today }: { today: string }) {
     </h2>
   )
 
-  // The summary doesn't wait on coursework, which only the chart needs.
   return (
     <section aria-labelledby="dash-path">
       {failed && failed.state.kind === "error" ? (
@@ -79,13 +89,7 @@ function PathSection({ today }: { today: string }) {
       ) : profile.state.kind === "ok" && audit.state.kind === "ok" ? (
         <div className="grid items-end gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-14">
           <PathSummary profile={profile.state.data} audit={audit.state.data} />
-          {coursework.state.kind === "ok" ? (
-            <TermTimeline bars={buildTermBars(profile.state.data, audit.state.data, coursework.state.data, today)} />
-          ) : coursework.state.kind === "error" ? (
-            <LoadFailed error={coursework.state.error} onRetry={coursework.retry} />
-          ) : (
-            <LoadingBlock />
-          )}
+          <TermTimeline bars={buildTermBars(profile.state.data, audit.state.data, plan.state.kind === "ok" ? plan.state.data : null, today)} />
         </div>
       ) : (
         <>
@@ -116,13 +120,20 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
           </Link>
         </p>
       )}
-      <div className="text-[15px] text-muted-foreground">
+      <div className="flex flex-col gap-0.5 text-[15px] text-muted-foreground">
+        {/* All from the audit: counted / required is the percentage, so the numbers agree. */}
         <p>
-          <span className="font-semibold text-foreground">{credits.earned}</span> of {credits.required} credits earned
+          <span className="font-semibold text-foreground">{credits.counted}</span> of {credits.required} requirement credits done
         </p>
         <p>
-          {audit.percentComplete}% complete · {credits.inProgress} in progress · {credits.remaining} to go
+          {audit.percentComplete}% · {credits.countedInProgress} more in progress · {credits.remaining} still needed
         </p>
+        {credits.notCounted > 0 && (
+          <p className="max-w-md text-sm">
+            You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by a requirement yet, such as extra transfer,
+            exam or elective credit.
+          </p>
+        )}
         {/* The top bar hides the program on phones. */}
         <p className="sm:hidden">
           {audit.program.name} · {audit.program.catalogYear} catalog
@@ -137,47 +148,57 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
 
 /**
  * One bar per term from the student's first term to their expected graduation.
- * Past terms: credits passed, from their coursework (exam credit has no term,
+ * Past terms: credits passed, from the audit's per-term totals (exam credit has no term,
  * so it is left out). This term: the audit's in-progress credits. Later terms:
  * an empty slot, never a guessed number.
  */
-function buildTermBars(profile: Profile, audit: DegreeAudit, coursework: Coursework, today: string): TermBar[] {
-  const summers = coursework.rows.flatMap((r) => (r.term?.startsWith("Summer") ? [r.term] : []))
+function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse | null, today: string): TermBar[] {
+  const planned = new Map((plan?.plan?.terms ?? []).map((t) => [t.term, { credits: t.credits, courses: t.courses.map((c) => (c.courseCode ? formatCourseCode(c.courseCode) : c.label)) }]))
+  const credits = new Map(audit.terms.map((t) => [t.term, t]))
+  const summers = audit.terms.flatMap((t) => (t.term.startsWith("Summer") ? [t.term] : []))
   const terms = termsBetween(profile.entryTerm, profile.expectedGraduation, summers)
   const now = termOrder(termForDate(today))
   if (now == null) return []
 
   return terms.map((term) => {
     const order = termOrder(term)!
-    if (order < now) return { term, state: "done", credits: passedCredits(coursework.rows, term) }
-    if (order === now) return { term, state: "now", credits: audit.credits.inProgress }
-    return { term, state: "planned", credits: null }
+    // From the API (#49): passed credits per term; a term with no courses passed nothing.
+    if (order < now) return { term, state: "done", credits: credits.has(term) ? credits.get(term)!.passed : 0, plan: null }
+    if (order === now) return { term, state: "now", credits: audit.credits.inProgress, plan: null }
+    return { term, state: "planned", credits: null, plan: planned.get(term) ?? null }
   })
 }
 
 function TermTimeline({ bars }: { bars: TermBar[] }) {
   if (bars.length === 0) return null
-  const scale = Math.max(18, ...bars.map((b) => b.credits ?? 0))
+  const scale = Math.max(18, ...bars.map((b) => b.credits ?? b.plan?.credits ?? 0))
   const first = bars[0].term
   const last = bars[bars.length - 1].term
 
-  /* Bars share the width, so every term fits without sideways scrolling. */
+  /* Bars share the width, so every term fits without sideways scrolling. Each one shows its details on hover, focus or tap. */
   return (
     <ol aria-label={`Your terms, ${first} to ${last}`} className="flex min-w-0 items-end gap-1 sm:gap-2">
-      {bars.map((b) => {
+      {bars.map((b, i) => {
         const unknown = b.state === "done" && b.credits == null
+        const height = b.state === "planned" ? b.plan?.credits : unknown ? null : b.credits
+        const side = i < bars.length / 2 ? "left-0" : "right-0"
         return (
-          <li key={b.term} className="flex min-w-0 flex-1 flex-col items-stretch gap-2.5">
-            <div aria-hidden="true" className="flex h-32 items-end sm:h-36">
+          <li key={b.term} className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5">
+            <div
+              tabIndex={0}
+              role="img"
+              aria-label={termDescription(b)}
+              className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-36"
+            >
               <div
                 className={cn(
-                  "w-full rounded-md",
+                  "w-full rounded-md transition-[transform,filter] duration-200 ease-out group-hover:-translate-y-1 group-hover:brightness-110 group-focus-within:-translate-y-1 group-focus-within:brightness-110 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0",
                   b.state === "done" && !unknown && "bg-track-done",
                   b.state === "now" && "bg-primary",
-                  b.state === "planned" && "h-full bg-track",
+                  b.state === "planned" && (b.plan ? "border-2 border-dashed border-primary/60 bg-primary/15" : "h-full bg-track"),
                   unknown && "flex h-full items-center justify-center border border-dashed border-input text-sm text-muted-foreground"
                 )}
-                style={b.state === "planned" || unknown ? undefined : { height: `${Math.max(4, ((b.credits ?? 0) / scale) * 100)}%` }}
+                style={height == null || (b.state === "planned" && !b.plan) ? undefined : { height: `${Math.max(4, (height / scale) * 100)}%` }}
               >
                 {unknown ? "?" : null}
               </div>
@@ -188,7 +209,16 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
             >
               {b.state === "now" ? "Now" : shortTerm(b.term)}
             </span>
-            <span className="sr-only">{termDescription(b)}</span>
+            <div
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 motion-reduce:transition-none",
+                side
+              )}
+            >
+              <p className="font-semibold">{b.term}</p>
+              <p className="text-muted-foreground">{termDetail(b)}</p>
+            </div>
           </li>
         )
       })}
@@ -196,10 +226,16 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
   )
 }
 
+function termDetail(b: TermBar) {
+  if (b.state === "done") return b.credits == null ? "Credits unknown: a grade is missing." : `${b.credits} credits passed`
+  if (b.state === "now") return `This term: ${b.credits} credits in progress`
+  if (!b.plan) return "Not planned yet"
+  const courses = b.plan.courses.slice(0, 4).join(", ")
+  return `${b.plan.credits} credits planned${courses ? `: ${courses}${b.plan.courses.length > 4 ? ", …" : ""}` : ""}`
+}
+
 function termDescription(b: TermBar) {
-  if (b.state === "done") return b.credits == null ? `${b.term}: credits unknown, a grade is missing.` : `${b.term}: ${b.credits} credits passed.`
-  if (b.state === "now") return `${b.term}, this term: ${b.credits} credits in progress.`
-  return `${b.term}: planned.`
+  return `${b.term}: ${termDetail(b)}.`
 }
 
 /* ---------- next up ---------- */

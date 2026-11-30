@@ -5,18 +5,19 @@ import { LoadingBlock } from "@/components/feedback/loading-block";
 import { StatusBadge } from "@/components/feedback/status-badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { CalendarDemo } from "./calendar-demo";
+import { ComponentsDemo } from "./components-demo";
 import { DialogDemo } from "./dialog-demo";
 
 export default function PreviewPage() {
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-lg flex-col gap-8 p-8">
+    <main className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-8 p-8">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">Component preview</h1>
         <ThemeToggle />
       </div>
       <p className="text-sm text-muted-foreground">
-        Static examples of shared loading, empty, error, and status UI. Not
-        wired to APIs or sign-in.
+        Shared components from the #21 list with their loading, empty, error and
+        status states, on the mock data. Not wired to sign-in.
       </p>
 
       <ApiStatesDemo />
@@ -24,6 +25,8 @@ export default function PreviewPage() {
       <DialogDemo />
 
       <CalendarDemo />
+
+      <ComponentsDemo />
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium">Status</h2>
