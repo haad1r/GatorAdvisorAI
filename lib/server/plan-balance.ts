@@ -37,6 +37,8 @@ export type Balanced = {
   earliest: Term | null
   /** Ways to make an infeasible plan fit; null when it fits. */
   suggestions: Suggestions | null
+  /** Blockers no choice here can fix (a Critical Tracking milestone already missed). */
+  standing: string[]
 }
 
 type Planner = Pick<AcademicEngine, "generatePlan" | "validatePlan" | "catalog">
@@ -279,9 +281,10 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const goal = mode === "earliest" && soonest ? soonest : target
     const steps = !shape.summer ? [0] : mode === "earliest" && soonest ? [LIGHT_SUMMER] : SUMMER_STEPS
     const balanced = balance(shape, goal, steps, smooth)
-    if (balanced && fitsFor(shape)(balanced)) return { plan: asFitting(balanced), earliest: soonest, suggestions: null }
+    const fixed = [...standing(shape)]
+    if (balanced && fitsFor(shape)(balanced)) return { plan: asFitting(balanced), earliest: soonest, suggestions: null, standing: fixed }
     const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[steps.length - 1] })
-    return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest) }
+    return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest), standing: fixed }
   }
 
   return { plan, earliest }

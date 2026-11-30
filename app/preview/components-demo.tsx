@@ -9,7 +9,7 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { PageHeader, subtitleClass, titleClass } from "@/components/nav/page-header"
 import { CourseCard } from "@/components/courses/course-search"
-import { PlanResult } from "@/components/plan/plan-view"
+import { PlanYears } from "@/components/plan/plan-years"
 import { RecommendationCard, RecommendationNotices } from "@/components/recommendations/recommendations-view"
 import { Button } from "@/components/ui/button"
 import type { AdvisorMeta, ApiErrorCode, ChatMessage, CourseSummary } from "@/lib/api/types"
@@ -157,7 +157,7 @@ export function ComponentsDemo() {
       </Block>
 
       <Block title="Term column (plan)">
-        <PlanResult plan={{ ...plan, terms: plan.terms.slice(0, 1) }} busy={false} onLock={noop} onUnlock={noop} />
+        <PlanYears plan={{ ...plan, terms: plan.terms.slice(0, 2) }} />
         <States name="Term column" emptyState={empty("No plan yet", "Choose when you want to graduate, then build your plan.")} />
       </Block>
 

@@ -94,7 +94,7 @@ describe("plan routes", () => {
     expect(view.room).toBeGreaterThanOrEqual(0)
     expect(view.checks.some((c) => c.code === "placeholder")).toBe(true)
     // This student's semester 1 milestone has passed: it's reported, but planning goes on around it.
-    expect(view.checks.some((c) => c.code === "deadline_unreachable" && c.severity === "error")).toBe(true)
+    expect(view.checks.some((c) => c.code === "tracking_missed" && c.severity === "error")).toBe(true)
     expect(view.checks.some((c) => c.code === "offering_unconfirmed" && c.severity !== "info")).toBe(false)
     const keyCourse = view.terms.flatMap((t) => t.courses).find((c) => c.courseCode === "COP3502C")
     expect(keyCourse?.unlocks).toBeGreaterThan(3)

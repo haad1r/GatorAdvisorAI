@@ -73,6 +73,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, programI
       earliest: result.earliest,
       suggestions: result.suggestions,
       held: held(record),
+      standing: result.standing,
     })
     return { plan: result.plan, view }
   } catch {

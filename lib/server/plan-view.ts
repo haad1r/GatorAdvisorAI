@@ -40,6 +40,8 @@ export type PlanContext = {
   suggestions: Suggestions | null
   /** Courses the student already has, never offered as a swap. */
   held: Set<string>
+  /** Blocker messages no choice can fix, reported as "tracking_missed". */
+  standing?: string[]
 }
 
 const POOL_OPTIONS = 25
@@ -85,7 +87,7 @@ function swapOptions(plan: Plan, catalog: Catalog, courseId: string, slotIds: st
     .map((id) => ({ courseCode: code(id), title: catalog.courses[id]?.name ?? null }))
 }
 
-function checksOf(plan: Plan, check: PlanCheck | null): PlanCheckItem[] {
+function checksOf(plan: Plan, check: PlanCheck | null, standing: Set<string>): PlanCheckItem[] {
   const items: PlanCheckItem[] = []
   const seen = new Set<string>()
   const add = (i: PlanCheckItem) => {
@@ -93,7 +95,7 @@ function checksOf(plan: Plan, check: PlanCheck | null): PlanCheckItem[] {
     seen.add(i.message)
     items.push(i)
   }
-  for (const b of plan.blockers) add({ code: b.code, severity: "error", message: b.message, term: null, courseCodes: (b.courseIds ?? []).map(code) })
+  for (const b of plan.blockers) add({ code: standing.has(b.message) ? "tracking_missed" : b.code, severity: "error", message: b.message, term: null, courseCodes: (b.courseIds ?? []).map(code) })
   for (const i of check?.issues ?? [])
     // Every course in an unpublished term gets this; the assumptions say it once.
     if (i.code !== "offering_unconfirmed")
@@ -136,7 +138,8 @@ export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog
         locked: c.locked,
         offering: c.offering,
         deadline: c.deadline ? termName(c.deadline) : null,
-        notes: c.notes.map((n) => n.message),
+        // "Might not be offered" is true of every future term; the plan's assumptions say it once.
+        notes: unique(c.notes.filter((n) => n.code !== "offering_unconfirmed").map((n) => n.message)),
         unlocks: c.courseId ? (unlocks.get(c.courseId) ?? 0) : 0,
         options: c.courseId ? swapOptions(plan, catalog, c.courseId, c.slotIds, taken) : [],
         takeWith: c.courseId
@@ -165,7 +168,7 @@ export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog
       summer: context.suggestions.summer,
     },
     room,
-    checks: checksOf(plan, check),
+    checks: checksOf(plan, check, new Set(context.standing ?? [])),
   }
 }
 
