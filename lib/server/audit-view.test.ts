@@ -34,6 +34,14 @@ describe("toDegreeAudit", () => {
     expect(audit.percentComplete).toBeLessThanOrEqual(100)
   })
 
+  it("says how many earned credits a requirement uses, so the numbers agree with the percentage", () => {
+    const { counted, countedInProgress, notCounted, earned, required } = audit.credits
+    expect(counted).toBeGreaterThanOrEqual(0)
+    expect(countedInProgress).toBeGreaterThanOrEqual(0)
+    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required) * 100)))
+    expect(notCounted).toBe(Math.max(0, earned - counted))
+  })
+
   it("uses the screen's status words and categories", () => {
     const statuses = new Set(audit.requirements.map((r) => r.status))
     for (const s of statuses) expect(["met", "in_progress", "not_met", "unknown"]).toContain(s)

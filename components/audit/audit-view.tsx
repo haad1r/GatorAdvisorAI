@@ -148,7 +148,7 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
   const programs = useLoad(React.useCallback(() => api.getPrograms(), [api]))
   const degree = programs.state.kind === "ok" ? programs.state.data.programs.find((p) => p.id === audit.program.id)?.degree : null
   // In-progress credits as a share of the bar, after the earned part.
-  const inProgressShare = credits.required > 0 ? Math.round((credits.inProgress / credits.required) * 100) : 0
+  const inProgressShare = credits.required > 0 ? Math.round((credits.countedInProgress / credits.required) * 100) : 0
   return (
     <section aria-labelledby="audit-summary" className="grid items-end gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16">
       <div className="flex flex-col gap-5">
@@ -163,13 +163,19 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
           </p>
         </div>
         <p className="flex flex-wrap items-baseline gap-x-3">
-          <span className="text-5xl leading-none font-semibold tracking-[-0.04em] sm:text-6xl">{credits.earned}</span>
-          <span className="text-lg text-muted-foreground">of {credits.required} credits</span>
+          <span className="text-5xl leading-none font-semibold tracking-[-0.04em] sm:text-6xl">{credits.counted}</span>
+          <span className="text-lg text-muted-foreground">of {credits.required} requirement credits done</span>
         </p>
         <ProgressBar percent={audit.percentComplete} inProgress={inProgressShare} label="Degree progress" showLabel={false} />
         <p className="text-sm text-muted-foreground">
-          {credits.inProgress} in progress · {credits.remaining} to go
+          {audit.percentComplete}% · {credits.countedInProgress} more in progress · {credits.remaining} still needed
         </p>
+        {credits.notCounted > 0 && (
+          <p className="max-w-prose text-sm text-muted-foreground">
+            You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by any requirement below, such as extra
+            transfer, exam or elective credit.
+          </p>
+        )}
       </div>
 
       <dl className="flex flex-wrap gap-x-10 gap-y-4">

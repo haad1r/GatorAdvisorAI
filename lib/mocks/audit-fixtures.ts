@@ -247,7 +247,7 @@ export const auditFixture: DegreeAudit = {
   program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
   recordVersion: 1,
   generatedAt: "2026-11-17T14:00:00Z",
-  credits: { earned: 31, inProgress: 13, required: 120, remaining: 76 },
+  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3 },
   percentComplete: 26,
   gpa: [
     { kind: "overall", value: 3.35 },

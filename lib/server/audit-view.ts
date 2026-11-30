@@ -103,6 +103,10 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       inProgress: audit.credits.inProgress,
       required: required ?? 0,
       remaining: remaining ?? 0,
+      counted: program.totals.completed.credits,
+      countedInProgress: program.totals.inProgress.credits,
+      // A course shared by two requirements counts in each, so this can't go below 0.
+      notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
     },
     percentComplete: required ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
     gpa: program.gpa.flatMap((g) => {
