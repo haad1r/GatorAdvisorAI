@@ -141,9 +141,10 @@ function Notices({ list }: { list: RecommendationList }) {
     ...list.caveats,
     "A recommendation doesn't register or plan a course. Confirm your choices with your advisor.",
   ].filter((n): n is string => !!n)
+  const heading = React.useId()
   return (
-    <section aria-labelledby="about-list" className="rounded-xl bg-muted px-5 py-4">
-      <h2 id="about-list" className="text-sm font-semibold">
+    <section aria-labelledby={heading} className="rounded-xl bg-muted px-5 py-4">
+      <h2 id={heading} className="text-sm font-semibold">
         About this list
       </h2>
       <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
@@ -348,4 +349,4 @@ function Card({
 }
 
 /* Shown on /preview. */
-export { Card as RecommendationCard }
+export { Card as RecommendationCard, Notices as RecommendationNotices }
