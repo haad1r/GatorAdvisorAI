@@ -11,7 +11,7 @@ Route groups in brackets do not appear in the URL. `/sign-in`, `/sign-up`, and `
 | Path | File | What it is now | Owner |
 | --- | --- | --- | --- |
 | `/` | `app/(app)/page.tsx` | Redirects to `/dashboard`. | Braydin |
-| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. `/recommendations` is an `EmptyState` placeholder; the rest are built, with real routes behind them (see the live/mocked table below). | Owners per #21 |
+| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. All of them are built, with real routes behind them (see the live/mocked table below). | Owners per #21 |
 | `/preview` | `app/preview/page.tsx` | Gallery of loading, empty, error, and status states, plus a mock API demo. Always uses the mocks, never a real backend, and needs no sign-in. | Braydin |
 | `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`. A redirect here is not access control. | Zain |
 | `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Clerk `<SignUp />`. | Zain |
@@ -211,6 +211,6 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
 | `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times, and a registration check on a saved schedule. | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
-| `/api/recommendations` | No screen yet (#11) | Storage only |
+| `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
 | `/api/conversations` | Advisor (`components/advisor/`, #10); answers need `GEMINI_API_KEY`, see [advisor/setup.md](advisor/setup.md) | Yes |
-| `/api/survey` | Survey (#39, Zain) | Yes. Checks every answer with `validateSurvey()` (`lib/survey.ts`). |
+| `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Answers are checked against the option lists (`validateSurvey()` in `lib/survey.ts`). |

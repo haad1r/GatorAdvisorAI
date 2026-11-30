@@ -1,0 +1,380 @@
+"""Inputs for the experiment runner: export rows, scorer inputs and the data gate.
+
+Reads local files only. See docs/ml/experiment-runner.md for the provisional
+choices made here and the questions still open for the ML lead.
+"""
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from synthetic_dataset import prepare, split_user, validate_features
+
+ML = Path(__file__).resolve().parent
+ROOT = ML.parent
+INPUTS_SCHEMA = "eval_inputs_provisional_v0"
+SURVEY_VERSION = "survey_v1"
+INTEREST_LIST_VERSION = "interests_v1"
+EVENTS = ("shown", "liked", "disliked", "not_interested", "added_to_plan")
+ELIGIBILITY = ("eligible", "eligible_pending", "ineligible", "unknown")
+CANDIDATE_ELIGIBILITY = ("eligible", "eligible_pending")
+SURVEY_KEYS = {"interests", "lower_interest_topics", "major_scope", "course_level",
+               "requirement_progress", "exploration_mode"}
+
+
+def run_node(script: str, payload):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node.js 22.18 or newer is required")
+    process = subprocess.run([node, str(ML / script)], input=json.dumps(payload), capture_output=True,
+                             text=True, encoding="utf-8", timeout=300, cwd=ROOT)
+    if process.returncode:
+        raise RuntimeError(f"{script} failed: {process.stderr.strip()[-2000:]}")
+    return json.loads(process.stdout)
+
+
+def export_fields() -> list[str]:
+    """Field names produced by the real export script, asked of the script itself."""
+    return list(run_node("export_rows.mjs", [{
+        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v2",
+        "survey_version": None, "interest_list_version": None, "record_version": 0, "request_id": None,
+        "position": None, "created_at": "2026-01-01T00:00:00Z"}])[0])
+
+
+def parse_time(value: str) -> datetime:
+    timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("timestamps must be timezone-aware")
+    return timestamp
+
+
+def read_events(text: str, fields: list[str]) -> list[dict]:
+    """Parse the JSONL export strictly: a changed format must stop the run."""
+    rows = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if not isinstance(row, dict) or set(row) != set(fields):
+            raise ValueError(f"export line {number} does not match the export script's fields")
+        for name in ("student", "course_code", "event", "scoring_version", "created_at"):
+            if not isinstance(row[name], str) or not row[name]:
+                raise ValueError(f"export line {number}: {name} must be a nonempty string")
+        if row["list_id"] is not None and not isinstance(row["list_id"], str):
+            raise ValueError(f"export line {number}: list_id must be a string or null")
+        if row["snapshot"] is not None and not isinstance(row["snapshot"], dict):
+            raise ValueError(f"export line {number}: snapshot must be an object or null")
+        if row["event"] not in EVENTS:
+            raise ValueError(f"export line {number}: unknown event")
+        parse_time(row["created_at"])
+        rows.append(row)
+    return rows
+
+
+def inputs_from_events(events: list[dict]) -> dict | None:
+    """Scorer inputs from the snapshots captured with each impression.
+
+    The candidate pool is then only the courses the student was shown. A request
+    whose rows disagree about the survey or versions gets no inputs, so it is
+    counted as excluded. None when the export holds no snapshot at all.
+    """
+    grouped: dict[tuple, dict] = {}
+    for row in events:
+        if row["event"] == "shown" and row["request_id"] is not None and row["snapshot"] is not None:
+            grouped.setdefault((row["student"], row["request_id"]), {}).setdefault(row["course_code"], row["snapshot"])
+    flags = {"yes": True, "no": False, "unknown": None}
+    requests, tag_versions = [], set()
+    for (student, request_id), courses in sorted(grouped.items()):
+        shared = {json.dumps([s.get(n) for n in ("version", "feature_version", "tag_version", "survey")], sort_keys=True)
+                  for s in courses.values()}
+        if len(shared) != 1:
+            continue
+        first = next(iter(courses.values()))
+        tag_versions.add(first["tag_version"])
+        requests.append({"student": student, "request_id": request_id, "survey": first["survey"], "courses": [
+            {"course_code": code, "level": s["level"], "tags": s["tags"],
+             "fills_requirement": flags[s["fills_requirement"]], "fills_major_slot": flags[s["fills_major_slot"]],
+             "eligibility": s["eligibility"], "features": s["features"]}
+            for code, s in sorted(courses.items())]})
+    if not requests:
+        return None
+    synthetic = all(row["course_code"].startswith("SYN") for row in events)
+    return {"schema": INPUTS_SCHEMA, "data": "synthetic" if synthetic else "real",
+            "tag_version": ",".join(sorted(tag_versions)), "requests": requests}
+
+
+def read_inputs(text: str) -> dict:
+    """Parse the provisional per-request scorer inputs the export does not carry."""
+    value = json.loads(text)
+    if value.get("schema") != INPUTS_SCHEMA or value.get("data") not in ("real", "synthetic"):
+        raise ValueError(f"inputs need schema {INPUTS_SCHEMA} and data real or synthetic")
+    if not isinstance(value.get("tag_version"), str) or not isinstance(value.get("requests"), list):
+        raise ValueError("inputs need tag_version and a requests array")
+    return value
+
+
+def valid_snapshot(request: dict) -> bool:
+    try:
+        survey, courses = request["survey"], request["courses"]
+        if not isinstance(survey, dict) or set(survey) - SURVEY_KEYS:
+            return False
+        if set(survey.get("interests", [])) & set(survey.get("lower_interest_topics", [])):
+            return False
+        codes = [course["course_code"] for course in courses]
+        if not codes or len(codes) != len(set(codes)):
+            return False
+        for course in courses:
+            if course["level"] not in ("intro", "advanced") or course["eligibility"] not in ELIGIBILITY:
+                return False
+            if any(course[name] not in (True, False, None) for name in ("fills_major_slot", "fills_requirement")):
+                return False
+            interests = [tag["interest"] for tag in course["tags"]]
+            if len(interests) != len(set(interests)):
+                return False
+            if any(tag["source"] not in ("subject_default", "description_reviewed") for tag in course["tags"]):
+                return False
+            validate_features(course["features"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def synthetic_status(events: list[dict], inputs: dict | None) -> tuple[bool, bool]:
+    """(wholly synthetic, any synthetic marker).
+
+    Only wholly synthetic data may be scored as a mechanics check. A mix, or a
+    "synthetic" label on real course codes, is treated as real data that fails
+    the gate, so relabeling an input cannot unlock real-data metrics.
+    """
+    declared = bool(inputs and inputs["data"] == "synthetic")
+    marked = [row["course_code"].startswith("SYN") for row in events]
+    return declared and bool(marked) and all(marked), declared or any(marked)
+
+
+def parse_gate_decision(text: str) -> dict:
+    """The decision block from docs/ml/data-sufficiency.md."""
+    names = {"gate decision": "decision", "date": "date", "export schema version": "export_schema_version",
+             "dataset version": "dataset_version", "ryan": "ryan", "notes": "notes"}
+    result = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        name = names.get(key.strip().lower())
+        if separator and name:
+            if name in result:
+                raise ValueError("gate decision file must hold exactly one decision")
+            result[name] = value.strip()
+    return result
+
+
+def measure(events: list[dict], config: dict) -> dict:
+    labeled = set(config["labels"]["positive"]) | set(config["labels"]["negative"])
+    shown = [row for row in events if row["event"] == "shown"]
+    times = [parse_time(row["created_at"]) for row in shown]
+    keys = [(row["student"], row["request_id"], row["course_code"], row["event"])
+            for row in events if row["request_id"] is not None]
+    versions: dict[str, int] = {}
+    for row in shown:
+        versions[row["scoring_version"]] = versions.get(row["scoring_version"], 0) + 1
+    return {
+        "event_rows": len(events),
+        "span_days": (max(times) - min(times)).total_seconds() / 86400 if times else 0.0,
+        "users_with_impression": len({row["student"] for row in shown}),
+        "users_with_feedback": len({row["student"] for row in events if row["event"] in labeled}),
+        "impressions_per_scoring_version": dict(sorted(versions.items())),
+        "duplicate_event_rows": len(keys) - len(set(keys)),
+        "impressions_without_position": sum(row["position"] is None for row in shown),
+        "impressions_without_snapshot": sum(row["snapshot"] is None for row in shown),
+        "impressions_without_survey_version": sum(row["survey_version"] is None for row in shown),
+        "impressions_without_interest_list_version": sum(row["interest_list_version"] is None for row in shown),
+    }
+
+
+def evaluate_gate(measured: dict | None, inputs: dict | None, decision: dict | None,
+                  dataset_version: str | None, config: dict, any_synthetic: bool) -> dict:
+    """PASS needs Ryan's recorded decision AND the measurable draft criteria.
+
+    Meeting the numbers never passes the gate by itself, and a recorded PASS
+    does not override numbers that are visibly short.
+    """
+    access, shortfalls = [], []
+    if any_synthetic:
+        shortfalls.append("data is synthetic or contains synthetic markers; it does not satisfy the gate")
+    if measured is None:
+        access.append("no event export supplied")
+    if inputs is None:
+        access.append("no scorer inputs: the export holds no captured snapshots and no inputs file was supplied")
+    if not dataset_version:
+        access.append("no pinned dataset version")
+    if decision is None:
+        access.append("no gate decision from Ryan supplied")
+    else:
+        status = decision.get("decision", "")
+        if status != "PASS":
+            (access if status.startswith("BLOCKED") else shortfalls).append(
+                f"recorded gate decision is {status or 'missing'}")
+        for name in ("date", "export_schema_version", "dataset_version", "ryan"):
+            if not decision.get(name):
+                access.append(f"gate decision is missing {name}")
+        if decision.get("dataset_version") and decision["dataset_version"] != dataset_version:
+            access.append("gate decision is for a different dataset version")
+    if measured is not None:
+        thresholds = config["gate_draft_thresholds"]
+        for measured_name, threshold_name in (("span_days", "min_span_days"),
+                                              ("users_with_impression", "min_users_with_impression"),
+                                              ("users_with_feedback", "min_users_with_feedback")):
+            if measured[measured_name] < thresholds[threshold_name]:
+                shortfalls.append(f"{measured_name} {measured[measured_name]:.4g} is below {thresholds[threshold_name]}")
+        if measured["duplicate_event_rows"]:
+            shortfalls.append("export contains duplicate event rows (idempotency check)")
+    status = "BLOCKED (access)" if access else "FAIL" if shortfalls else "PASS"
+    return {"status": status, "reasons": access + shortfalls, "measured": measured, "decision": decision,
+            "draft_thresholds": config["gate_draft_thresholds"]}
+
+
+def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: datetime) -> dict:
+    """Join the export to its scorer inputs, label, filter and split.
+
+    Everything dropped is counted in `excluded`.
+    """
+    excluded: dict[str, int] = {}
+
+    def drop(reason: str, count: int = 1):
+        excluded[reason] = excluded.get(reason, 0) + count
+
+    positive, negative = set(config["labels"]["positive"]), set(config["labels"]["negative"])
+    unique: dict[tuple, dict] = {}
+    for row in events:
+        if row["request_id"] is None:
+            drop("event_without_request_id")
+            continue
+        key = (row["student"], row["request_id"], row["course_code"], row["event"])
+        if key in unique:
+            drop("duplicate_event_row")
+            continue
+        unique[key] = row
+
+    shown: dict[tuple, dict] = {}
+    for (student, request_id, course, event), row in unique.items():
+        if event == "shown":
+            shown.setdefault((student, request_id), {})[course] = row
+
+    labels: dict[tuple, list[dict]] = {}
+    for (student, request_id, course, event), row in unique.items():
+        if event not in positive | negative:
+            continue
+        # The app sends feedback under a new request_id and names the list it was about.
+        listed = row["list_id"] or request_id
+        impression = shown.get((student, listed), {}).get(course)
+        if impression is None:
+            drop("feedback_without_matching_impression")
+        elif parse_time(row["created_at"]) < parse_time(impression["created_at"]):
+            drop("feedback_predates_impression")
+        else:
+            labels.setdefault((student, listed, course), []).append(row)
+
+    snapshots = {}
+    for request in inputs["requests"]:
+        key = (request.get("student"), request.get("request_id"))
+        if key in snapshots:
+            raise ValueError("inputs repeat a request")
+        snapshots[key] = request
+
+    history: dict[str, list[tuple]] = {}
+    for row in events:
+        history.setdefault(row["student"], []).append(
+            (parse_time(row["created_at"]), row["request_id"], row["course_code"], row["event"]))
+    for entries in history.values():
+        entries.sort(key=lambda entry: (entry[0], entry[1] or "", entry[2], entry[3]))
+
+    requests, prepared = [], []
+    for (student, request_id), impressions in sorted(shown.items()):
+        snapshot = snapshots.get((student, request_id))
+        if snapshot is None:
+            drop("request_without_scorer_inputs")
+            continue
+        if not valid_snapshot(snapshot):
+            drop("request_with_invalid_scorer_inputs")
+            continue
+        pool = {course["course_code"]: course for course in snapshot["courses"]}
+        if set(impressions) - set(pool):
+            drop("request_with_shown_course_missing_from_inputs")
+            continue
+        first = next(iter(impressions.values()))
+        names = ("scoring_version", "survey_version", "interest_list_version")
+        if any(len({row[name] for row in impressions.values()}) != 1 for name in names):
+            drop("request_with_mixed_versions")
+            continue
+        if first["survey_version"] not in (None, SURVEY_VERSION) or \
+                first["interest_list_version"] not in (None, INTEREST_LIST_VERSION) or \
+                (snapshot["survey"] and first["survey_version"] is None):
+            drop("request_with_unsupported_or_missing_versions")
+            continue
+        at = min(parse_time(row["created_at"]) for row in impressions.values())
+
+        # Mirrors dismissedCourses(): the latest word before this request wins.
+        latest, has_history = {}, False
+        for when, other_request, course, event in history[student]:
+            if when < at and other_request != request_id:
+                has_history = True
+                if event in ("not_interested", "liked", "added_to_plan"):
+                    latest[course] = event
+        dismissed = {course for course, event in latest.items() if event == "not_interested"}
+
+        candidates = [course for code, course in sorted(pool.items())
+                      if course["eligibility"] in CANDIDATE_ELIGIBILITY and code not in dismissed]
+        drop("pool_course_not_eligible", sum(c["eligibility"] not in CANDIDATE_ELIGIBILITY for c in pool.values()))
+        drop("pool_course_dismissed", len(dismissed & set(pool)))
+        if not candidates:
+            drop("request_with_no_candidates")
+            continue
+        kept = {course["course_code"] for course in candidates}
+
+        item_labels = {}
+        for course in sorted(impressions):
+            feedback = labels.get((student, request_id, course), [])
+            values = {1 if row["event"] in positive else 0 for row in feedback}
+            if len(values) > 1:
+                drop("conflicting_labels")
+            elif values and course not in kept:
+                drop("label_on_filtered_course")
+            elif values:
+                value = values.pop()
+                item_labels[course] = value
+                chosen = min(feedback, key=lambda row: (parse_time(row["created_at"]), row["event"]))
+                impression_id = json.dumps([student, request_id, course])
+                prepared.append({"event_id": impression_id, "kind": "impression", "user_id": student,
+                                 "course_id": course, "request_id": json.dumps([student, request_id]),
+                                 "at": impressions[course]["created_at"],
+                                 "position": impressions[course]["position"],
+                                 "scoring_version": impressions[course]["scoring_version"],
+                                 "features": pool[course]["features"]})
+                prepared.append({"event_id": impression_id + "#label", "impression_id": impression_id,
+                                 "kind": "like" if value else "dislike", "user_id": student,
+                                 "course_id": course, "at": chosen["created_at"]})
+
+        survey = snapshot["survey"]
+        requests.append({
+            "request_key": json.dumps([student, request_id]),
+            "public_id": hashlib.sha256(json.dumps([student, request_id]).encode()).hexdigest()[:12],
+            "student": student, "at": at, "partition": split_user(student), "survey": survey,
+            "candidates": candidates, "labels": item_labels,
+            "served": [{"course_code": code, "position": row["position"],
+                        "eligibility": pool[code]["eligibility"], "dismissed": code in dismissed}
+                       for code, row in sorted(impressions.items())],
+            "no_survey": not survey, "no_history": not has_history,
+            "scoring_version": first["scoring_version"], "survey_version": first["survey_version"],
+            "interest_list_version": first["interest_list_version"],
+        })
+
+    # prepare() owns the leakage rules: train users before T, held-out users after T.
+    rows = prepare(prepared, cutoff)
+    return {
+        "train_rows": [row for row in rows if row["partition"] == "train"],
+        "test_rows": [row for row in rows if row["partition"] == "test"],
+        "test_requests": [r for r in requests if r["partition"] == "test" and r["at"] >= cutoff],
+        "excluded": dict(sorted((key, value) for key, value in excluded.items() if value)),
+    }

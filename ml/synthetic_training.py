@@ -48,6 +48,11 @@ def synthetic_rows():
     return pd.DataFrame(prepare(events, CUTOFF))
 
 
+def build_model(seed: int = SEED):
+    """The one candidate model definition, shared with the experiment runner."""
+    return make_pipeline(StandardScaler(), LogisticRegression(random_state=seed, max_iter=500))
+
+
 def train_synthetic():
     rows = synthetic_rows()
     train = rows[rows["partition"] == "train"]
@@ -56,7 +61,7 @@ def train_synthetic():
         raise ValueError("user leakage across partitions")
     if train.empty or test.empty or train["label"].nunique() != 2:
         raise ValueError("synthetic training data must have both labels and a holdout")
-    model = make_pipeline(StandardScaler(), LogisticRegression(random_state=SEED, max_iter=500))
+    model = build_model()
     if rows[FEATURES].isna().any().any():
         raise ValueError("missing synthetic feature snapshot")
     model.fit(train[FEATURES], train["label"])

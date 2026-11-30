@@ -28,3 +28,18 @@ then returns a scorer-compatible tag and its review evidence. It writes nothing
 and cannot authenticate a reviewer or prove a review happened. The team still
 needs an agreed review process and storage format; do not treat a supplied name
 alone as approval.
+
+## Batch 2
+
+[`tag-review-batch-v2.json`](../../data/recommendations/tag-review-batch-v2.json)
+adds 50 model-assisted proposals for 47 courses (levels 1000-4000), each for an
+interest the course's subject default does not give: mostly AI, data and
+programming courses taught outside those subjects. **Status: pending human
+review**, under the same rules as batch 1. They were picked by searching
+descriptions for obvious terms, so they are not a sample and say nothing about
+how often subject defaults miss. Neither batch proposes removing a default tag,
+which a review should also consider.
+
+Once reviewed tags exist, the loader (`lib/engines/recommendations/course-tags.ts`)
+needs to put them over the subject defaults, one tag per course and interest,
+under a new tag version. That is also what switches Q2 on.

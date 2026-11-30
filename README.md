@@ -133,7 +133,7 @@ The app is a standard Next.js server (Node runtime).
 3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied.
 4. **Data files:** the API reads `data/` at run time; `next.config.ts` already includes those files and the PDF worker. The build warns that `lib/engines/catalog/load.ts` makes it trace the whole project, which makes server bundles larger; watch the function size limit.
 
-**Known gaps before a public launch:** sign-up is not yet restricted to `@ufl.edu`, the Recommendations screen is not built, and there is no source for class meeting times or a credit limit.
+**Known gaps before a public launch:** sign-up is not yet restricted to `@ufl.edu`, no course tag has been reviewed by a person yet, and there is no source for class meeting times or a credit limit.
 
 **Never commit `.env.local`, API keys, or real student transcripts.**
 
