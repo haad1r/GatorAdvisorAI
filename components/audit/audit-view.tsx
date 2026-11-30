@@ -150,7 +150,7 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
   // In-progress credits as a share of the bar, after the earned part.
   const inProgressShare = credits.required > 0 ? Math.round((credits.countedInProgress / credits.required) * 100) : 0
   return (
-    <section aria-labelledby="audit-summary" className="grid items-end gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16">
+    <section aria-labelledby="audit-summary" className="grid items-end gap-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-16">
       <div className="flex flex-col gap-5">
         {/* Where the numbers come from (#21). */}
         <div>
@@ -179,7 +179,7 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
       </div>
 
       {/* Capped so long GPA notes from real records can't squeeze the summary column. */}
-      <dl className="flex flex-wrap gap-x-10 gap-y-4 lg:max-w-md">
+      <dl className="flex flex-wrap gap-x-10 gap-y-4 xl:max-w-md">
         {audit.gpa.map((g) => (
           <Stat key={g.kind} term={GPA_LABEL[g.kind]} value={g.value != null ? g.value.toFixed(2) : "—"} note={g.note} />
         ))}
@@ -340,9 +340,9 @@ function Sources({ sources }: { sources: SourceReference[] }) {
       {sources.map((s, i) => (
         <React.Fragment key={s.url}>
           {i > 0 ? "; " : null}
-          <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-brand-blue underline underline-offset-4">
+          <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand-blue underline underline-offset-4">
             {s.label}
-            <ExternalLinkIcon aria-hidden="true" className="size-3" />
+            <ExternalLinkIcon aria-hidden="true" className="ml-0.5 inline size-3" />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
           , read {formatDate(s.fetchedAt)}

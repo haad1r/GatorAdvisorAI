@@ -11,10 +11,12 @@ test("credit numbers agree with the percentage and say what doesn't count", asyn
   await expect(path.getByText("You've earned 34 credits in all; 3 aren't used by a requirement yet, such as extra transfer, exam or elective credit.")).toBeVisible()
 })
 
-test("each term's bar shows its credits on hover or keyboard focus", async ({ page }) => {
+test("each term's bar shows its credits on hover or tap, and on keyboard focus", async ({ page, isMobile }) => {
   const terms = page.getByRole("list", { name: /Your terms/ })
-  await terms.getByLabel(/^Spring 2028:/).hover()
-  await expect(terms.getByText("Not planned yet").first()).toBeVisible()
+  const spring = terms.getByLabel(/^Spring 2028:/)
+  // Touch has no hover: a tap focuses the bar.
+  await (isMobile ? spring.tap() : spring.hover())
+  await expect(terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Not planned yet", { exact: true })).toBeVisible()
   await terms.getByLabel(/^Fall 2025:/).focus()
   await expect(terms.getByLabel(/^Fall 2025: \d+ credits passed\.$/)).toBeFocused()
 })
@@ -40,4 +42,29 @@ test("top recommendations show three with eligibility in words, and no plan says
   const plan = page.getByRole("region", { name: "Continue planning" })
   await expect(plan.getByText("No plan saved yet. Build one to see your terms through graduation.")).toBeVisible()
   await expect(plan.getByRole("link", { name: "Build your plan" })).toHaveAttribute("href", "/plan")
+})
+
+// WCAG 1.4.13: details shown on hover or focus can be dismissed and pointed at.
+test("a term's details close with Escape and stay open under the pointer", async ({ page, isMobile }) => {
+  const terms = page.getByRole("list", { name: /Your terms/ })
+  const bar = terms.getByLabel(/^Spring 2028:/)
+  const details = terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Spring 2028", { exact: true }).locator("..")
+
+  await bar.focus()
+  await expect(details).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Escape")
+  await expect(details).toHaveCSS("opacity", "0")
+  await bar.blur()
+  await bar.focus()
+  await expect(details).toHaveCSS("opacity", "1")
+  await bar.blur()
+
+  if (isMobile) return
+  await bar.hover()
+  await expect(details).toHaveCSS("opacity", "1")
+  const box = (await details.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+  await expect(details).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Escape")
+  await expect(details).toHaveCSS("opacity", "0")
 })

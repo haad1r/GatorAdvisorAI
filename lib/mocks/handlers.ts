@@ -33,6 +33,7 @@ import {
   weeklyMeetingsFixture,
 } from "./fixtures"
 import { auditFixture, trackingFixture } from "./audit-fixtures"
+import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
 import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
@@ -196,27 +197,34 @@ export const routes: Record<string, Handler> = {
     return ok(message)
   },
 
-  /* No AI in the mocks: a policy question gets "unknown", anything else the mock tracking text. */
+  /* No AI in the mocks: a standing or probation question gets sample quotes (#57), another policy question "unknown", anything else the mock tracking text. */
   "POST /api/conversations/:id/reply": (body, query) => {
     const found = store.conversations.find((c) => c.id === query.get("id"))
     if (!found) return fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
     const content = (body as { content?: string }).content?.trim() ?? ""
     if (!content) return invalid({ content: ["Write a message."] })
-    const unknown = /policy|petition|appeal|drop/i.test(content)
+    const quoted = /probation|academic standing/i.test(content)
+    const unknown = !quoted && /policy|petition|appeal|drop/i.test(content)
     const next = trackingFixture.nextDeadline
     const createdAt = new Date().toISOString()
-    const meta: AdvisorMeta = {
-      version: 1,
-      kind: unknown ? "unknown" : "engine",
-      notice: unknown ? null : "no_key",
-      sources: unknown ? [] : (next?.sources ?? []),
-      recordVersion: unknown ? null : store.coursework.version,
-    }
+    const meta: AdvisorMeta = quoted
+      ? { version: 1, kind: "ai", notice: null, sources: [], recordVersion: null, quotes: advisorQuotesFixture }
+      : {
+          version: 1,
+          kind: unknown ? "unknown" : "engine",
+          notice: unknown ? null : "no_key",
+          sources: unknown ? [] : (next?.sources ?? []),
+          recordVersion: unknown ? null : store.coursework.version,
+        }
     const question: ChatMessage = { id: `message-${found.messages.length + 1}`, role: "user", content, sources: null, createdAt }
     const answer: ChatMessage = {
       id: `message-${found.messages.length + 2}`,
       role: "assistant",
-      content: unknown ? "I can't answer that from your records." : `Next Critical Tracking deadline (sample data): ${next?.description ?? "none"}.`,
+      content: quoted
+        ? "These passages from the UF catalog may help (sample data)."
+        : unknown
+          ? "I can't answer that from your records."
+          : `Next Critical Tracking deadline (sample data): ${next?.description ?? "none"}.`,
       sources: meta,
       createdAt,
     }

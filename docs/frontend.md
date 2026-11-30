@@ -12,11 +12,11 @@ Route groups in brackets do not appear in the URL. `/sign-in`, `/sign-up`, and `
 | --- | --- | --- | --- |
 | `/` | `app/(app)/page.tsx` | Redirects to `/dashboard`. | Braydin |
 | `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. All of them are built, with real routes behind them (see the live/mocked table below). | Owners per #21 |
-| `/preview` | `app/preview/page.tsx` | Gallery of loading, empty, error, and status states, plus a mock API demo. Always uses the mocks, never a real backend, and needs no sign-in. | Braydin |
+| `/preview` | `app/preview/page.tsx` | Gallery of the shared components with their loading, empty, error, and status states, plus a mock API demo. The API demo always uses the mocks. Card buttons go through `useApi()`, so with live endpoints they would call the real, signed-in API. Needs no sign-in. | Braydin |
 | `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`, which can't create accounts. A redirect here is not access control. | Zain |
 | `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Our own `@ufl.edu` form with an email code (`components/auth/sign-up-form.tsx`). | Zain |
 | `/ufl-only` | `app/(auth)/ufl-only/page.tsx` | Where an account without a verified `@ufl.edu` primary email lands: sign out, try again, or delete it. Public. See [ufl-access.md](ufl-access.md). | Zain |
-| `/onboarding` | `app/(auth)/onboarding/page.tsx` | Wizard with real majors and catalog years from `/api/programs`; the entry and graduation terms are still placeholder lists. Saves the profile on Review, ends with the optional interest survey (#19), then offers transcript import. Needs sign-in once an endpoint is live. | Zain |
+| `/onboarding` | `app/(auth)/onboarding/page.tsx` | Wizard with real majors and catalog years from `/api/programs`; first-term and graduation choices are generated from today's date. Saves the profile on Review, ends with the optional interest survey (#19), then offers transcript import. Needs sign-in once an endpoint is live. | Zain |
 | `/settings/survey` | `app/(app)/settings/survey/page.tsx` | Take or retake the interest survey, pre-filled from the latest answers. Opened from Settings. | Zain |
 | `/account-deleted` | `app/(auth)/account-deleted/page.tsx` | Where deleting an account lands, after signing out. Public. Says "signed out" only once Clerk confirms it; otherwise offers a Sign out button. | Braydin |
 
@@ -54,7 +54,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/audit/`, `components/dashboard/`, `components/import/`, `components/settings/` | The `/audit`, `/dashboard`, `/import`, and `/settings` screens. Import's replace/merge wording is placeholder text in `IMPORT_COPY` until #9 decides. `audit/stats.tsx` has `ProgressBar` and `Stat`, shared with the dashboard. | Braydin (moved from Zain) |
 | `components/forms/` | `FormField`, `FormErrorSummary`, `SubmitButton`. | Zain |
 | `components/auth/` | `AuthShell` and other auth chrome. | Zain |
-| `components/nav/` | `AppShell`, `nav-items.ts` (the page map), `NavList`/`MobileTabBar`/`MobileMenu` (`aria-current` on the active link), `PageTitle`, `ProgramSummary`, `FreshnessFooter`, `AccountButton`, `LogoLink`. | Braydin (was Nav) |
+| `components/nav/` | `AppShell`, `nav-items.ts` (the page map), `NavList`/`MobileTabBar`/`MobileMenu` (`aria-current` on the active link), `PageHeader` (the top bar, also shown on `/preview`), `PageTitle`, `ProgramSummary`, `FreshnessFooter`, `AccountButton`, `LogoLink`. | Braydin (was Nav) |
 | `components/schedule-builder/` | `ScheduleBuilder` (term, schedule list, new/duplicate), `ScheduleEditor` (classes, meeting times, blocked times, week preview, save/stale), `AddClass` (course search to section), `CompareSchedules`. Rules in `lib/schedules.ts`. | Braydin |
 | `components/calendar/` | `ScheduleView` (week navigation, Week/List switch, an Instructors dialog with ratings, loading/empty/error), `WeekGrid`, `AgendaList`, `UnscheduledList`, `CalendarEvent`. Date and label helpers are in `lib/schedule.ts`. | Braydin (was Nav) |
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
@@ -101,7 +101,8 @@ These are the patterns the shell, dialog, and calendar already follow. New scree
 - **Contrast is at least 4.5:1** for text, including muted text on the canvas and on tinted calendar cards. Use the tokens (`text-muted-foreground`, `text-destructive`); they were tuned to pass axe in both themes.
 - **Scrollable areas are focusable** (`tabIndex={0}`, a `role="region"` with an `aria-label`, and a focus ring) so keyboard users can scroll them, like the week grid.
 - **Loading states are announced.** `LoadingBlock` is a `role="status"` region with hidden "Loading…" text.
-- **Touch targets** are at least 40px tall (nav rows and tabs are 44px+).
+- **Touch targets** are at least 40px tall (nav rows and tabs are 44px+). `app/globals.css` gives every `Button` and button-styled link 40px on touch screens, so compact sizes need no extra classes.
+- **Details shown on hover or focus** can be dismissed with Escape and stay open while the pointer is on them (the dashboard term bars).
 - **Focus is always visible** (`focus-visible:ring-3`), and dialogs use `finalFocus` when the action removes the button that opened them.
 - **Dates are formatted by hand or in `America/New_York`.** `Intl` output can differ between Node and the browser, which breaks hydration (see `formatWeekRange`).
 
@@ -139,6 +140,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 | `lib/mocks/fixtures.ts` | Synthetic starting data. No real student records. |
 | `lib/mocks/course-fixture.json`, `lib/mocks/courses.ts` | 300 real UF courses with real Fall 2026 / Spring 2027 sections and RMP matches, built by `python3 tools/mock/build_course_fixture.py`. Loaded on first use so it stays out of the main bundle. The mock schedule's sections are real, so its instructors come from here too. |
 | `lib/mocks/audit-fixtures.ts` | A made-up audit and tracking result for the mock CS student, following the real CS requirement groups. Includes an unknown, a course counted twice, and an at-risk deadline. |
+| `lib/mocks/advisor-fixtures.ts` | Made-up catalog passages. In the mocks, an advisor question about probation or academic standing returns them. |
 | `lib/mocks/handlers.ts` | The fake backend (routes like `GET /api/courses/:id` get the id as `query.get("id")`; handlers may be async): in-memory saves, validation, and `STALE_WRITE` when a save sends an old `version`. |
 | `lib/mocks/transport.ts` | Fake latency (300 to 700 ms) and forced error scenarios. |
 
@@ -148,7 +150,7 @@ Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use 
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
-`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. Majors and catalog years come from `/api/programs`; the term and class-standing lists in `lib/onboarding.ts` are fixed lists.
+`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. Majors and catalog years come from `/api/programs`. In `lib/onboarding.ts`, first-term and graduation choices are generated (`entryTermOptions()`, `gradTermOptions()`); only class standing is a fixed list.
 
 ## Checks and tests
 
@@ -175,6 +177,9 @@ First time only: `npx playwright install chromium`.
 | `loading-failures.spec.ts` | Loading state, server/network/quota errors with "Try again", recovery after a retry, footer freshness failure, no `/api` requests while mocks are on |
 | `theme.spec.ts` | Follows the OS with no saved choice, the toggle saves and survives a reload, a saved dark theme applies before first paint |
 | `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/plan`, `/courses`, `/courses/cop3530`, `/schedule`, `/schedule/build`, `/import`, `/settings`, `/settings/survey`, `/preview` in light and dark |
+| `preview.spec.ts` | Per-component loading, empty and error states, the page header example, both interest-matching notices |
+| `advisor.spec.ts` | Engine and unknown answers, quoted catalog passages, a refused request |
+| `dashboard.spec.ts` | Credit numbers, term details on hover, tap, focus and Escape, recommendation and plan cards |
 | `courses.spec.ts` | A new course search shows loading, never the previous search's results |
 | `survey.spec.ts` | Onboarding ends with the survey, Q1/Q2 turn off each other's topics with a reason, undeclared hides Q3 and starts Q6 at "exploring", Skip for now, per-question Clear, keyboard use, a failed save keeps answers and retries, Settings retake is pre-filled, axe on the survey step with turned-off topics |
 | `settings.spec.ts` | Saving a new major updates the top bar, changing the first term clears the graduation-order error, deleting the account clears the top bar, signs out and lands on `/account-deleted`, and `/settings` shows the form again afterwards; an old `?account=deleted` link opens Settings. Signed-in cases need a Clerk test user. |

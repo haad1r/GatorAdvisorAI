@@ -40,14 +40,17 @@ export function DashboardView() {
 const linkClass =
   "shrink-0 rounded-sm text-sm font-semibold text-brand-orange-text outline-none hover:underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
 
+/* A bigger hit area around a standalone link, without moving anything. */
+const standaloneLink = cn(linkClass, "relative after:absolute after:-inset-x-1 after:-inset-y-2.5")
+
 function SectionHead({ id, title, link }: { id: string; title: string; link?: { href: string; label: string } }) {
   return (
-    <div className="mb-3 flex items-baseline justify-between gap-4">
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h2 id={id} className="text-lg font-semibold tracking-tight">
         {title}
       </h2>
       {link && (
-        <Link href={link.href} className={linkClass}>
+        <Link href={link.href} className={standaloneLink}>
           {link.label}
         </Link>
       )}
@@ -139,7 +142,7 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
           {audit.program.name} · {audit.program.catalogYear} catalog
         </p>
       </div>
-      <Link href="/audit" className={linkClass}>
+      <Link href="/audit" className={standaloneLink}>
         View degree audit
       </Link>
     </div>
@@ -170,6 +173,15 @@ function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse 
 }
 
 function TermTimeline({ bars }: { bars: TermBar[] }) {
+  /* Escape closes the open details until the pointer or focus moves to a term again (WCAG 1.4.13). */
+  const [dismissed, setDismissed] = React.useState(false)
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDismissed(true)
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [])
   if (bars.length === 0) return null
   const scale = Math.max(18, ...bars.map((b) => b.credits ?? b.plan?.credits ?? 0))
   const first = bars[0].term
@@ -183,7 +195,12 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
         const height = b.state === "planned" ? b.plan?.credits : unknown ? null : b.credits
         const side = i < bars.length / 2 ? "left-0" : "right-0"
         return (
-          <li key={b.term} className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5">
+          <li
+            key={b.term}
+            onPointerEnter={() => setDismissed(false)}
+            onFocus={() => setDismissed(false)}
+            className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5"
+          >
             <div
               tabIndex={0}
               role="img"
@@ -212,7 +229,10 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
             <div
               aria-hidden="true"
               className={cn(
-                "pointer-events-none absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 motion-reduce:transition-none",
+                /* The ::after strip bridges the gap, so the pointer can move onto the details. */
+                "invisible absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition-[opacity,translate,visibility] duration-200 ease-out after:absolute after:inset-x-0 after:top-full after:h-2.5 motion-reduce:transition-none",
+                !dismissed &&
+                  "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100",
                 side
               )}
             >
@@ -316,7 +336,7 @@ function NextUpSection() {
                 </span>
                 {item.detail && <div className="flex flex-col items-start gap-1 text-sm text-muted-foreground">{item.detail}</div>}
               </div>
-              <Link href={item.href} className={linkClass}>
+              <Link href={item.href} className={standaloneLink}>
                 {item.action}
               </Link>
             </li>

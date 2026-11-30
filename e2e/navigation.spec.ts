@@ -79,3 +79,28 @@ test.describe("mobile", () => {
     }
   })
 })
+
+// #38: the logo was reported overlapping the first nav link.
+test("the logo stays inside the sidebar and above the navigation at 1024px and 1280px", async ({ page, isMobile }) => {
+  test.skip(isMobile, "sidebar is desktop only")
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 600 })
+    await page.goto("/dashboard")
+    const sidebar = page.locator("aside")
+    const logo = (await sidebar.locator("img:visible").boundingBox())!
+    const box = (await sidebar.boundingBox())!
+    const first = (await sidebar.getByRole("link", { name: "Dashboard", exact: true }).boundingBox())!
+    expect(logo.x + logo.width, `${width}px`).toBeLessThanOrEqual(box.x + box.width)
+    expect(logo.y + logo.height, `${width}px`).toBeLessThanOrEqual(first.y)
+  }
+})
+
+test("the mobile menu has a close button for touch and screen reader users", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "menu is below lg only")
+  await page.goto("/dashboard")
+  const opener = page.getByRole("button", { name: "Open menu" })
+  await opener.click()
+  await page.getByRole("dialog").getByRole("button", { name: "Close menu" }).click()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(opener).toBeFocused()
+})

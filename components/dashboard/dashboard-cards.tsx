@@ -16,11 +16,11 @@ const linkClass =
 function Card({ id, title, link, children }: { id: string; title: string; link: { href: string; label: string }; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id}>
-      <div className="mb-3 flex items-baseline justify-between gap-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={id} className="text-lg font-semibold tracking-tight">
           {title}
         </h2>
-        <Link href={link.href} className={linkClass}>
+        <Link href={link.href} className={`${linkClass} relative after:absolute after:-inset-x-1 after:-inset-y-2.5`}>
           {link.label}
         </Link>
       </div>

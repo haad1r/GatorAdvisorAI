@@ -7,16 +7,17 @@ Screen by screen, against #21: keyboard order, labels, errors tied to their fiel
 - [x] **No axe violations** (WCAG 2.1 A and AA) in light and dark on Dashboard, Audit, Plan, Recommendations, Courses, a course, Schedule, Schedule builder, Advisor, Import, Settings, Survey and `/preview`. `e2e/accessibility.spec.ts`
 - [x] **Nothing scrolls sideways at 375px.** `e2e/navigation.spec.ts` ("no page scrolls sideways at 375px")
 - [x] **Skip link** first in the tab order, moving focus to the main content. `e2e/navigation.spec.ts`
-- [x] **Mobile menu** closes with Escape and returns focus to its button. `e2e/navigation.spec.ts`
+- [x] **Mobile menu** closes with Escape or its Close button and returns focus to its button. `e2e/navigation.spec.ts`
 - [x] **Status in words and an icon**, never colour alone: `ResultStatusBadge` gives every status a label and its own icon shape (see [README](README.md#status)).
 - [x] **Form errors** are tied to their field (`aria-invalid`, `aria-describedby` in `components/forms/form-field.tsx`), and a summary that takes focus links to each field (`FormErrorSummary`).
-- [x] **Touch targets** at least 40px for buttons and chips (`h-10`, `min-h-10`).
+- [x] **Touch targets** at least 40px for buttons and chips on touch screens (`h-10`, `min-h-10`, and the `pointer: coarse` rule in `app/globals.css`). With a mouse some compact buttons are 28 to 36px, above WCAG 2.2's 24px. Text links inside sentences are smaller. No test measures this.
+- [x] **Hover** keeps text at 4.5:1 on primary (dark) and destructive (light) buttons. `e2e/accessibility.spec.ts`
 - [x] **Reduced motion**: the dashboard bars, their details and the survey chips don't animate when the system asks for less motion (`motion-reduce:`).
 
 ## Dashboard
 
 - [x] Keyboard order: View degree audit, each term bar, Next up links, Full schedule, recommendations, plan.
-- [x] Each term bar is focusable, named for screen readers ("Spring 2027: 15 credits planned: …" or "Not planned yet"), and shows the same details on hover, focus or tap. `e2e/dashboard.spec.ts`
+- [x] Each term bar is focusable, named for screen readers ("Spring 2027: 15 credits planned: …" or "Not planned yet"), and shows the same details on hover, focus or tap. Escape closes them, and the pointer can move onto them. `e2e/dashboard.spec.ts`
 - [x] Credit numbers come from one definition and say when earned credits don't fill a requirement. `e2e/dashboard.spec.ts`
 - [x] Eligibility on recommendation rows in words with an icon ("You can take it", "Once your current courses pass").
 
@@ -45,7 +46,7 @@ Screen by screen, against #21: keyboard order, labels, errors tied to their fiel
 
 ## Advisor
 
-- [x] The conversation is a labelled `log`; answers say whether AI was used and list their sources. `e2e/advisor.spec.ts` (with axe on a live conversation)
+- [x] The conversation is a labelled `log`; answers say whether AI was used and list their sources. `e2e/advisor.spec.ts` (with axe on a live conversation and on quoted catalog passages)
 
 ## Import
 

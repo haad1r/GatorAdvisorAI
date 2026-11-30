@@ -61,10 +61,10 @@ export function WeekGrid({
           return (
             <div
               key={day.weekday}
-              className="sticky top-0 z-10 flex items-baseline gap-2 border-b border-l border-border bg-card px-3 py-3"
+              className="sticky top-0 z-10 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-l border-border bg-card px-3 py-3"
             >
               <span className={cn("text-base font-semibold", isToday && "text-brand-orange-text")}>{day.name.slice(0, 3)}</span>
-              <span className={cn("text-base", isToday ? "text-brand-orange-text" : "text-muted-foreground")}>{day.short}</span>
+              <span className={cn("text-base whitespace-nowrap", isToday ? "text-brand-orange-text" : "text-muted-foreground")}>{day.short}</span>
               {isToday && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Today</span>}
             </div>
           )
