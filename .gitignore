@@ -64,3 +64,7 @@ tools/db/out/
 # Embedding progress, resumable between runs; the built artifact is committed
 data/recommendations/*.cache.jsonl
 data/recommendations/*.json.tmp
+
+# The local embedding model tool (not part of the app)
+tools/embed/node_modules/
+tools/embed/.cache/
