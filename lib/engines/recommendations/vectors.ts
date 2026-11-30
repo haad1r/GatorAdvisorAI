@@ -1,0 +1,145 @@
+/*
+ * Course and interest vectors for interest matching: the artifact's format,
+ * its checks, and the similarity the scorer reads. Pure (no I/O, no network).
+ * The artifact is written by scripts/build-course-vectors.ts.
+ *
+ * A model's similarity is NOT a human review: it can raise a course for a picked
+ * interest, and it never lowers one (Q2 still needs description_reviewed tags).
+ *
+ * The scripts import this file directly under Node, so it has no relative imports.
+ */
+import { createHash } from "node:crypto"
+import { z } from "zod"
+
+export const VECTOR_FORMAT = "course_vectors_v1"
+/** How the embedded texts are built. Bump it when that changes, so old artifacts stop matching. */
+export const TEXT_FORMAT = "text_v1"
+/** int8, each vector scaled so its largest component is 127. Cosine ignores the scale. */
+export const QUANTIZATION = "int8_max127"
+
+/*
+ * Raw cosines sit in a narrow band that differs by model and by interest, so each
+ * interest is calibrated against the whole catalog: at or below the FLOOR
+ * quantile is no match (0), at the CEILING quantile or above is a full match (1).
+ * Starting guesses, not evaluated. Changing them needs a new scoring version.
+ */
+export const FLOOR_QUANTILE = 0.9
+export const CEILING_QUANTILE = 0.99
+
+export const sha256 = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n"), "utf8").digest("hex")
+export const interestsSha = (interests: { value: string; label: string }[]) =>
+  sha256([...interests].sort((a, b) => (a.value < b.value ? -1 : 1)).map((i) => `${i.value}\t${i.label}`).join("\n"))
+
+export function quantize(vector: number[]): Int8Array {
+  const max = vector.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+  if (!(max > 0) || !Number.isFinite(max)) throw new Error("A vector must have a finite, nonzero component")
+  return Int8Array.from(vector, (v) => Math.round((v / max) * 127))
+}
+export const encodeVector = (vector: Int8Array) => Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength).toString("base64")
+export function decodeVector(text: string): Int8Array {
+  const bytes = Buffer.from(text, "base64")
+  return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+}
+
+export function cosine(a: Int8Array, b: Int8Array) {
+  let dot = 0, aa = 0, bb = 0
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i]
+    aa += a[i] * a[i]
+    bb += b[i] * b[i]
+  }
+  return aa && bb ? dot / Math.sqrt(aa * bb) : 0
+}
+
+const Artifact = z.object({
+  format: z.literal(VECTOR_FORMAT),
+  model: z.string().regex(/^[a-z0-9.-]+$/),
+  dimensions: z.number().int().min(128).max(3072),
+  quantization: z.literal(QUANTIZATION),
+  text_format: z.literal(TEXT_FORMAT),
+  catalog_sha256: z.string(),
+  interest_list_version: z.string(),
+  interests_sha256: z.string(),
+  interests: z.record(z.string(), z.string()),
+  courses: z.record(z.string(), z.string()),
+})
+
+export type Similarity = { interest: string; value: number }
+export type CourseVectors = {
+  /** Names the exact artifact in versions and impression snapshots. */
+  version: string
+  model: string
+  /** The best match among the picked interests; null when this course has no vector. */
+  match(courseId: string, picked: readonly string[]): Similarity | null
+  /** Every course's raw cosine with one interest, for review. */
+  cosines(interestId: string): ReadonlyMap<string, number>
+  calibrate(interestId: string, cos: number): number
+}
+
+/** What the artifact must have been built from to be used now. */
+export type Expected = { catalogSha256: string; interestsSha256: string; interestIds: readonly string[]; courseIds: readonly string[] }
+
+export function loadVectors(text: string, expected: Expected): { vectors: CourseVectors } | { reason: string } {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return { reason: "not_json" }
+  }
+  const parsed = Artifact.safeParse(json)
+  if (!parsed.success) return { reason: "format" }
+  const file = parsed.data
+  if (file.catalog_sha256 !== expected.catalogSha256) return { reason: "catalog_changed" }
+  if (file.interests_sha256 !== expected.interestsSha256) return { reason: "interests_changed" }
+
+  const decode = (ids: readonly string[], from: Record<string, string>) => {
+    const out = new Map<string, Int8Array>()
+    for (const id of ids) {
+      const vector = Object.hasOwn(from, id) ? decodeVector(from[id]) : null
+      if (vector?.length !== file.dimensions || !vector.some((v) => v)) return null
+      out.set(id, vector)
+    }
+    return out
+  }
+  const interests = decode(expected.interestIds, file.interests)
+  const courses = decode(expected.courseIds, file.courses)
+  // A partial artifact would rank covered and uncovered courses by different methods.
+  if (!interests || !courses || !courses.size) return { reason: "incomplete" }
+
+  const scored = new Map<string, { cosines: Map<string, number>; floor: number; ceiling: number }>()
+  const scoresFor = (interestId: string) => {
+    let entry = scored.get(interestId)
+    if (entry) return entry
+    const query = interests.get(interestId)
+    if (!query) throw new Error(`Unknown interest ${interestId}`)
+    const cosines = new Map([...courses].map(([id, vector]) => [id, cosine(query, vector)]))
+    const sorted = Float64Array.from(cosines.values()).sort()
+    const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+    entry = { cosines, floor: at(FLOOR_QUANTILE), ceiling: at(CEILING_QUANTILE) }
+    scored.set(interestId, entry)
+    return entry
+  }
+  const calibrate = (interestId: string, cos: number) => {
+    const { floor, ceiling } = scoresFor(interestId)
+    const value = ceiling > floor ? (cos - floor) / (ceiling - floor) : cos > floor ? 1 : 0
+    return Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000
+  }
+
+  return {
+    vectors: {
+      version: `vectors_v1.${file.model}.${file.dimensions}.${sha256(text).slice(0, 12)}`,
+      model: file.model,
+      cosines: (interestId) => scoresFor(interestId).cosines,
+      calibrate,
+      match(courseId, picked) {
+        if (!courses.has(courseId)) return null
+        let best: Similarity | null = null
+        for (const interest of picked) {
+          const value = calibrate(interest, scoresFor(interest).cosines.get(courseId)!)
+          if (!best || value > best.value) best = { interest, value }
+        }
+        return best
+      },
+    },
+  }
+}
