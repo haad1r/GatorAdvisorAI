@@ -127,7 +127,7 @@ The app is a standard Next.js server (Node runtime).
    - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server only)
    - `NEXT_PUBLIC_API_MOCKS=false`, `NEXT_PUBLIC_API_LIVE=` (empty)
-   - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits
+   - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits, and `GEMINI_API_KEY` for AI explanations ([docs/advisor/setup.md](docs/advisor/setup.md))
    `NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
 2. **Clerk:** add the deployed URL to the Clerk app's allowed origins and redirect URLs.
 3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied.

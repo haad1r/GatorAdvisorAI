@@ -238,7 +238,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
         <p id="advisor-hint" className="text-xs text-muted-foreground">
           {error?.fieldErrors?.content?.[0] ?? "Enter sends. Shift and Enter adds a line."}
         </p>
-        <div ref={end} />
+        <div ref={end} className="scroll-mb-24" />
       </form>
     </div>
   )

@@ -18,7 +18,7 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 
 ## Not built yet
 
-- Recommendations ranking (#11) and the advisor (#10) belong to the AI team.
+- Recommendations ranking (#11) belongs to the AI team.
 
 ## Server functions for the AI team
 
@@ -1108,7 +1108,7 @@ Response:
 
 ### POST /api/conversations/:id/messages
 
-Adds the student's message only. Advisor replies use `appendMessage()` on the server.
+Adds the student's message only and gets no answer. The advisor page uses `/reply` below.
 Errors: 401, 500, 400, 404.
 
 Request:
@@ -1120,3 +1120,52 @@ Request:
 ```
 
 Response: the saved message (201).
+
+### POST /api/conversations/:id/reply
+
+Saves the question (1 to 1000 characters) and the advisor's answer to it, and returns both (201). Setup and limits: [advisor/setup.md](advisor/setup.md).
+Errors: 401, 500, 400 (fieldErrors.content), 404.
+
+A reached usage limit or an AI failure is not an error: the answer is the engines' own text and `sources.notice` says why (`no_key`, `quota`, `usage_check`, `timeout`, `provider_quota`, `provider_error`, `validation`, `stale`). `sources.kind` is `ai` (checked AI wording), `engine` or `unknown`.
+
+Request:
+
+```json
+{
+  "content": "Am I on track?"
+}
+```
+
+Response:
+
+```json
+{
+  "question": {
+    "id": "message-1",
+    "role": "user",
+    "content": "Am I on track?",
+    "sources": null,
+    "createdAt": "2026-11-29T13:07:37.142Z"
+  },
+  "answer": {
+    "id": "message-2",
+    "role": "assistant",
+    "content": "- Next Critical Tracking deadline, semester 3, due by Fall 2026: ...",
+    "sources": {
+      "version": 1,
+      "kind": "engine",
+      "notice": "no_key",
+      "facts": [],
+      "sources": [
+        {
+          "label": "UF Catalog: Computer Science (B.S.)",
+          "url": "https://catalog.ufl.edu/UGRD/colleges-schools/UGLAS/CSC_BS/",
+          "fetchedAt": "2026-10-04T01:40:28Z"
+        }
+      ],
+      "recordVersion": 1
+    },
+    "createdAt": "2026-11-29T13:07:39.001Z"
+  }
+}
+```
