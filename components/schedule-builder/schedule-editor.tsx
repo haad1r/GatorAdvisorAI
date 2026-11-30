@@ -269,7 +269,7 @@ export function ScheduleEditor({
         {announce}
       </p>
 
-      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background/95 px-1 py-3 backdrop-blur">
+      <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 lg:bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background/95 px-1 py-3 backdrop-blur">
         <p className="mr-auto text-sm text-muted-foreground" role="status">
           {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : "No changes"}
         </p>

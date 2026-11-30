@@ -17,7 +17,7 @@ export function InstructorsDialog({ meetings }: { meetings: ScheduleMeeting[] })
 
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" className="h-10 gap-2 px-4 text-[15px]" />}>
+      <DialogTrigger render={<Button variant="outline" className="h-10 gap-2 rounded-full px-4 text-[15px]" />}>
         <UsersIcon aria-hidden="true" />
         Instructors
       </DialogTrigger>

@@ -31,7 +31,7 @@ Pages without an agreed API shape stay placeholders. New signed-in routes go in 
 
 **App** (`app/(app)/layout.tsx`). Wraps every signed-in page in `AppShell`, following #21:
 
-- Desktop (`lg`+): left sidebar (logo, main pages, Settings, account) and a sticky top bar with the page title, the student's program and catalog year, and the theme toggle.
+- Desktop (`lg`+): left sidebar (logo, main pages, Settings, account) and, on the content sheet, a top bar with the page title, the student's program and catalog year, and the theme toggle. The top bar is sticky only below `lg`.
 - Below `lg`: top bar with a menu button (all pages, in a panel built on the shared dialog) and a bottom tab bar for Dashboard, Audit, Plan, Schedule, Advisor.
 - Footer: data freshness (catalog year, last schedule data update) from `api.getDataFreshness()`, plus the "not an official UF service" note.
 - A skip link and `<main id="main">`.

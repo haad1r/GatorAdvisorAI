@@ -176,7 +176,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
             Messages
           </h2>
           {messages.length === 0 && !pending && (
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4">
+            <div className="flex flex-col gap-3 rounded-xl bg-muted px-5 py-4">
               <p className="font-medium">Ask about your plan</p>
               <ul className="flex flex-wrap gap-2">
                 {EXAMPLES.map((q) => (
