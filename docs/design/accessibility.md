@@ -34,9 +34,11 @@ Screen by screen, against #21: keyboard order, labels, errors tied to their fiel
 
 ## Plan
 
-- [x] "No workable plan" is announced as a heading with its blockers listed.
-- [x] Lock buttons name the course and term ("Lock COP 3530 to Spring 2027"). `e2e/plan.spec.ts`
-- [x] Offering status in words and an icon ("Offering unknown" is never shown as confirmed).
+- [x] The headline is the plan's state in words ("Graduate in …" or "Doesn't fit by …"), and changes are announced in a live region. `e2e/plan.spec.ts`
+- [x] Course menus are named for the course ("Change COP 3530"); every dialog has a title, and a term that won't work is a disabled option that says why. `e2e/plan.spec.ts`
+- [x] The credit stepper's buttons are named ("Fewer credits per term") and the value is an `output`; the summer control is a labelled switch.
+- [x] On phones, folded terms are buttons with `aria-expanded`. `e2e/plan.spec.ts`
+- [x] The fix button in the "doesn't fit" state keeps its contrast on hover in dark mode. `e2e/plan.spec.ts`
 
 ## Schedule and builder
 

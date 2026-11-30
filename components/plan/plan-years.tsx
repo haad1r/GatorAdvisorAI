@@ -62,7 +62,7 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
                   <li key={season} className="flex flex-col gap-2 border-t border-dashed border-border pt-3">
                     <h4 className="flex min-h-10 items-center text-base font-semibold text-muted-foreground lg:min-h-0">{now}</h4>
                     <p className="text-sm text-muted-foreground">
-                      This term: {plan.credits.inProgress} credits in progress.{" "}
+                      {plan.credits.inProgress > 0 ? `This term: ${plan.credits.inProgress} credits in progress.` : "Nothing in progress this term."}{" "}
                       <Link href="/schedule" className="text-brand-orange-text underline underline-offset-4">
                         Your schedule
                       </Link>
@@ -155,8 +155,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
     )
 
   const code = formatCourseCode(c.courseCode)
-  const flags: { icon: typeof FlagIcon; text: string; strong?: boolean }[] = []
-  if (c.deadline) flags.push({ icon: FlagIcon, text: `Critical Tracking: finish by ${c.deadline}`, strong: true })
+  const flags: { icon: typeof FlagIcon; text: string }[] = []
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })
   if (c.locked) flags.push({ icon: PinIcon, text: c.removable ? "You added this" : "You placed this here" })
@@ -169,12 +168,13 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
             {code}
           </Link>
           <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
+          {c.deadline && <TrackingFlag deadline={c.deadline} />}
         </p>
         {c.title && <p className="text-sm leading-snug">{c.title}</p>}
         {flags.length > 0 && (
           <ul className="flex flex-col gap-0.5 pt-0.5">
             {flags.map((f) => (
-              <li key={f.text} className={cn("flex items-center gap-1.5 text-xs", f.strong ? "font-medium text-brand-orange-text" : "text-muted-foreground")}>
+              <li key={f.text} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <f.icon aria-hidden="true" className="size-3.5 shrink-0" />
                 {f.text}
               </li>
@@ -197,5 +197,26 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
         </Menu>
       )}
     </li>
+  )
+}
+
+/** A small flag beside the credits; what it means shows on hover, focus or tap. */
+function TrackingFlag({ deadline }: { deadline: string }) {
+  const text = `Critical Tracking: finish by ${deadline}`
+  return (
+    <span
+      tabIndex={0}
+      role="img"
+      aria-label={text}
+      className="group/flag relative inline-flex size-6 items-center justify-center self-center rounded-sm text-brand-orange-text outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <FlagIcon aria-hidden="true" className="size-3.5" />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-56 -translate-x-1/2 rounded-md bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity group-hover/flag:visible group-hover/flag:opacity-100 group-focus/flag:visible group-focus/flag:opacity-100 motion-reduce:transition-none"
+      >
+        {text}
+      </span>
+    </span>
   )
 }

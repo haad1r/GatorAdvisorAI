@@ -38,7 +38,8 @@ To rerun it and refresh these images: `DEMO_SHOTS=$PWD/docs/demo npm run test:e2
 
 ![Plan](demo/05-plan.png)
 
-- A student with two courses usually gets "No workable plan with these choices", with the blockers. That's the expected answer for a new student (early Critical Tracking deadlines assume AP or placement credit), and it still saves.
+- The page builds and saves a plan on the first visit: graduation as soon as 15 credits a term allows, with terms kept even (14–15 here) and the catalog's prose elective hours spread across terms.
+- This made-up student has already missed early Critical Tracking milestones, so "Critical Tracking you've already missed" opens first under "Things to know"; the plan is built around them. Courses on the tracking list carry a small orange flag; its deadline shows on hover or focus.
 
 ## 6. Dashboard
 

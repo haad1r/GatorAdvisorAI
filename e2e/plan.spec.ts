@@ -30,6 +30,13 @@ test("a first visit builds and saves a plan that graduates as soon as the load a
   await expect(page.getByText(/more fall or spring terms at about \d+ credits each/)).toBeVisible()
 })
 
+test("a Critical Tracking course has a flag by its credits that explains itself on focus", async ({ page }) => {
+  const flag = page.getByRole("img", { name: "Critical Tracking: finish by Fall 2027" })
+  await flag.focus()
+  await expect(flag).toBeFocused()
+  await expect(flag.getByText("Critical Tracking: finish by Fall 2027")).toBeVisible()
+})
+
 test("fewer credits per term moves graduation later, and terms stay even", async ({ page }) => {
   const before = await headline(page).textContent()
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Fewer credits per term" }).click()
