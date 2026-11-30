@@ -43,8 +43,9 @@ export function auditFacts(audit: DegreeAudit): Draft[] {
         (credits.remaining ? `, ${credits.remaining} still to take` : "") +
         ".",
     },
-    // Unknowns come first so the cap can never drop them all.
-    ...audit.unknowns.slice(0, 10).map((u): Draft => ({ status: "unknown", text: `Unknown: ${u.message}` })),
+    // What the audit couldn't check beyond single requirements (those carry their own reason below).
+    // They come first so the cap can never drop them.
+    ...audit.unknowns.filter((u) => u.requirementId === null).slice(0, 10).map((u): Draft => ({ status: "unknown", text: `Unknown: ${u.message}` })),
   ]
   for (const r of byPriority(audit.requirements)) {
     const sources = r.sources
@@ -73,7 +74,7 @@ export function trackingFacts(tracking: TrackingResult): Draft[] {
   const next = tracking.nextDeadline
   return cap([
     ...(next ? [{ status: next.status, text: `Next Critical Tracking deadline, ${line(next)}`, sources: next.sources }] : []),
-    ...byPriority(tracking.milestones).map((m): Draft => ({ status: m.status, text: `Critical Tracking, ${line(m)}`, sources: m.sources })),
+    ...byPriority(tracking.milestones.filter((m) => m.id !== next?.id)).map((m): Draft => ({ status: m.status, text: `Critical Tracking, ${line(m)}`, sources: m.sources })),
   ])
 }
 
