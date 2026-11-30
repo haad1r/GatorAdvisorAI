@@ -23,8 +23,7 @@ test("each term's bar shows its credits on hover or tap, and on keyboard focus",
 
 test("planned terms show their credits once a plan is saved", async ({ page }) => {
   await page.goto("/plan?mock=off")
-  await page.getByRole("button", { name: "Build my plan" }).click()
-  await page.getByRole("button", { name: "Save plan" }).click()
+  // A first visit builds and saves the plan.
   await expect(page.getByText("Saved", { exact: true })).toBeVisible()
   // Client-side navigation keeps the mock's saved plan.
   await page.getByRole("link", { name: /^(Dashboard|Home)$/ }).locator("visible=true").first().click()

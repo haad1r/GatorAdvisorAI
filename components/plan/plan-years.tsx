@@ -63,7 +63,7 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
                     <h4 className="flex min-h-10 items-center text-base font-semibold text-muted-foreground lg:min-h-0">{now}</h4>
                     <p className="text-sm text-muted-foreground">
                       This term: {plan.credits.inProgress} credits in progress.{" "}
-                      <Link href="/schedule" className="text-brand-orange-text underline-offset-4 hover:underline">
+                      <Link href="/schedule" className="text-brand-orange-text underline underline-offset-4">
                         Your schedule
                       </Link>
                     </p>
@@ -100,9 +100,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
             <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
             <span id={`${id}-name`}>{term.term}</span>
           </button>
-          <span className="hidden lg:inline" aria-hidden="true">
-            {term.term}
-          </span>
+          <span className="hidden lg:inline">{term.term}</span>
         </h4>
         <span className="flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
           {problems.length > 0 && (

@@ -83,11 +83,9 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
 
   await test.step("a plan builds and saves", async () => {
     await page.goto("/plan")
-    await page.getByRole("button", { name: "Build my plan" }).click()
-    await expect(page.getByRole("heading", { name: /Your terms|No workable plan with these choices/ })).toBeVisible({ timeout: 30_000 })
-    // A made-up student with two courses usually gets "No workable plan"; it still saves.
-    await page.getByRole("button", { name: "Save plan" }).click()
-    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+    // A first visit builds and saves the plan on its own.
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole("heading", { level: 2, name: /^(Graduate in|Doesn't fit by) / })).toBeVisible()
     await shot("05-plan")
   })
 

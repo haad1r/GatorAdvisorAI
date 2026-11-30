@@ -36,5 +36,7 @@ test("add to plan saves the course in that term, and the plan shows it locked th
   await expect(page.getByRole("button", { name: "In your plan STA 3032 for Spring 2027" })).toBeDisabled()
   // Client-side navigation keeps the mock's saved plan.
   await page.getByRole("link", { name: "Open plan" }).click()
-  await expect(page.getByRole("button", { name: /Unlock STA 3032 \(Spring 2027\)/ })).toBeVisible()
+  const spring = page.locator("li", { has: page.getByRole("heading", { level: 4, name: "Spring 2027" }) })
+  await expect(spring.getByRole("link", { name: "STA 3032" })).toBeVisible()
+  await expect(spring.getByText("You added this")).toBeVisible()
 })
