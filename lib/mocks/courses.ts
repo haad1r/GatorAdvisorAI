@@ -95,7 +95,7 @@ export async function searchCourses(query: URLSearchParams): Promise<ApiResult<C
   const level = Number(query.get("level")) || null
   const genEd = query.get("genEd")
   const credits = Number(query.get("credits")) || null
-  const page = Math.max(1, Number(query.get("page")) || 1)
+  const requested = Math.max(1, Math.floor(Number(query.get("page"))) || 1)
 
   const matches = f.courses.filter((c) => {
     if (q && !(c.id.includes(compact(q)) || words.every((w) => c.name.toLowerCase().includes(w)))) return false
@@ -108,6 +108,7 @@ export async function searchCourses(query: URLSearchParams): Promise<ApiResult<C
   // Code matches first ("cop3530" before courses that only mention it), then by code.
   const codeHit = (c: FixtureCourse) => (q && c.id.startsWith(compact(q)) ? 0 : 1)
   matches.sort((a, b) => codeHit(a) - codeHit(b) || a.id.localeCompare(b.id))
+  const page = Math.min(requested, Math.max(1, Math.ceil(matches.length / PAGE_SIZE)))
 
   const departments = [...new Map(f.courses.map((c) => [c.department, c.departmentName]))]
     .map(([slug, name]) => ({ slug, name }))
@@ -161,4 +162,23 @@ export async function sectionInstructors(courseId: string, term: string, section
   const f = await load()
   const g = f.courses.find((c) => c.id === courseId)?.sections[term]?.find((x) => x.sections.some(([s]) => s === section))
   return g ? g.instructors.map((n) => instructor(f, n)) : []
+}
+
+/** A section of the fixture by term and class number, for the mock schedule builder. */
+export async function findSection(term: string, classNumber: string) {
+  const f = await load()
+  for (const c of f.courses)
+    for (const g of c.sections[term] ?? [])
+      for (const [section, number, delivery] of g.sections)
+        if (number === classNumber)
+          return {
+            classNumber,
+            courseCode: c.id.toUpperCase(),
+            section,
+            title: c.name,
+            credits: c.credits,
+            delivery: delivery as Delivery,
+            instructors: g.instructors.map((n) => instructor(f, n)),
+          }
+  return null
 }

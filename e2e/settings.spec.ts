@@ -14,11 +14,11 @@ test.describe("top bar", () => {
   test("saving a new major updates the top bar without a reload", async ({ page }) => {
     await page.goto("/settings")
     const header = page.locator("header")
-    await expect(header.getByText("Computer Science · 2025-2026 catalog")).toBeVisible()
-    await page.locator("#major").selectOption("electrical-engineering")
+    await expect(header.getByText("Computer Science · 2026-2027 catalog")).toBeVisible()
+    await page.locator("#major").selectOption("ugeng-ele_bsee")
     await page.getByRole("button", { name: "Save profile" }).click()
     await expect(page.getByText("Profile saved.")).toBeVisible()
-    await expect(header.getByText("Electrical Engineering · 2025-2026 catalog")).toBeVisible()
+    await expect(header.getByText("Electrical Engineering · 2026-2027 catalog")).toBeVisible()
   })
 
   test("deleting the account clears the program from the top bar", async ({ page }) => {

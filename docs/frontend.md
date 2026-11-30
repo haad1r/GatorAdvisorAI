@@ -2,7 +2,7 @@
 
 Working agreement for issue #12. This covers the routes, layouts, component folders, and API client boundary that exist now, and who edits the shared files.
 
-Screens stay presentation-only until Maria's Clerk setup and Shaun's fixture schema are handed off. Do not add a second Clerk or Supabase project, and do not put service-role keys or database credentials in browser code.
+Screens stay presentation-only: they get data through the API client and never compute academic values. Do not add a second Clerk or Supabase project, and do not put service-role keys or database credentials in browser code.
 
 ## Routes
 
@@ -54,6 +54,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/forms/` | `FormField`, `FormErrorSummary`, `SubmitButton`. | Zain |
 | `components/auth/` | `AuthShell` and other auth chrome. | Zain |
 | `components/nav/` | `AppShell`, `nav-items.ts` (the page map), `NavList`/`MobileTabBar`/`MobileMenu` (`aria-current` on the active link), `PageTitle`, `ProgramSummary`, `FreshnessFooter`, `AccountButton`, `LogoLink`. | Braydin (was Nav) |
+| `components/schedule-builder/` | `ScheduleBuilder` (term, schedule list, new/duplicate), `ScheduleEditor` (classes, meeting times, blocked times, week preview, save/stale), `AddClass` (course search to section), `CompareSchedules`. Rules in `lib/schedules.ts`. | Braydin |
 | `components/calendar/` | `ScheduleView` (week navigation, Week/List switch, an Instructors dialog with ratings, loading/empty/error), `WeekGrid`, `AgendaList`, `UnscheduledList`, `CalendarEvent`. Date and label helpers are in `lib/schedule.ts`. | Braydin (was Nav) |
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard, `SurveyForm` (the interest survey, shared by onboarding and `/settings/survey`), and `SurveyRetake`. Survey questions, interests and `validateSurvey()` live in `lib/survey.ts`. | Zain |
@@ -112,7 +113,7 @@ The rules:
 - Feature components call one shared client. They do not `fetch` Supabase, the degree engines, or live academic services themselves.
 - Mock responses use the same client functions, so a screen cannot tell a fixture from a later network call.
 - The client is responsible for expired-session, authorization, validation, quota, and stale-record responses. Map those onto `FormState`, `ErrorPanel`, and `StatusBadge` in the screen. Do not invent a second error shape.
-- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Maria owns provider restrictions and token validation.
+- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Restricting sign-up to @ufl.edu is a Clerk dashboard setting (Haadi).
 
 ### Using it
 
@@ -127,7 +128,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 
 | File | What it does |
 | --- | --- |
-| `lib/api/types.ts` | Request, response, and error shapes. **Provisional** until Maria publishes `api-contracts.md`; replace this file when she does. |
+| `lib/api/types.ts` | Request, response, and error shapes, version 1. [api-contracts.md](api-contracts.md) documents each endpoint with examples. |
 | `lib/api/client.ts` | The functions screens call: `getProfile`/`saveProfile`, `getLatestSurvey`/`submitSurvey`, `getCoursework`/`saveCoursework`, `getSchedule(weekStart)`, `getDataFreshness()`, `deleteAccount()`, `getAudit()`/`getTracking()`, and `getCourses(filters)`/`getCourse(id)`. The audit and tracking shapes are provisional, taken from the engine plan on #8, until Shaun confirms them. The course shapes are ours (catalog tables, see `docs/database.md`). |
 | `lib/api/use-load.ts` | `useLoad(fetcher)` loads on mount and again when `fetcher` changes (a new search, a new id): returns `{ state, retry }` with `loading`/`ok`/`error`, and never shows the previous fetcher's result while the new one loads. Pair it with `LoadFailed`. |
 | `lib/profile-events.ts` | `announceProfile(profile)` after a profile save (or `null` after account deletion) so the top bar's `ProgramSummary` updates without a reload. |
@@ -142,7 +143,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 
 ### Mocks
 
-Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects.
+Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects. Every endpoint has a real route (see [Live endpoints](#live-endpoints)).
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
@@ -158,10 +159,13 @@ Run these before opening a PR:
 | `npm run lint` | ESLint |
 | `npm run check` | Typecheck, lint, then a production build |
 | `npm run test:e2e` | Playwright smoke tests and axe checks |
+| `npm run test:e2e:signed-in` | One real student, signed in, on the live APIs (below) |
 
 First time only: `npx playwright install chromium`.
 
 `npm run test:e2e` reuses a dev server on port 3001 if one is running, otherwise it starts one. It needs `.env.local` with the Clerk publishable key and `NEXT_PUBLIC_API_MOCKS=true`, the same setup as `npm run dev`. A server it starts has every endpoint mocked (`NEXT_PUBLIC_API_LIVE` is forced empty), whatever `.env.local` says; a reused `npm run dev` must have `NEXT_PUBLIC_API_LIVE` empty too. No extra Clerk, Supabase, or test projects are needed. Every test runs twice: desktop (1280px) and mobile (375px).
+
+`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@example.com`, which never receives email) and takes that student through onboarding, Settings, Import (a made-up degree audit PDF), Audit, Plan, the schedule builder and account deletion. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
 
 | File in `e2e/` | Covers |
 | --- | --- |
@@ -169,12 +173,12 @@ First time only: `npx playwright install chromium`.
 | `auth-boundary.spec.ts` | Signed-out "Sign in" link reaches Clerk's form, sign-up renders, expired-session and forbidden responses show their messages, one `<h1>` on each auth page |
 | `loading-failures.spec.ts` | Loading state, server/network/quota errors with "Try again", recovery after a retry, footer freshness failure, no `/api` requests while mocks are on |
 | `theme.spec.ts` | Follows the OS with no saved choice, the toggle saves and survives a reload, a saved dark theme applies before first paint |
-| `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/courses`, `/courses/cop3530`, `/schedule`, `/import`, `/settings`, `/settings/survey`, `/preview` in light and dark |
+| `accessibility.spec.ts` | axe (WCAG 2.1 A/AA) on `/dashboard`, `/audit`, `/plan`, `/courses`, `/courses/cop3530`, `/schedule`, `/schedule/build`, `/import`, `/settings`, `/settings/survey`, `/preview` in light and dark |
 | `courses.spec.ts` | A new course search shows loading, never the previous search's results |
 | `survey.spec.ts` | Onboarding ends with the survey, Q1/Q2 turn off each other's topics with a reason, undeclared hides Q3 and starts Q6 at "exploring", Skip for now, per-question Clear, keyboard use, a failed save keeps answers and retries, Settings retake is pre-filled, axe on the survey step with turned-off topics |
 | `settings.spec.ts` | Saving a new major updates the top bar, changing the first term clears the graduation-order error, deleting the account clears the top bar, signs out and lands on `/account-deleted`, and `/settings` shows the form again afterwards; an old `?account=deleted` link opens Settings. Signed-in cases need a Clerk test user. |
 
-Signed-in flows are not covered yet: they need a Clerk test user from Maria. Add them once she provides one, using Clerk's testing tokens rather than a real account.
+Signed-in flows are covered by `npm run test:e2e:signed-in` (above), which uses Clerk's testing tokens and a throwaway test user rather than a real account.
 
 A failed test keeps a trace in `test-results/`. Open it with `npx playwright show-trace <path>/trace.zip`.
 
@@ -191,3 +195,24 @@ Message the owner before editing a file you do not own. Braydin checks with Zain
 | `package.json`, `package-lock.json` | Whoever adds the dependency | Say why in the PR. No extra auth or database packages. |
 | `proxy.ts` | Braydin | Clerk middleware and route protection. |
 | `app/preview/page.tsx` | Braydin | Gallery only. Feature pages do not import this route. |
+
+## Live endpoints
+
+Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_PUBLIC_API_LIVE` covers everything under it (`/api/schedule` doesn't cover `/api/schedules`).
+
+| Path | Screen | Real route |
+| --- | --- | --- |
+| `/api/profile`, `/api/account` | Onboarding, Settings, top bar | Yes |
+| `/api/programs` | Settings, top bar, Plan what-if. Onboarding still uses its placeholder lists. | Yes |
+| `/api/courses` | Courses, eligibility | Yes |
+| `/api/meta` | Footer freshness | Yes |
+| `/api/coursework`, `/api/import` | Import, Dashboard, Settings | Yes |
+| `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
+| `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
+| `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times. No conflict or registration checks. | Yes |
+| `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
+| `/api/recommendations`, `/api/conversations` | No screen yet (#11, #10) | Storage only |
+| `/api/survey` | Survey (#39, Zain) | Yes. Until #39 merges it checks the shape only, not each answer against the option lists. |
+
+Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
+

@@ -40,7 +40,7 @@ const done = (courseCode: string, grade: string, credits: number, term: string):
   grade,
   credits,
   term,
-  source: "transcript",
+  source: "uf",
   inProgress: false,
 })
 
@@ -58,7 +58,7 @@ const current = (courseCode: string, credits: number): CountedCourse => ({
   grade: null,
   credits,
   term: "Fall 2026",
-  source: "transcript",
+  source: "uf",
   inProgress: true,
 })
 
@@ -244,7 +244,7 @@ const requirements: RequirementResult[] = [
  * 18 hours = 3.35. Major GPA here is the two COP courses: 28 / 8 = 3.50.
  */
 export const auditFixture: DegreeAudit = {
-  program: { id: "uglas-csc_bs", name: "Computer Science (B.S.)", catalogYear: "2025-2026" },
+  program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
   recordVersion: 1,
   generatedAt: "2026-11-17T14:00:00Z",
   credits: { earned: 31, inProgress: 13, required: 120, remaining: 76 },

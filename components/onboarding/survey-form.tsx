@@ -171,7 +171,7 @@ function QuestionShell({
   const describedBy =
     [question.help && ids.description, note && noteId, error && ids.error].filter(Boolean).join(" ") || undefined
   const clear = (
-    <Button type="button" variant="link" size="sm" onClick={onClear} aria-label={`Clear answer: ${question.short}`}>
+    <Button type="button" variant="link" className="min-h-10" onClick={onClear} aria-label={`Clear answer: ${question.short}`}>
       Clear
     </Button>
   )
@@ -187,7 +187,7 @@ function QuestionShell({
         {question.text} <span className="font-normal text-muted-foreground">(optional)</span>
       </legend>
       {question.help ? (
-        <div className="flex min-h-7 items-center justify-between gap-2">
+        <div className="flex min-h-10 items-center justify-between gap-2">
           <p id={ids.description} className="text-xs text-muted-foreground">
             {question.help}
           </p>
@@ -252,7 +252,7 @@ function TopicQuestion({
                     <label
                       key={topic.value}
                       className={cn(
-                        "relative inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs transition-colors select-none hover:bg-muted",
+                        "relative inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs transition-colors select-none hover:bg-muted",
                         "has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground",
                         "has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
                         "has-disabled:cursor-not-allowed has-disabled:border-dashed has-disabled:bg-transparent has-disabled:text-muted-foreground has-disabled:line-through has-disabled:hover:bg-transparent"
@@ -299,7 +299,7 @@ function ChoiceQuestion({
     <QuestionShell question={question} hasAnswer={value !== ""} error={error} onClear={onClear}>
       <div className="flex flex-col gap-1">
         {question.options.map((option) => (
-          <label key={option.value} className="flex min-h-7 cursor-pointer items-center gap-2 text-sm">
+          <label key={option.value} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
             <input
               type="radio"
               className="size-4 accent-primary"

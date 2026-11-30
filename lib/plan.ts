@@ -1,0 +1,43 @@
+import type { FieldErrors } from "@/lib/forms"
+import type { PlanRequest } from "@/lib/api/types"
+import { COURSE_CODE, TERM } from "@/lib/coursework"
+
+/** A planner default, not a UF rule. */
+export const DEFAULT_CREDIT_CAP = 15
+export const MAX_CREDIT_CAP = 18
+export const MAX_LOCKS = 60
+
+const ORDER: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 }
+
+/** Sortable number for "Fall 2027". */
+export function termIndex(term: string) {
+  const [season, year] = term.split(" ")
+  return Number(year) * 3 + ORDER[season]
+}
+
+/** Fall and spring terms from `first` for `count` terms, for the graduation picker. */
+export function regularTerms(first: string, count: number) {
+  let [season, year] = [first.split(" ")[0], Number(first.split(" ")[1])]
+  if (season === "Summer") season = "Fall"
+  const out: string[] = []
+  while (out.length < count) {
+    out.push(`${season} ${year}`)
+    if (season === "Spring") season = "Fall"
+    else [season, year] = ["Spring", year + 1]
+  }
+  return out
+}
+
+export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined): FieldErrors {
+  const errors: FieldErrors = {}
+  const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
+  if (typeof r?.targetTerm !== "string" || !TERM.test(r.targetTerm)) add("targetTerm", "Choose the term you plan to graduate.")
+  if (!Number.isInteger(r?.creditCap) || r!.creditCap! < 1 || r!.creditCap! > MAX_CREDIT_CAP)
+    add("creditCap", `Choose between 1 and ${MAX_CREDIT_CAP} credits per term.`)
+  if (typeof r?.summer !== "boolean") add("summer", "Say whether to plan summer terms.")
+  const locks = r?.locks
+  if (!Array.isArray(locks) || locks.length > MAX_LOCKS || locks.some((l) => !l || !COURSE_CODE.test(l.courseCode) || !TERM.test(l.term)))
+    add("locks", "Locked courses need a course code and a term.")
+  else if (new Set(locks.map((l) => l.courseCode)).size !== locks.length) add("locks", "A course can only be locked into one term.")
+  return errors
+}

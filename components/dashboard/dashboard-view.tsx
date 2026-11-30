@@ -10,6 +10,7 @@ import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
 import { ProgressBar, Stat } from "@/components/audit/stats"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
+import { reviewCount } from "@/lib/coursework"
 
 /*
  * Dashboard (#21): progress, next Critical Tracking deadline, and anything
@@ -105,7 +106,7 @@ function AttentionCard() {
   const loading = audit.state.kind === "loading" || courses.state.kind === "loading"
   const failed = audit.state.kind === "error" || courses.state.kind === "error"
   const unknowns = audit.state.kind === "ok" ? audit.state.data.unknowns.length : 0
-  const toReview = courses.state.kind === "ok" ? courses.state.data.rows.filter((r) => r.status === "needs-review").length : 0
+  const toReview = courses.state.kind === "ok" ? reviewCount(courses.state.data) : 0
 
   return (
     <Card id="dash-attention" title="Needs your attention">

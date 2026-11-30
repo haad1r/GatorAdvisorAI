@@ -140,11 +140,11 @@ export function ApiStatesDemo() {
             <p className="mb-2 text-muted-foreground">Version {state.data.version}</p>
             <ul className="flex flex-col gap-1">
               {[...state.data.rows]
-                .sort((a, b) => Number(b.status === "needs-review") - Number(a.status === "needs-review"))
+                .sort((a, b) => Number(b.reviewStatus === "needs-review") - Number(a.reviewStatus === "needs-review"))
                 .map((row) => (
                   <li key={row.id} className="flex justify-between gap-2">
-                    <span>{row.courseCode} · {row.grade} · {row.credits} cr · {row.term}</span>
-                    {row.status === "needs-review" && (
+                    <span>{row.courseCode} · {row.grade ?? "in progress"} · {row.credits} cr · {row.term ?? "no term"}</span>
+                    {row.reviewStatus === "needs-review" && (
                       <StatusBadge kind="loading" label="Needs review" />
                     )}
                   </li>

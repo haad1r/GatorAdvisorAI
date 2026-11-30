@@ -6,13 +6,13 @@ import { expect, test, type Page } from "@playwright/test"
 const Q1 = "#interests"
 const Q2 = "#lower_interest_topics"
 
-async function finishProfile(page: Page, major = "computer-science") {
+async function finishProfile(page: Page, major = "ugeng-cps_bscs") {
   await page.goto("/onboarding")
   await page.locator("#preferredName").fill("Test Student")
   await page.locator("#classStanding").selectOption("sophomore")
   await page.getByRole("button", { name: "Continue" }).click()
   await page.locator("#major").selectOption(major)
-  await page.locator("#catalogYear").selectOption("2025-2026")
+  await page.locator("#catalogYear").selectOption("2026-2027")
   await page.locator("#entryTerm").selectOption("Fall 2025")
   await page.locator("#expectedGraduation").selectOption("Spring 2029")
   await page.getByRole("button", { name: "Continue" }).click()

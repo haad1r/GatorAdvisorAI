@@ -2,14 +2,14 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeftIcon, ExternalLinkIcon, HelpCircleIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, CircleDashedIcon, ExternalLinkIcon, HelpCircleIcon, XIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rating"
-import type { CourseDetail, InstructorSections } from "@/lib/api/types"
+import type { CourseDetail, CourseEligibility, InstructorSections } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatDate } from "@/lib/format"
@@ -108,18 +108,61 @@ function Detail({ course: c }: { course: CourseDetail }) {
         </Card>
         <Card id="course-eligible" title="Can I take this?">
           {/* Eligibility comes only from the audit engine (#8). Never decided here. */}
-          <p className="flex items-start gap-2 text-sm">
-            <HelpCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>
-              <span className="font-medium">Not checked yet.</span> Once your degree audit is connected, this will say whether you meet the
-              prerequisites, based on your courses.
-            </span>
-          </p>
+          <Eligibility id={c.id} />
         </Card>
       </div>
 
       <Professors course={c} />
     </>
+  )
+}
+
+/* Words and an icon for every answer; unknown never looks like yes. */
+const ANSWER: Record<CourseEligibility["status"], { label: string; icon: LucideIcon }> = {
+  eligible: { label: "Yes, you meet the prerequisites", icon: CheckIcon },
+  pending: { label: "Yes, if you pass your current courses", icon: CircleDashedIcon },
+  not_eligible: { label: "Not yet", icon: XIcon },
+  unknown: { label: "Unknown", icon: HelpCircleIcon },
+}
+
+const TAKEN: Record<NonNullable<CourseEligibility["taken"]>, string> = {
+  passed: "You've already passed this course.",
+  in_progress: "You're taking this course now.",
+  no_grade: "You have an attempt with no grade on record.",
+  not_passed: "You attempted this course and haven't passed it.",
+}
+
+function Eligibility({ id }: { id: string }) {
+  const api = useApi()
+  const fetcher = React.useCallback(() => api.getEligibility(id), [api, id])
+  const { state, retry } = useLoad<CourseEligibility>(fetcher)
+
+  if (state.kind === "loading") return <LoadingBlock />
+  if (state.kind === "error") {
+    if (state.error.code === "NOT_FOUND") return <p className="text-sm">{state.error.message}</p>
+    return <LoadFailed error={state.error} onRetry={retry} />
+  }
+  const { status, term, reasons, taken, offering } = state.data
+  const { label, icon: Icon } = ANSWER[status]
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="flex items-start gap-2">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <span className="font-medium">{label}</span> <span className="text-muted-foreground">for {term}</span>
+        </span>
+      </p>
+      {taken && <p className="font-medium">{TAKEN[taken]}</p>}
+      {reasons.length > 0 && (
+        <ul className="list-disc pl-5">
+          {reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-muted-foreground">{offering}</p>
+      <p className="text-xs text-muted-foreground">Based on your saved courses. It isn&apos;t a guarantee of a seat or permission.</p>
+    </div>
   )
 }
 
