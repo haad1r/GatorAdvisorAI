@@ -18,6 +18,18 @@ COURSES_INDEX_URL = f"{CATALOG_BASE_URL}/UGRD/courses/"
 PROGRAMS_INDEX_URL = f"{CATALOG_BASE_URL}/UGRD/programs/"
 EXAM_CREDIT_URL = f"{CATALOG_BASE_URL}/UGRD/academic-advising/exam-credit/"
 SOC_BASE_URL = "https://one.uf.edu/apix/soc"
+REGULATIONS_BASE_URL = f"{CATALOG_BASE_URL}/UGRD/academic-regulations"
+
+# The only regulation pages collected, for the advisor to quote. Keep it a handful.
+POLICY_PAGES = (
+    "academic-progress-policies",
+    "attendance-policies",
+    "degree-graduation-policies",
+    "dropping-courses-withdrawals",
+    "examination-policies-reading-days",
+    "grades-grading-policies",
+    "registration-policies",
+)
 
 # ============================================================================
 # What we collect
@@ -56,6 +68,7 @@ SOURCE_COOLDOWNS: dict[str, timedelta] = {
     "programs": timedelta(days=30),
     "soc": timedelta(days=1),
     "examcredit": timedelta(days=30),
+    "policies": timedelta(days=7),
 }
 
 # How long a cached page is trusted before it is revalidated with UF.
@@ -66,6 +79,7 @@ CACHE_TTLS: dict[str, timedelta | None] = {
     "programs": timedelta(days=7),
     "soc": timedelta(days=1),
     "examcredit": timedelta(days=30),
+    "policies": timedelta(days=7),
 }
 
 # ============================================================================

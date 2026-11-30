@@ -1,0 +1,17 @@
+{
+  "source": "catalog.ufl.edu academic regulations",
+  "catalog_year": "2026-2027",
+  "pages": {
+    "https://catalog.ufl.edu/UGRD/academic-regulations/academic-progress-policies/": "2026-11-30T05:21:27.954869+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/attendance-policies/": "2026-11-30T05:21:31.971840+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/degree-graduation-policies/": "2026-11-30T05:21:24.276237+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/dropping-courses-withdrawals/": "2026-11-30T05:21:18.782856+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/examination-policies-reading-days/": "2026-11-30T05:21:47.299317+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/grades-grading-policies/": "2026-11-30T05:21:15.813398+00:00",
+    "https://catalog.ufl.edu/UGRD/academic-regulations/registration-policies/": "2026-11-30T05:21:21.734911+00:00"
+  },
+  "files": {
+    "passages.csv": 65
+  },
+  "network_requests": 0
+}
