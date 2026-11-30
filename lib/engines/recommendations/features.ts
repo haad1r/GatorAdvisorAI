@@ -6,11 +6,14 @@ import type { Course, Survey } from "./scoring"
  * can't be rebuilt reliably later.
  */
 export const FEATURE_VERSION = "features_v1"
+/** features_v2: interest_overlap is the embedding similarity (0 to 1), not the share of picked tags. */
+export const SIMILARITY_FEATURE_VERSION = "features_v2"
 
-export function courseFeatures(course: Pick<Course, "tags" | "level" | "fillsRequirement">, survey: Survey) {
+export function courseFeatures(course: Pick<Course, "tags" | "level" | "fillsRequirement" | "similarity">, survey: Survey) {
   const picked = survey.interests ?? []
+  const share = course.tags.length ? course.tags.filter((t) => picked.includes(t.interest)).length / course.tags.length : 0
   return {
-    interest_overlap: course.tags.length ? course.tags.filter((t) => picked.includes(t.interest)).length / course.tags.length : 0,
+    interest_overlap: picked.length && course.similarity ? course.similarity.value : share,
     // Unknown is 0 here; the snapshot also keeps the flag itself as yes/no/unknown.
     fills_requirement: course.fillsRequirement ? 1 : 0,
     level_match: survey.course_level === course.level ? 1 : 0,

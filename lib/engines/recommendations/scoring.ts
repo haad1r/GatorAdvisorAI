@@ -15,6 +15,9 @@ export type Course = {
   level: "intro" | "advanced"
   fillsMajorSlot: boolean | null    // null = unknown; never treat it as false
   fillsRequirement: boolean | null  // any requirement slot incl. Gen Ed; null = unknown
+  // Embedding similarity to the picked interests: the best one, 0 to 1. Model-made
+  // and unreviewed. Absent or null: the interest component comes from the tags.
+  similarity?: { interest: string; value: number } | null
 }
 
 // Keys are the stable survey_v1 question IDs. undefined = skipped or hidden.
@@ -28,6 +31,9 @@ export type Survey = {
 }
 
 export const SCORING_VERSION = "scoring_v2"
+// The same weights, with the positive part of the interest component taken from
+// embedding similarity. A list ranked from tags alone is still SCORING_VERSION.
+export const SIMILARITY_SCORING_VERSION = "scoring_v3"
 const DIVERSITY_STEP = 0.1
 
 // Configurable and versioned. Starting guesses; Ryan reviews them at the design checkpoint.
@@ -59,8 +65,12 @@ export function scoreCourse(c: Course, s: Survey) {
   // Interest component: share of the course's tags the student picked, minus the share
   // they marked "less". Can be negative. Skipped Q1 with a filled Q2 still applies Q2.
   // A course with no tags is skipped (missing data is never scored as bad).
+  // With similarity, it replaces the share of picked tags. Q2 stays as it is: only a
+  // description_reviewed tag lowers a score, never the model.
+  const similarity = noPositiveSignal ? null : c.similarity ?? null
   let interest: number | null = null
-  if (n > 0) {
+  if (similarity) interest = similarity.value - (n > 0 ? lowerHits.length / n : 0)
+  else if (n > 0) {
     if (!noPositiveSignal) interest = hits.length / n - lowerHits.length / n
     // A non-matching or unreviewed Q2 tag is not evidence of a negative signal.
     // Including a zero here would still alter the score by changing normalization.
@@ -95,7 +105,8 @@ export function scoreCourse(c: Course, s: Survey) {
 
   // Every reason maps to an input that actually moved the score.
   const reasons = [
-    ...(hits.length ? [`Matches your interest in ${hits.map((t) => t.interest).join(", ")}`] : []),
+    ...(!similarity && hits.length ? [`Matches your interest in ${hits.map((t) => t.interest).join(", ")}`] : []),
+    ...(similarity && similarity.value > 0 ? [`Model-based match (not reviewed) to your interest in ${similarity.interest}`] : []),
     ...lowerHits.map((t) => `Lowered: tagged ${t.interest} (${t.source})`),
     ...(c.fillsRequirement ? ["Counts toward a requirement"] : []),
     ...(s.major_scope === "inside_major" && c.fillsMajorSlot ? ["Counts toward your major"] : []),
@@ -110,6 +121,7 @@ export function scoreCourse(c: Course, s: Survey) {
 export function rank(courses: Course[], s: Survey) {
   validateSurvey(s)
   const spread = s.exploration_mode === "exploring" || !(s.interests?.length)
+  const version = s.interests?.length && courses.some((c) => c.similarity) ? SIMILARITY_SCORING_VERSION : SCORING_VERSION
   const pool = courses.map((c) => ({ c, r: scoreCourse(c, s), overlaps: 0, interests: new Set(c.tags.map((t) => t.interest)) }))
   const out: Array<(typeof pool)[number] & { diversity_penalty: number; adjusted_score: number }> = []
   // Update each remaining candidate once per selected course. A selected course
@@ -130,5 +142,5 @@ export function rank(courses: Course[], s: Survey) {
     }
   }
   return out.map((x, i) => ({ rank: i + 1, ...x.r, diversity_penalty: x.diversity_penalty, adjusted_score: x.adjusted_score,
-    reasons: [...x.r.reasons, ...(x.diversity_penalty > 0 ? [`Diversity adjustment: -${x.diversity_penalty} for overlap with earlier courses`] : [])], scoring_version: SCORING_VERSION }))
+    reasons: [...x.r.reasons, ...(x.diversity_penalty > 0 ? [`Diversity adjustment: -${x.diversity_penalty} for overlap with earlier courses`] : [])], scoring_version: version }))
 }

@@ -4,15 +4,16 @@ import { getEngine } from "@/lib/server/engine"
 import { prepareRecord, type RecordInput } from "@/lib/server/academic-record"
 import { termName } from "@/lib/server/audit-view"
 import { loadRecordInput } from "@/lib/server/record"
+import { courseVectors } from "@/lib/server/course-vectors"
 import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
 import { latestSurvey } from "@/lib/server/survey"
 import { COURSE_TAGS, TAG_VERSION } from "@/lib/engines/recommendations/course-tags"
-import { courseFeatures, FEATURE_VERSION } from "@/lib/engines/recommendations/features"
+import { courseFeatures, FEATURE_VERSION, SIMILARITY_FEATURE_VERSION } from "@/lib/engines/recommendations/features"
 import { surveyForScoring } from "@/lib/engines/recommendations/inputs"
 import { recommendCourses } from "@/lib/engines/recommendations/pipeline"
-import { SCORING_VERSION, type Survey } from "@/lib/engines/recommendations/scoring"
+import { SCORING_VERSION, SIMILARITY_SCORING_VERSION, type Survey } from "@/lib/engines/recommendations/scoring"
 import { nextRegularTerm, toCourseId } from "@/lib/engines/schemas/common"
 import { UNDECLARED } from "@/lib/programs"
 import type { RecommendationList } from "@/lib/api/types"
@@ -74,7 +75,13 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
 
   // Major scope is hidden for undeclared students (survey_v1).
   const survey = declared ? answers.survey : { ...answers.survey, major_scope: undefined }
-  const ranked = recommendCourses(engine, record, pool, term, survey, COURSE_TAGS, dismissed, { requirementsKnown: declared })
+  // null unless the switch is on, the artifact matches today's catalog, and interests were picked.
+  const picked = survey.interests ?? []
+  const vectors = picked.length ? courseVectors() : null
+  const ranked = recommendCourses(engine, record, pool, term, survey, COURSE_TAGS, dismissed, {
+    requirementsKnown: declared,
+    similarity: vectors ? (courseId) => vectors.match(courseId, picked) : undefined,
+  })
 
   const results = ranked.results.slice(0, LIST_SIZE).map((row): RecommendationList["results"][number] => {
     const course = catalog.courses[row.courseId]
@@ -82,7 +89,12 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     const tags = COURSE_TAGS[row.courseId] ?? []
     const fillsRequirement = row.fillsRequirement === "unknown" ? null : row.fillsRequirement === "yes"
     return {
-      capture: { level, tags, features: courseFeatures({ level, tags, fillsRequirement }, survey) },
+      capture: {
+        level,
+        tags,
+        features: courseFeatures({ level, tags, fillsRequirement, similarity: row.similarity }, survey),
+        ...(vectors ? { similarity: row.similarity ?? null } : {}),
+      },
       rank: row.rank,
       courseCode: row.courseId.toUpperCase(),
       title: course.name,
@@ -120,7 +132,8 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     targetTerm: termName(term),
     results,
     versions: {
-      scoring: SCORING_VERSION,
+      scoring: vectors ? SIMILARITY_SCORING_VERSION : SCORING_VERSION,
+      vectors: vectors?.version ?? null,
       survey: used ? "survey_v1" : null,
       interestList: "interests_v1",
       tags: TAG_VERSION,
@@ -135,7 +148,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     // Q2 needs description_reviewed tags, and there are none.
     lowerInterestIgnored: !!survey.lower_interest_topics?.length,
     // What the ranker was given, so an impression can be replayed offline.
-    capture: { survey, candidates: ranked.results.length, featureVersion: FEATURE_VERSION },
+    capture: { survey, candidates: ranked.results.length, featureVersion: vectors ? SIMILARITY_FEATURE_VERSION : FEATURE_VERSION },
     requirementProgress: declared,
     excluded: { dismissed: ranked.dismissed.length, needsCheck: ranked.decisions.filter((d) => d.decision === "needs_check").length },
     caveats: declared ? ranked.caveats.map((c) => c.message) : [],

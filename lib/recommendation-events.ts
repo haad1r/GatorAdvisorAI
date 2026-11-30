@@ -15,6 +15,10 @@ function snapshot(list: RecommendationList, item: Recommendation) {
     fillsRequirement: item.slot.fillsRequirement,
     fillsMajorSlot: item.slot.fillsMajorSlot,
     features: item.capture.features,
+    // Only for lists matched by a model, so the scorer's inputs can be replayed.
+    ...(list.versions.vectors
+      ? { similarity: item.capture.similarity ? [item.capture.similarity.interest, item.capture.similarity.value] : null }
+      : {}),
   }
 }
 
@@ -36,6 +40,7 @@ export function eventBatch(list: RecommendationList, requestId: string, event: R
         dataVersion: versions.data,
         engineVersion: versions.engine,
         tagVersion: versions.tags,
+        ...(versions.vectors ? { vectorVersion: versions.vectors } : {}),
         eligibility: item.eligibility,
         ...(event === "shown" ? { snapshot: snapshot(list, item) } : {}),
       },

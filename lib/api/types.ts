@@ -290,6 +290,8 @@ export type Recommendation = {
     level: "intro" | "advanced"
     tags: { interest: string; source: "subject_default" | "description_reviewed" }[]
     features: { interest_overlap: number; fills_requirement: number; level_match: number }
+    /** Only when the list used embedding similarity; null: this course was matched by its tags. */
+    similarity?: { interest: string; value: number } | null
   }
   /** Position in the ranked list, from 1. */
   rank: number
@@ -332,6 +334,8 @@ export type RecommendationList = {
     interestList: string | null
     /** The course tag set used; null if none was. */
     tags: string | null
+    /** The embedding artifact used to match interests (model-made, unreviewed); null: subject tags only. */
+    vectors: string | null
     engine: string
     contract: string
     data: string
@@ -340,7 +344,7 @@ export type RecommendationList = {
   }
   /** none: nothing saved. unreadable: saved answers didn't pass validation and were ignored. */
   survey: "used" | "none" | "unreadable"
-  /** true: the student picked interests, and they were matched against subject-level course tags. */
+  /** true: the student picked interests; matched by subject-level tags, or by a model when versions.vectors is set. */
   interestMatching: boolean
   /** true: the student marked topics of less interest, which no reviewed tag can act on yet. */
   lowerInterestIgnored: boolean
