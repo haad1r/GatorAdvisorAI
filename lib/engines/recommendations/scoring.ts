@@ -1,10 +1,10 @@
-// GatorAdvisor scoring baseline: scoring_v2 (PRELIMINARY).
+// GatorAdvisor scoring baseline: scoring_v4, or scoring_v5 with similarity (PRELIMINARY).
 // Follows docs/recommendations/survey.md (survey_v1) and interest-list.md (interests_v1).
 // Spec: docs/recommendations/scoring-baseline.md
 //
 // Pure functions, no I/O. Eligibility and requirement-slot flags are INPUTS that the
-// academic engine (TEAM-02) supplies separately; these are only exercised with
-// synthetic fixtures in scoring.check.ts. Do not serve live recommendations from this yet.
+// academic engine (TEAM-02) supplies; nothing here filters courses. Served by
+// GET /api/recommendations. The weights are unvalidated starting values.
 
 export type Source = "subject_default" | "description_reviewed"
 export type Tag = { interest: string; source: Source }
@@ -30,13 +30,16 @@ export type Survey = {
   exploration_mode?: "exploring" | "settled"
 }
 
-export const SCORING_VERSION = "scoring_v2"
-// The same weights, with the positive part of the interest component taken from
+// scoring_v2 (tags) and scoring_v3 (similarity) rescaled each course by what was known
+// about it. Stored events may still name them, so those names are not reused.
+export const SCORING_VERSION = "scoring_v4"
+// The same rules and weights, with the positive part of the interest component taken from
 // embedding similarity. A list ranked from tags alone is still SCORING_VERSION.
-export const SIMILARITY_SCORING_VERSION = "scoring_v3"
+export const SIMILARITY_SCORING_VERSION = "scoring_v5"
 const DIVERSITY_STEP = 0.1
 
-// Configurable and versioned. Starting guesses; Ryan reviews them at the design checkpoint.
+// Configurable and versioned. Starting guesses, left unchanged by the decision of 2026-11-30
+// (team lead's delegate, in Ryan's absence; open to Ryan's revision).
 const WEIGHTS = {
   default:   { interest: 0.50, req: 0.25, major: 0.15, level: 0.10 },
   wantsReqs: { interest: 0.35, req: 0.40, major: 0.15, level: 0.10 },
@@ -48,7 +51,14 @@ export function validateSurvey(s: Survey) {
   if (both.length) throw new Error(`Interest picked in both Q1 and Q2: ${both.join(", ")}`)
 }
 
-export function scoreCourse(c: Course, s: Survey) {
+/** Whether any candidate has a known value for each requirement flag. */
+export type Known = { req: boolean; major: boolean }
+
+// Every candidate in a list is divided by the same weights: those of the components the
+// answers call for and the data can answer for at least one candidate. A course with no
+// evidence for one (untagged, unknown flag) earns nothing for it and is given no reason
+// for it, so knowing less about a course never raises its score.
+export function scoreCourse(c: Course, s: Survey, known: Known = { req: true, major: true }) {
   if (new Set(c.tags.map((tag) => tag.interest)).size !== c.tags.length) {
     throw new Error(`Duplicate interest tags for ${c.code}; resolve tag provenance before scoring`)
   }
@@ -63,8 +73,8 @@ export function scoreCourse(c: Course, s: Survey) {
   const lowerHits = c.tags.filter((t) => t.source === "description_reviewed" && lower.includes(t.interest))
 
   // Interest component: share of the course's tags the student picked, minus the share
-  // they marked "less". Can be negative. Skipped Q1 with a filled Q2 still applies Q2.
-  // A course with no tags is skipped (missing data is never scored as bad).
+  // they marked "less". Can be negative. Skipped Q1 with a filled Q2 still applies Q2,
+  // as a deduction only. A course with no tags has no interest evidence.
   // With similarity, it replaces the share of picked tags. Q2 stays as it is: only a
   // description_reviewed tag lowers a score, never the model.
   const similarity = noPositiveSignal ? null : c.similarity ?? null
@@ -91,17 +101,25 @@ export function scoreCourse(c: Course, s: Survey) {
         : null,
   }
 
-  // Skipped components are dropped and the remaining weights rescaled.
+  const applies = {
+    interest: !noPositiveSignal,
+    req: known.req,
+    major: known.major && (s.major_scope === "inside_major" || s.major_scope === "outside_major"),
+    level: s.course_level === "intro" || s.course_level === "advanced",
+  }
+
+  // Components that don't apply are dropped and the remaining weights rescaled.
   let total = 0, weightSum = 0
   const components: Record<string, number> = {}
   for (const k of Object.keys(parts) as (keyof typeof parts)[]) {
+    if (applies[k]) weightSum += w[k]
     const v = parts[k]
     if (v === null) continue
     total += w[k] * v
-    weightSum += w[k]
     components[k] = Math.round(w[k] * v * 1000) / 1000 + 0
   }
-  const score = weightSum === 0 ? 0 : Math.round((total / weightSum) * 1000) / 1000 + 0
+  // Nothing else may apply when only Q2 is answered; its deduction still has to count.
+  const score = Math.round((total / (weightSum || w.interest)) * 1000) / 1000 + 0
 
   // Every reason maps to an input that actually moved the score.
   const reasons = [
@@ -122,7 +140,8 @@ export function rank(courses: Course[], s: Survey) {
   validateSurvey(s)
   const spread = s.exploration_mode === "exploring" || !(s.interests?.length)
   const version = s.interests?.length && courses.some((c) => c.similarity) ? SIMILARITY_SCORING_VERSION : SCORING_VERSION
-  const pool = courses.map((c) => ({ c, r: scoreCourse(c, s), overlaps: 0, interests: new Set(c.tags.map((t) => t.interest)) }))
+  const known = { req: courses.some((c) => c.fillsRequirement !== null), major: courses.some((c) => c.fillsMajorSlot !== null) }
+  const pool = courses.map((c) => ({ c, r: scoreCourse(c, s, known), overlaps: 0, interests: new Set(c.tags.map((t) => t.interest)) }))
   const out: Array<(typeof pool)[number] & { diversity_penalty: number; adjusted_score: number }> = []
   // Update each remaining candidate once per selected course. A selected course
   // contributes at most one overlap even if multiple interest tags match.

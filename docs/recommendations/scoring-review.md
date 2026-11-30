@@ -1,5 +1,10 @@
 # Preliminary scoring review
 
+> Later: the weights and ranking behaviours were decided on 2026-11-30 by the team
+> lead's delegate in Ryan's absence, open to Ryan's revision, in
+> [scoring-baseline.md section 6](scoring-baseline.md#6-review-of-weights-and-ranking-behaviour).
+> The text below is the earlier code review of `scoring_v1`.
+
 Review of `scoring_v1` for issue #11. `scoring_v2` now exposes the diversity
 adjustment and adds level and outside-major reasons; Sid's contract review is
 still needed. This is a code and synthetic-example

@@ -1,15 +1,15 @@
 # End-to-end test plan (#7)
 
-Owner: `haad1r`. Written 2026-11-29 against `main` at `3f165f8`.
+Owner: `haad1r`. Coverage refreshed 2026-11-30 against `main` at `64f1cd2` by reading the test files; the manual steps below have not been run for this refresh.
 
 ## What can be tested today
 
-- **main** runs on mocks. The only real route is `/api/profile`. Plan, Recommendations and Advisor are placeholder pages, and transcript upload is disabled.
-- **api-live** (`origin/feat/api-live` at `76ff7a1`) adds real routes for most of the journey. It is **not merged**, has no PR and has no CI run. Tests marked "api-live" are not on `main`.
-- **PR #43** (schedule engine) and **PR #44** (academic fixtures) add engine tests that are **not on `main`**. #44 is to be admin-merged by the team lead; #43 is undecided.
-- **No automated test signs in**, and no test runs the whole journey. Real sign-in needs a Clerk test user.
-- CI runs lint, types, `npm test` and the build. It does **not** run Playwright (`e2e/`), the Python tests or tests that need `LIVE_DB=1`. The database schema checks run only when `supabase/` changes.
-- Last CI run on `main`: 185 unit tests in 11 files passed. No tests were run to write this plan.
+- Every screen has a real route on `main`: profile, import, coursework, audit, plan (and add to plan), schedule builder and registration check, survey, recommendations, advisor, account deletion.
+- **Signed-in journey** (`e2e/signed-in/journey.spec.ts`, `npm run test:e2e:signed-in`): sign in, onboarding with survey, settings, import, audit, plan, dashboard, schedule, account deletion. Reported passing on the #56 branch ([demo](../demo.md)). It does **not** open Recommendations or the Advisor.
+- The advisor's answer model has never made a real Gemini call; its embedding model has ([setup](../advisor/setup.md)).
+- Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is off by default. Run J4 with it on only after its matches are reviewed.
+- CI runs lint, types, `npm test` and the build. It does **not** run Playwright (`e2e/`), the Python tests (`ml/`, `tools/`, `scraper/`) or tests that need `LIVE_DB=1`. The database schema checks run only when `supabase/` changes.
+- `LIVE_DB=1` ownership (9/9) and catalog (3/3) tests were reported passing on the #55 branch (comment on #49).
 
 ## Setup for a manual run
 
@@ -23,21 +23,21 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 
 ## Journey
 
-| ID | Scenario | Automated coverage | Blocked by |
+| ID | Scenario | Automated coverage | Blocked by or missing |
 |---|---|---|---|
-| J1 | Sign in and onboard | Partial: `e2e/auth-boundary.spec.ts` (forms render, expired and forbidden messages); profile route tests on api-live only | Clerk test user; real majors in onboarding; `@ufl.edu` restriction |
-| J2 | Import and correct a transcript | None on main; api-live: `e2e/import.spec.ts`, `lib/transcript/*.test.ts`, `app/api/import/parse/route.test.ts`, `app/api/coursework/route.test.ts` | api-live merge (#9) |
-| J3 | Degree audit | Engine: `lib/engines/__tests__/{audit,fixtures,coverage,tracking}.test.ts`; page: axe only (`e2e/accessibility.spec.ts`); api-live: `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts`; #44 (not on main): `lib/engines/__tests__/academic-fixtures.test.ts` | api-live merge; #44 merge and its mismatch fixes |
-| J4 | Recommendations | Scorer only: `lib/engines/recommendations/scoring.check.ts` (not run by `npm test`); PR #36 adds synthetic tests | No ranking API or screen (#11); survey API; PR #36 |
-| J5 | Plan | Engine: `lib/engines/__tests__/planner.test.ts`; api-live: `e2e/plan.spec.ts`, `app/api/plan/route.test.ts` | api-live merge |
-| J6 | Schedule | Mock view: `e2e/loading-failures.spec.ts`; api-live: `app/api/schedule/route.test.ts` (read only); #43 (not on main): `lib/engines/schedule/__tests__/{conflicts,generate,registration,regressions}.test.ts`, synthetic meeting times | #43 undecided; no meeting-time data, API, UI or open issue |
-| J7 | Advisor | PR #37 only: `lib/ai/synthetic-*.test.ts` | No advisor API, screen or provider call (#10) |
+| J1 | Sign in and onboard | `e2e/auth-boundary.spec.ts`, signed-in journey, `app/api/profile/route.test.ts` | `@ufl.edu` restriction |
+| J2 | Import and correct a transcript | `e2e/import.spec.ts`, signed-in journey, `lib/transcript/*.test.ts`, `app/api/import/parse/route.test.ts`, `app/api/coursework/route.test.ts`, `lib/server/pdf*.test.ts` | Check against de-identified real UF layouts |
+| J3 | Degree audit | `lib/engines/__tests__/{audit,fixtures,academic-fixtures,coverage,tracking}.test.ts`, `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts`, signed-in journey | Review of hand-worked answers (#20); two `it.fails` cases |
+| J4 | Recommendations | `e2e/recommendations.spec.ts` (mock), `app/api/recommendations/**/*.test.ts`, `app/api/plan/add/route.test.ts`, `lib/engines/recommendations/*.test.ts` (including vector matching) | No signed-in run; no person has judged result quality; no tag reviewed |
+| J5 | Plan | `lib/engines/__tests__/planner.test.ts`, `e2e/plan.spec.ts`, `app/api/plan/route.test.ts`, signed-in journey | Credit defaults unconfirmed |
+| J6 | Schedule | `e2e/schedule-builder.spec.ts`, `lib/engines/schedule/__tests__/*.test.ts`, `lib/schedules.test.ts`, `app/api/schedules/**/*.test.ts`, signed-in journey | No meeting-time or credit-limit source |
+| J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/{select,retrieval}.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini answer run, spend limit and billing alert |
 
 ### J1. Sign in and onboard
 - **Preconditions:** new `@ufl.edu` test user; one non-UF address.
 - **Steps:** open `/dashboard` signed out; sign up; complete onboarding with a real major; reload.
 - **Expected:** signed out redirects to `/sign-in`; non-UF address is refused; profile persists and shows in the top bar.
-- **Known today:** signed-out pages stay open when everything is mocked (by design in `proxy.ts`). `@ufl.edu` is not enforced by the app code (Clerk dashboard settings unverified). Onboarding offers placeholder majors, which api-live's real profile route rejects: with `/api/profile` live there, no listed placeholder major except "undeclared" saves.
+- **Known today:** signed-out pages stay open when everything is mocked (by design in `proxy.ts`). `@ufl.edu` is not enforced by the app code (Clerk dashboard settings unverified).
 
 ### J2. Import and correct a transcript
 - **Preconditions:** J1; synthetic degree audit or transcript PDF; one scanned or non-PDF file.
@@ -51,8 +51,8 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 
 ### J4. Recommendations
 - **Preconditions:** J2; survey answered, then skipped on a second user.
-- **Steps:** open `/recommendations`; read reasons; dislike one course; change the survey; add one course to the plan.
-- **Expected:** only eligible, not-yet-taken courses; reasons match the inputs; dismissed course disappears; ranking changes with the survey; missing rating is not treated as a bad rating.
+- **Steps:** open `/recommendations`; read reasons; dislike one course; mark another "Not interested"; change the survey; add one course to the plan.
+- **Expected:** only eligible (or conditionally eligible, labelled), not-yet-taken courses; reasons match the inputs; the not-interested course disappears and the disliked one stays; ranking changes with the survey; an add the planner can't place saves nothing and says why.
 
 ### J5. Plan
 - **Preconditions:** J2; published program.
@@ -60,10 +60,9 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 - **Expected:** lock kept; impossible deadline names the blocker; what-if changes nothing saved; saved plan is flagged as built from an older record.
 
 ### J6. Schedule
-- **Preconditions:** a saved primary schedule for the term (seeded; there is no builder).
-- **Steps:** open `/schedule`; move between weeks; switch Week and List; open Instructors.
-- **Expected:** TBA meetings listed, never given a made-up time; instructor numbers link to RMP; empty week for a term with no schedule.
-- **Future (builder):** generate, save, compare, conflict check, and a "no valid schedule" explanation.
+- **Preconditions:** J2.
+- **Steps:** build a schedule at `/schedule/build`; type meeting times; add a blocked time; save, duplicate, compare, set primary; run the registration check; open `/schedule` in Week and List view.
+- **Expected:** TBA meetings listed, never given a made-up time; instructor numbers link to RMP; conflicts named; the check says when overlaps or the credit limit can't be ruled on.
 
 ### J7. Advisor
 - **Preconditions:** J2; provider key and limits configured.
@@ -72,20 +71,20 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 
 ## Errors and ownership
 
-| ID | Scenario | Automated coverage | Blocked by |
+| ID | Scenario | Automated coverage | Blocked by or missing |
 |---|---|---|---|
-| E1 | Failed save keeps edits | None on main for coursework (UI behaviour exists, untested); api-live: `app/api/coursework/route.test.ts`; DB atomicity: `supabase/tests/schema_checks.sql` | Real run needs api-live |
-| E2 | Failed import | api-live: `e2e/import.spec.ts`, `lib/transcript/parse.test.ts` | api-live merge |
-| E3 | Unknown eligibility | `lib/engines/__tests__/eligibility.test.ts`, `schemas.test.ts`; api-live: `app/api/courses/[id]/eligibility/route.test.ts`; #44 (not on main): `academic-fixtures.test.ts`; #43 (not on main): `registration.test.ts` | Screen needs api-live; #44 records cases where eligibility is wrong (fixes in progress) |
-| E4 | Stale write | `supabase/tests/schema_checks.sql`; api-live: `lib/server/ownership.live.test.ts`, `app/api/plan/route.test.ts`; no e2e of the Import banner | api-live merge |
-| E5 | Two-user isolation | `supabase/tests/schema_checks.sql` (database only); api-live: `lib/server/ownership.live.test.ts` (`LIVE_DB=1`), conversation route tests | api-live merge; two test users |
-| E6 | Account deletion | `e2e/settings.spec.ts` (mock); cascade: `schema_checks.sql`; api-live: `app/api/account/route.test.ts`, `ownership.live.test.ts` | api-live merge; real Clerk user |
-| E7 | Mobile | `e2e/navigation.spec.ts` (375px, no sideways scroll); most specs also run at 375px | Not in CI |
-| E8 | Keyboard only | Skip link and menu Escape: `e2e/navigation.spec.ts`; axe: `e2e/accessibility.spec.ts` | No full keyboard journey; axe skips sign-in, onboarding, plan, recommendations, advisor on main |
-| E9 | No valid plan or schedule | Plan: `planner.test.ts`; api-live: `e2e/plan.spec.ts`. Schedule, #43 (not on main): `generate.test.ts` | Schedule builder API and UI; meeting-time data |
-| E10 | Stale results | Versions: `planner.test.ts`, api-live plan route test; PR #37: `synthetic-flow.test.ts` | Advisor, recommendations |
-| E11 | AI timeout and fallback | PR #37 only (synthetic) | #10 |
-| E12 | Usage exhausted | Mock `quota` panel: `e2e/loading-failures.spec.ts`; api-live: conversation route tests; `ai-storage` branch: `schema_checks.sql` | #10; `feat/ai-storage` merge (#42) |
+| E1 | Failed save keeps edits | `e2e/import.spec.ts`, `app/api/coursework/route.test.ts`; database atomicity: `supabase/tests/schema_checks.sql` | |
+| E2 | Failed import | `e2e/import.spec.ts`, `lib/transcript/parse.test.ts`, `lib/server/pdf-limits.test.ts` | |
+| E3 | Unknown eligibility | `lib/engines/__tests__/eligibility.test.ts`, `app/api/courses/[id]/eligibility/route.test.ts` | Known wrong case: STA 3100 with AP score 3 (`it.fails`) |
+| E4 | Stale write | `schema_checks.sql`, `lib/server/ownership.live.test.ts`, `e2e/import.spec.ts` | |
+| E5 | Two-user isolation | `schema_checks.sql`, `lib/server/ownership.live.test.ts` (`LIVE_DB=1`) | Rerun on the release build |
+| E6 | Account deletion | `e2e/settings.spec.ts` (mock), `app/api/account/route.test.ts`, `ownership.live.test.ts`, signed-in journey | Forced Clerk failure only in route tests |
+| E7 | Mobile | Mocked specs run at 1280px and 375px | Not in CI; no real phone check |
+| E8 | Keyboard only | `e2e/navigation.spec.ts`, `e2e/import.spec.ts`, `e2e/accessibility.spec.ts` (axe on app pages) | No full keyboard journey; accessibility review (#50) |
+| E9 | No valid plan or schedule | `planner.test.ts`, `e2e/plan.spec.ts`, `lib/engines/schedule/__tests__/generate.test.ts` | Schedule generation is unused without meeting times |
+| E10 | Stale results | `planner.test.ts`, `app/api/plan/route.test.ts` | |
+| E11 | AI timeout and fallback | `lib/ai/advisor/select.test.ts`, conversation route tests (mocked provider) | A real provider run |
+| E12 | Usage exhausted | `e2e/loading-failures.spec.ts`, conversation route tests | A real provider run |
 
 | ID | Preconditions | Steps | Expected |
 |---|---|---|---|

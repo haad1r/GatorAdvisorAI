@@ -1,6 +1,7 @@
 # Synthetic evaluation preparation
 
-These checks exercise mechanics only; they do not establish recommendation
+The evaluation definitions are now in [docs/ml](../ml/evaluation-design.md);
+the prototype described here predates them. These checks exercise mechanics only; they do not establish recommendation
 quality or authorize live serving or learned-model promotion.
 
 ## Ranking benchmark

@@ -17,6 +17,7 @@ from synthetic_dataset import prepare, split_user, validate_features
 ML = Path(__file__).resolve().parent
 ROOT = ML.parent
 INPUTS_SCHEMA = "eval_inputs_provisional_v0"
+EXPORT_SCHEMA_VERSION = "events_export_v1"
 SURVEY_VERSION = "survey_v1"
 INTEREST_LIST_VERSION = "interests_v1"
 EVENTS = ("shown", "liked", "disliked", "not_interested", "added_to_plan")
@@ -40,7 +41,7 @@ def run_node(script: str, payload):
 def export_fields() -> list[str]:
     """Field names produced by the real export script, asked of the script itself."""
     return list(run_node("export_rows.mjs", [{
-        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v2",
+        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v4",
         "survey_version": None, "interest_list_version": None, "record_version": 0, "request_id": None,
         "position": None, "created_at": "2026-01-01T00:00:00Z"}])[0])
 
@@ -61,6 +62,8 @@ def read_events(text: str, fields: list[str]) -> list[dict]:
         row = json.loads(line)
         if not isinstance(row, dict) or set(row) != set(fields):
             raise ValueError(f"export line {number} does not match the export script's fields")
+        if row["export_schema_version"] != EXPORT_SCHEMA_VERSION:
+            raise ValueError(f"export line {number}: the export schema is not {EXPORT_SCHEMA_VERSION}")
         for name in ("student", "course_code", "event", "scoring_version", "created_at"):
             if not isinstance(row[name], str) or not row[name]:
                 raise ValueError(f"export line {number}: {name} must be a nonempty string")
@@ -166,7 +169,8 @@ def synthetic_status(events: list[dict], inputs: dict | None) -> tuple[bool, boo
 def parse_gate_decision(text: str) -> dict:
     """The decision block from docs/ml/data-sufficiency.md."""
     names = {"gate decision": "decision", "date": "date", "export schema version": "export_schema_version",
-             "dataset version": "dataset_version", "ryan": "ryan", "notes": "notes"}
+             "dataset version": "dataset_version", "cutoff": "cutoff", "events sha-256": "events_sha256",
+             "inputs sha-256": "inputs_sha256", "ryan": "ryan", "notes": "notes"}
     result = {}
     for line in text.splitlines():
         key, separator, value = line.partition(":")
@@ -202,8 +206,9 @@ def measure(events: list[dict], config: dict) -> dict:
 
 
 def evaluate_gate(measured: dict | None, inputs: dict | None, decision: dict | None,
-                  dataset_version: str | None, config: dict, any_synthetic: bool) -> dict:
-    """PASS needs Ryan's recorded decision AND the measurable draft criteria.
+                  dataset_version: str | None, config: dict, any_synthetic: bool, *, cutoff: str | None,
+                  events_sha256: str | None, inputs_file_sha256: str | None) -> dict:
+    """PASS needs a recorded gate decision AND the measurable criteria.
 
     Meeting the numbers never passes the gate by itself, and a recorded PASS
     does not override numbers that are visibly short.
@@ -218,19 +223,29 @@ def evaluate_gate(measured: dict | None, inputs: dict | None, decision: dict | N
     if not dataset_version:
         access.append("no pinned dataset version")
     if decision is None:
-        access.append("no gate decision from Ryan supplied")
+        access.append("no gate decision supplied")
     else:
         status = decision.get("decision", "")
         if status != "PASS":
             (access if status.startswith("BLOCKED") else shortfalls).append(
                 f"recorded gate decision is {status or 'missing'}")
-        for name in ("date", "export_schema_version", "dataset_version", "ryan"):
+        required = ["date", "export_schema_version", "dataset_version", "cutoff", "events_sha256", "ryan"]
+        if inputs_file_sha256:
+            required.append("inputs_sha256")
+        for name in required:
             if not decision.get(name):
                 access.append(f"gate decision is missing {name}")
-        if decision.get("dataset_version") and decision["dataset_version"] != dataset_version:
-            access.append("gate decision is for a different dataset version")
+        # The decision is for these exact files and this cutoff, so none can be swapped afterwards.
+        for name, actual, what in (("export_schema_version", EXPORT_SCHEMA_VERSION, "export schema version"),
+                                   ("dataset_version", dataset_version, "dataset version"),
+                                   ("events_sha256", events_sha256, "events file"),
+                                   ("inputs_sha256", inputs_file_sha256, "inputs file")):
+            if decision.get(name) and decision[name] != actual:
+                access.append(f"gate decision is for a different {what}")
+        if decision.get("cutoff") and (not cutoff or parse_time(decision["cutoff"]) != parse_time(cutoff)):
+            access.append("gate decision is for a different cutoff")
     if measured is not None:
-        thresholds = config["gate_draft_thresholds"]
+        thresholds = config["gate_thresholds"]
         for measured_name, threshold_name in (("span_days", "min_span_days"),
                                               ("users_with_impression", "min_users_with_impression"),
                                               ("users_with_feedback", "min_users_with_feedback")):
@@ -240,7 +255,7 @@ def evaluate_gate(measured: dict | None, inputs: dict | None, decision: dict | N
             shortfalls.append("export contains duplicate event rows (idempotency check)")
     status = "BLOCKED (access)" if access else "FAIL" if shortfalls else "PASS"
     return {"status": status, "reasons": access + shortfalls, "measured": measured, "decision": decision,
-            "draft_thresholds": config["gate_draft_thresholds"]}
+            "thresholds": config["gate_thresholds"]}
 
 
 def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: datetime) -> dict:
@@ -323,7 +338,8 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
             continue
         at = min(parse_time(row["created_at"]) for row in impressions.values())
 
-        # Mirrors dismissedCourses(): the latest word before this request wins.
+        # Mirrors dismissedCourses(): only "not interested" suppresses (a dislike does not),
+        # and the latest word before this request wins.
         latest, has_history = {}, False
         for when, other_request, course, event in history[student]:
             if when < at and other_request != request_id:
@@ -341,18 +357,28 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
             continue
         kept = {course["course_code"] for course in candidates}
 
-        item_labels = {}
+        item_labels, label_events = {}, {}
         for course in sorted(impressions):
-            feedback = labels.get((student, request_id, course), [])
-            values = {1 if row["event"] in positive else 0 for row in feedback}
-            if len(values) > 1:
+            feedback = sorted(labels.get((student, request_id, course), []),
+                              key=lambda row: (parse_time(row["created_at"]), row["event"]))
+            # The student's latest word is the label; opposite words at one instant have none.
+            latest_values = {int(row["event"] in positive) for row in feedback
+                             if parse_time(row["created_at"]) == parse_time(feedback[-1]["created_at"])}
+            if len(latest_values) > 1:
                 drop("conflicting_labels")
-            elif values and course not in kept:
+            elif latest_values and course not in kept:
                 drop("label_on_filtered_course")
-            elif values:
-                value = values.pop()
+            elif latest_values:
+                value = latest_values.pop()
                 item_labels[course] = value
-                chosen = min(feedback, key=lambda row: (parse_time(row["created_at"]), row["event"]))
+                # Dated from when the final answer was first given, so a later change of
+                # mind can't reach back across the cutoff.
+                start = len(feedback)
+                while start and int(feedback[start - 1]["event"] in positive) == value:
+                    start -= 1
+                chosen = feedback[start]
+                drop("label_superseded_by_later_feedback", start)
+                label_events[course] = feedback[-1]["event"]
                 impression_id = json.dumps([student, request_id, course])
                 prepared.append({"event_id": impression_id, "kind": "impression", "user_id": student,
                                  "course_id": course, "request_id": json.dumps([student, request_id]),
@@ -369,7 +395,7 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
             "request_key": json.dumps([student, request_id]),
             "public_id": hashlib.sha256(json.dumps([student, request_id]).encode()).hexdigest()[:12],
             "student": student, "at": at, "partition": split_user(student), "survey": survey,
-            "candidates": candidates, "labels": item_labels,
+            "candidates": candidates, "labels": item_labels, "label_events": label_events,
             # features_v1 and v2 differ only in what interest_overlap means, so only picks matter.
             "interest_feature_version": None if not survey.get("interests") else
                 "features_v2" if any(c.get("similarity") for c in pool.values()) else "features_v1",

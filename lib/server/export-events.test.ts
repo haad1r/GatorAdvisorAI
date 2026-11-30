@@ -45,6 +45,10 @@ describe("event export", () => {
     expect(JSON.stringify(extra)).not.toContain("ufl.edu")
   })
 
+  it("names the export format on every row", () => {
+    expect(toExportRow(row, salt).export_schema_version).toBe("events_export_v1")
+  })
+
   it("knows the same interests as the app", () => {
     expect(INTERESTS).toEqual([...interestIds])
   })

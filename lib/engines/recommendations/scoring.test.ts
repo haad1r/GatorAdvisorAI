@@ -64,6 +64,43 @@ describe("recommendation explanations", () => {
     expect(result.reasons).not.toContain("Matches your preference for courses outside your major requirements")
     expect(rank([unknown], { major_scope: "outside_major" })[0].score).toBe(0)
   })
+  // scoring_v4 / v5: knowing less about a course must not raise its score.
+  const base = (code: string, patch: Partial<Course> = {}): Course => ({ ...course(code, "art"), ...patch })
+  const settled = { interests: ["art"], exploration_mode: "settled" as const }
+  it("does not rank an untagged course above a tagged course that doesn't match", () => {
+    const rows = rank([base("AAA 1000", { tags: [] }), base("BBB 1000", { tags: [{ interest: "music", source: "subject_default" }] }), base("CCC 1000")], settled)
+    expect(rows.map((r) => r.code)).toEqual(["CCC 1000", "AAA 1000", "BBB 1000"])
+    expect(rows[1].score).toBe(rows[2].score)
+    expect(rows[1].components).not.toHaveProperty("interest")
+  })
+  it("does not rank unknown requirement flags above a matching course known to fill none", () => {
+    const rows = rank([base("AAA 1000", { fillsRequirement: null, fillsMajorSlot: null }), base("BBB 1000", { fillsRequirement: false }), base("CCC 1000")], settled)
+    expect(rows.map((r) => r.code)).toEqual(["CCC 1000", "AAA 1000", "BBB 1000"])
+    expect(rows[1].score).toBe(rows[2].score)
+    expect(rows[1].score).toBeLessThan(1)
+    expect(rows[1].reasons).not.toContain("Counts toward a requirement")
+  })
+  it("drops a requirement component that no candidate has data for", () => {
+    const unknown = base("AAA 1000", { fillsRequirement: null, fillsMajorSlot: null })
+    expect(rank([unknown], { ...settled, major_scope: "inside_major" })[0].score).toBe(1)
+  })
+  it("deducts for Q2 without rescaling other courses, even when nothing else applies", () => {
+    const q2 = { lower_interest_topics: ["art"] }
+    const rows = rank([base("AAA 1000"), course("BBB 1000", "music")], q2)
+    expect(rows.map((r) => [r.code, r.score])).toEqual([["BBB 1000", 1], ["AAA 1000", 0.125]])
+    expect(rank([base("AAA 1000", { fillsRequirement: null, fillsMajorSlot: null })], q2)[0].score).toBe(-1)
+  })
+  it("gives a student with no survey a requirement course first, and a full list", () => {
+    const filler = base("AAA 1000", { fillsRequirement: false, tags: [] })
+    const unknown = base("BBB 1000", { fillsRequirement: null, tags: [] })
+    const required = Array.from({ length: 12 }, (_, i) => base(`REQ ${1000 + i}`))
+    const rows = rank([filler, unknown, ...required], {})
+    expect(rows).toHaveLength(14)
+    expect(rows[0].code).toBe("REQ 1000")
+    expect(rows[0].reasons).toEqual(["Counts toward a requirement"])
+    // Accepted: after many picks on one topic the spreading step lifts other courses.
+    expect(rows.at(-1)!.code).toMatch(/^REQ/)
+  })
   it("rejects duplicate interest tags rather than double-counting conflicting provenance", () => {
     const duplicate = course("AAA 1000", "art")
     duplicate.tags.push({ interest: "art", source: "subject_default" })

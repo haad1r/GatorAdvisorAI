@@ -19,6 +19,10 @@ import { createClient } from "@supabase/supabase-js"
 const COLUMNS = "user_id, course_code, event, scoring_version, survey_version, interest_list_version, record_version, request_id, position, created_at, context"
 const PAGE = 1000
 
+/* Change this when a field is added, removed or changes meaning: the runner and the
+ * data-sufficiency gate decision (docs/ml/) both name it. */
+export const EXPORT_SCHEMA_VERSION = "events_export_v1"
+
 /* The closed vocabularies of survey_v1 and interests_v1 (a test keeps them in step). */
 export const INTERESTS = [
   "programming_software", "ai_data", "engineering_design", "construction_planning", "math_physical_sciences",
@@ -96,6 +100,7 @@ function snapshot(context) {
 
 export function toExportRow(row, salt) {
   return {
+    export_schema_version: EXPORT_SCHEMA_VERSION,
     student: createHmac("sha256", salt).update(row.user_id).digest("hex").slice(0, 24),
     course_code: row.course_code,
     event: row.event,
