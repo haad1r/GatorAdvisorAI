@@ -57,7 +57,7 @@ Host Grotesk for text (`--font-sans`), JetBrains Mono for course codes (`--font-
 
 ## Spacing and shape
 
-A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `gap-12` (`lg:gap-14`). `--radius` is `0.625rem`; cards use `rounded-xl`, badges and chips `rounded-full`. Touch targets are at least 40px (`h-10`, `min-h-10`).
+A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `gap-12` (`lg:gap-14`). `--radius` is `0.625rem`; cards use `rounded-xl`, badges and chips `rounded-full`. Touch targets are at least 40px (`h-10`, `min-h-10`, and a `pointer: coarse` rule for buttons in `app/globals.css`).
 
 ## Page map
 
@@ -75,7 +75,7 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 
 ## Shared components
 
-All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events and week grid, stat card, progress bar, requirement card, source chip, course card, recommendation card, term column, chat messages (student, advisor with and without AI, unknown). The page header is the app shell's top bar (`components/nav/nav-links.tsx`, `PageTitle`).
+All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events and week grid, stat card, progress bar, requirement card, source chip, course card, recommendation card, term column, chat messages (student, advisor with and without AI, unknown, catalog quotes), and the page header (`components/nav/page-header.tsx`, the app shell's top bar). The #21 components each have a "Loading, empty and error" section there.
 
 ## Wireframes
 

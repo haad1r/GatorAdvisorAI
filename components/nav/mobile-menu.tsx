@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { MenuIcon } from "lucide-react"
+import { MenuIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { SidebarContent } from "./sidebar-content"
 
 /* The desktop sidebar, as a left-hand panel on the shared dialog (focus trap, Escape, focus return). */
@@ -21,6 +21,10 @@ export function MobileMenu() {
       >
         <DialogTitle className="sr-only">Menu</DialogTitle>
         <SidebarContent onNavigate={() => setOpen(false)} />
+        {/* Touch screen readers have no Escape key. Last in the DOM so opening still focuses the first link. */}
+        <DialogClose render={<Button variant="ghost" size="icon" className="absolute top-5 right-2 size-10" aria-label="Close menu" />}>
+          <XIcon aria-hidden="true" className="size-5" />
+        </DialogClose>
       </DialogContent>
     </Dialog>
   )

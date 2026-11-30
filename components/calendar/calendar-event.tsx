@@ -77,7 +77,10 @@ export function CalendarEvent({
                 : "Time TBA"}
           </span>
           {!(meeting.online && !meeting.location) && (
-            <span className="ml-auto min-w-0 truncate text-[0.8em]">{meeting.location ?? "Room TBA"}</span>
+            /* A narrow grid column would cut the room to a letter or two: it stays in the title, the label and the list. */
+            <span className={cn("ml-auto min-w-0 truncate text-[0.8em]", fixedHeight && "hidden @min-[8.5rem]:inline")}>
+              {meeting.location ?? "Room TBA"}
+            </span>
           )}
         </p>
       </div>

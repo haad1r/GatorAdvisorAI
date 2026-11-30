@@ -1,7 +1,7 @@
-import { ThemeToggle } from "@/components/theme/theme-toggle"
 import { FreshnessFooter } from "./freshness-footer"
 import { MobileMenu } from "./mobile-menu"
 import { MobileTabBar, PageTitle } from "./nav-links"
+import { PageHeader, subtitleClass, titleClass } from "./page-header"
 import { ProgramSummary } from "./program-summary"
 import { SidebarContent } from "./sidebar-content"
 
@@ -27,19 +27,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex min-w-0 flex-1 flex-col bg-background lg:my-3 lg:mr-3 lg:rounded-2xl lg:shadow-[0_1px_2px_rgba(14,21,37,0.05)] lg:ring-1 lg:ring-border">
           <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md lg:static lg:rounded-t-2xl lg:bg-transparent lg:backdrop-blur-none">
-            <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6 lg:h-auto lg:px-12 lg:pt-10 lg:pb-2">
-              <div className="lg:hidden">
-                <MobileMenu />
-              </div>
-              <div className="min-w-0 flex-1">
-                <PageTitle className="truncate text-xl font-semibold tracking-tight text-brand-blue lg:text-[28px] lg:leading-tight" />
-                <ProgramSummary className="hidden truncate text-sm text-muted-foreground sm:block lg:mt-1" />
-              </div>
-              <ThemeToggle
-                className="size-10 rounded-full border-transparent bg-muted hover:bg-accent dark:border-transparent dark:bg-muted"
-                iconClassName="size-[18px]"
-              />
-            </div>
+            <PageHeader
+              leading={
+                <div className="lg:hidden">
+                  <MobileMenu />
+                </div>
+              }
+              title={<PageTitle className={titleClass} />}
+              subtitle={<ProgramSummary className={subtitleClass} />}
+            />
           </header>
 
           <main
