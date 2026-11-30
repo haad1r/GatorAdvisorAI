@@ -1,4 +1,4 @@
-# GatorAdvisor scoring baseline: scoring_v7 and scoring_v8 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v9 and scoring_v10 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
@@ -35,11 +35,12 @@ All six survey answers are preferences. None removes a course.
 
 | Version | Interest matching |
 |---|---|
-| `scoring_v8` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v8-on-by-default). What is served by default when the student picked interests |
-| `scoring_v7` | Subject tags alone: no picks, the switch off, or no usable vectors |
+| `scoring_v10` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v10-on-by-default). What is served by default when the student picked interests |
+| `scoring_v9` | Subject tags alone: no picks, the switch off, or no usable vectors |
 
-Earlier versions, which stored events may name: `scoring_v4` (tags) and
-`scoring_v6` (blend) had [other weights](#6-review-of-weights-and-ranking-behaviour);
+Earlier versions, which stored events may name: `scoring_v7` (tags) and
+`scoring_v8` (blend) had a diversity step of 0.1; `scoring_v4` and `scoring_v6`
+also had [other weights](#6-review-of-weights-and-ranking-behaviour);
 `scoring_v2` (tags), `scoring_v3` and `scoring_v5` (similarity alone) are older.
 
 ```
@@ -68,7 +69,7 @@ nothing is deducted, the score is 0.
 
 | Component | Survey question | Value |
 |---|---|---|
-| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked (in `scoring_v8`, 0.85 of that share plus 0.15 of the similarity), minus the share marked "less". Can be negative. |
+| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked (in `scoring_v10`, 0.85 of that share plus 0.15 of the similarity), minus the share marked "less". Can be negative. |
 | `req` | Q5 `requirement_progress`, slot data | 1 if the course fills any open requirement slot, else 0 |
 | `major` | Q3 `major_scope`, slot data | `inside_major`: 1 if it fills a major slot. `outside_major`: the reverse. `mix` or hidden: skipped. |
 | `level` | Q4 `course_level` | 1 if it matches intro/advanced, else 0. `no_preference`: skipped. |
@@ -95,7 +96,7 @@ nothing is deducted, the score is 0.
   the list is spread across interests. Avoids an alphabetical list. The first
   course is always a requirement-filling one when the pool has one; further down,
   spreading can lift other courses above later requirement courses (accepted).
-- **Spreading:** each already-chosen course sharing a tag lowers the next by 0.1.
+- **Spreading:** each already-chosen course sharing a tag lowers the next by 0.03.
 - **Course with no tags:** no interest evidence, so with Q1 answered it ties
   with a tagged course that matches nothing.
 - **Duplicate course-interest tags:** rejected before scoring; description
@@ -125,7 +126,7 @@ and Q1/Q2 overlap being rejected.
   "components": { "interest": 0.06, "req": 0.6, "major": 0.2, "level": 0 },
   "reasons": ["Matches your interest in ai_data", "Counts toward a requirement", "Counts toward your major"],
   "diversity_penalty": 0, "adjusted_score": 0.86,
-  "scoring_version": "scoring_v7" }
+  "scoring_version": "scoring_v9" }
 ```
 
 `score` remains the normalized base score. `diversity_penalty` is the adjustment
@@ -141,13 +142,14 @@ by (section 2), without and with similarity; weights, reasons and the output
 shape are unchanged. Version 6 replaces version 5: tags decide and similarity
 refines, so a list matched by the model keeps the tag reasons and adds "Small
 boost from a model-based match (not reviewed) to your interest in ...". Versions
-7 and 8 are versions 4 and 6 with the weights above. Sid must review the contract before it is exposed through
+7 and 8 are versions 4 and 6 with the weights above; 9 and 10 are 7 and 8 with a
+diversity step of 0.03. Sid must review the contract before it is exposed through
 the advisor API.
 
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
-## Model-based interest matching (scoring_v8, on by default)
+## Model-based interest matching (scoring_v10, on by default)
 
 **Switched on by the team lead's instruction, with no person having reviewed the
 matches.** `RECOMMENDATIONS_SEMANTIC_INTERESTS` unset, empty or `true` is on;
@@ -170,9 +172,9 @@ the interest component is
 - **Same as tags alone:** top-level weights, eligibility, spreading and tie-breaks.
 - **Reasons:** the tag reason as before, plus "Small boost from a model-based
   match (not reviewed) to your interest in ..." when the similarity is above 0.
-- **Versions:** such lists are `scoring_v8` with `features_v3`
+- **Versions:** such lists are `scoring_v10` with `features_v3`
   (`interest_overlap` is the blend above) and name the artifact in
-  `versions.vectors`. Everything else is `scoring_v7` and `features_v1`,
+  `versions.vectors`. Everything else is `scoring_v9` and `features_v1`,
   including every list for a student with no picks.
 - **Fallback:** switch off, artifact missing, unreadable, partial, or built from
   another catalog or set of queries: subject tags alone.
@@ -217,11 +219,11 @@ whole catalog, ties averaged:
 
 | Ordering | Relevant in top 20 | in top 100 | Median rank of a relevant course | Courses tied first |
 |---|---|---|---|---|
-| Subject tags alone (`scoring_v7`) | 0.12 | 0.54 | 223 | 217 |
+| Subject tags alone (`scoring_v9`) | 0.12 | 0.54 | 223 | 217 |
 | Similarity before: label query, 99th-percentile ceiling (`scoring_v5`) | 0.16 | 0.59 | 207 | 51 |
 | Similarity now | 0.33 | 0.74 | 56 | 4 |
 | Blend with the old similarity | 0.25 | 0.72 | 68 | 29 |
-| **Blend now** (`scoring_v8`) | **0.35** | **0.78** | **45** | **3** |
+| **Blend now** (`scoring_v10`) | **0.35** | **0.78** | **45** | **3** |
 
 No irrelevant course reached the top 100 under any of them, so those only guard
 against gross failure. With 15 relevant courses an interest, and relevant pools of
@@ -250,7 +252,7 @@ from about rank 400 by similarity to 48 and 11.
 `subject_default` tags (`tags_v1`). No tag has been reviewed, so Q2 has no
 effect, and nobody has reviewed recommendation quality.
 
-A student with no survey gets requirement-filling courses first, then the 0.1
+A student with no survey gets requirement-filling courses first, then the 0.03
 spreading step puts one course of each subject interest ahead of a second one.
 
 ## 6. Review of weights and ranking behaviour
@@ -267,24 +269,37 @@ progress, or picking no interest, never weighs requirements less than the defaul
 | Q5 = yes, or Q1 skipped | 0.35/0.40/0.15/0.10 | 0.12/0.60/0.20/0.08 |
 
 Nothing else changed: components that don't apply still rescale, and
-eligibility, Q2, the similarity blend, spreading and tie-breaks are as before.
+eligibility, Q2, the similarity blend, spreading and tie-breaks were left as they
+were.
 Not validated against student feedback.
-
-**The diversity step (0.1, unchanged) now weighs much more against interests.**
-It is subtracted from the rescaled score, per earlier course sharing a tag. With
-only `interest` and `req` applying, a full tag match is worth 0.254 of a score
-(it was 0.667), so one overlap now takes 39% of it (was 15%) and three overlaps
-cancel it. With all four components applying it is 0.17 (59% per overlap), or
-0.12 under the requirements weights (83%). So when a student is `exploring`,
-about two or three courses matching a picked interest rise before unrelated
-courses overtake the rest: on the committed catalog with one fixture student and
-one picked interest (AI and data, health, history, finance), the top 20 held 3
-subject-tag matches, against 6 or 7 under the old weights. `settled` lists don't
-spread and are not affected by the step.
 
 Smaller effects: Q2 deducts less (its deduction uses the interest weight), and
 the similarity refinement spans fewer rounded score values, so more courses tie
 and are listed by course code.
+
+### Diversity step lowered to 0.03 (2026-11-30, `scoring_v9` and `scoring_v10`)
+
+**The team lead's decision.** With the weights above, a step of 0.1 was 39% to
+83% of what a full tag match is worth, so an `exploring` list kept only two or
+three matches and filled up with unrelated courses. At 0.03 it is 12% to 25%.
+
+On the committed catalog with one fixture student, `exploring`, matches of the
+picked interest in the top 20 (AI and data, health, history, finance):
+
+| Surveys | step 0.1 | step 0.03 | `settled` (no spreading) |
+|---|---|---|---|
+| Interest only | 3, 3, 3, 3 | 7, 7, 8, 6 | 7, 17, 17, 12 |
+| With major and level answered | 2, 2, 2, 2 | 3, 5, 6, 4 | 7, 14, 17, 12 |
+| Also asking for requirement progress | 2, 2, 2, 2 | 2, 4, 4, 4 | 7, 14, 17, 12 |
+
+Topics still spread: the interest-only lists show 11 to 15 subject tags at 0.03
+(3 to 11 when `settled`). With three interests picked and nothing else answered,
+18 of 20 are matches, shared 6/6/6 between them (5/7/6 when `settled`), so there
+the step balances the picks rather than bringing in other subjects. A cold start
+showed the same subjects as before. 0.05 kept about five matches, 0.02 came close
+to `settled` for health, and a step scaled to the interest weight (0.15 of it)
+behaved much like 0.03 while being harder to explain, so the fixed 0.03 was
+chosen. Not validated against student feedback.
 
 ### Earlier review
 
@@ -295,7 +310,7 @@ examples, not on student feedback.
 | Question | Decision | Why |
 |---|---|---|
 | Weights 0.50/0.25/0.15/0.10 and 0.35/0.40/0.15/0.10 (since replaced, above) | Keep | No data favors other numbers; changing a guess for another guess gains nothing |
-| Diversity step 0.1 | Keep | Same |
+| Diversity step 0.1 (since lowered to 0.03, above) | Keep | Same |
 | Cold-start fallback | Keep | A requirement course always leads; no popularity data exists to add |
 | Untagged courses outranked tagged non-matches | Changed in `scoring_v4` and `scoring_v5` | Missing a tag was rewarded over a tag that doesn't match |
 | Unknown requirement flags could score 1.0 | Changed in `scoring_v4` and `scoring_v5` | Not knowing outranked a matching course known to fill nothing; unknown must not read as good |

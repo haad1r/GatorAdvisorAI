@@ -10,7 +10,7 @@ class SyntheticComparisonTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first["data"], "synthetic_only")
         self.assertEqual(first["purpose"], "mechanics_check_not_quality_evidence")
-        self.assertEqual(first["scoring_version"], "scoring_v7")
+        self.assertEqual(first["scoring_version"], "scoring_v9")
         baseline, candidate = first["metrics"]["baseline"], first["metrics"]["candidate"]
         self.assertEqual(baseline["request_count"], candidate["request_count"])
         self.assertGreater(baseline["evaluated_count"], 0)

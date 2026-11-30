@@ -10,9 +10,9 @@ Ryan's revision.** Ryan has not reviewed or approved them.
 
 ## What is served today
 
-The deterministic ranker (`scoring_v7`) with `subject_default` tags (`tags_v1`).
+The deterministic ranker (`scoring_v9`) with `subject_default` tags (`tags_v1`).
 With the similarity switch on (the default), lists for students with picked
-interests are `scoring_v8`: tags first, model similarity as a small refinement.
+interests are `scoring_v10`: tags first, model similarity as a small refinement.
 There is no model artifact, no model loading and no model version in the API.
 
 ## Retraining (proposed)
