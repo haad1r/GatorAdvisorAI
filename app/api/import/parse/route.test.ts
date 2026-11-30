@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { syntheticPdf } from "@/lib/server/__tests__/pdf-fixture"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
@@ -12,26 +13,7 @@ vi.mock("@/lib/server/db", () => ({
 const { POST } = await import("./route")
 
 /** A one-page PDF printing each line, built by hand so no real document is needed. */
-function pdf(lines: string[]) {
-  const text = lines.map((l, i) => `BT /F1 10 Tf 40 ${760 - i * 14} Td (${l.replace(/[()\\]/g, "\\$&")}) Tj ET`).join("\n")
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ]
-  let out = "%PDF-1.4\n"
-  const offsets = objects.map((body, i) => {
-    const at = out.length
-    out += `${i + 1} 0 obj\n${body}\nendobj\n`
-    return at
-  })
-  const xref = out.length
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`
-  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
-  return out
-}
+const pdf = (lines: string[]) => syntheticPdf([lines])
 
 function upload(content: string | null, kind = "degree_audit") {
   const form = new FormData()
