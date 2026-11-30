@@ -22,6 +22,7 @@ import type {
   Profile,
   ProgramList,
   SavedSchedule,
+  ScheduleCheck,
   ScheduleCreate,
   ScheduleList,
   ScheduleSave,
@@ -116,6 +117,8 @@ export function createApiClient(transport: Transport) {
     saveSchedule: (id: string, save: ScheduleSave) =>
       call<SavedSchedule>({ method: "PUT", path: `/api/schedules/${encodeURIComponent(id)}`, body: save }),
     deleteSchedule: (id: string) => call<ScheduleList>({ method: "DELETE", path: `/api/schedules/${encodeURIComponent(id)}` }),
+    /** The schedule engine's registration check of the saved version. Saves nothing. */
+    checkSchedule: (id: string) => call<ScheduleCheck>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/check` }),
     makePrimarySchedule: (id: string) =>
       call<ScheduleList>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/primary` }),
   }

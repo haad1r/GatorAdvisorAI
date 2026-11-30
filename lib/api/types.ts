@@ -407,6 +407,34 @@ export type ScheduleSave = {
   blocks: BlockedTime[]
 }
 
+/**
+ * The schedule engine's registration check of a SAVED schedule
+ * (lib/engines/schedule, Haadi). fail: something breaks a rule. unknown: no
+ * error, but something couldn't be decided. pass: nothing found in what was
+ * checked; `caveats` lists what never is (seats, holds...).
+ */
+export type ScheduleCheck = {
+  scheduleId: string
+  /** The saved version this check is of. */
+  version: number
+  status: "pass" | "unknown" | "fail"
+  /** Overlaps only, blocked times included. Never no_conflict while a time is unknown. */
+  timeStatus: "no_conflict" | "unknown" | "conflict"
+  /** null when a course's hours aren't known. */
+  credits: { min: number; max: number } | null
+  courses: {
+    courseCode: string
+    classNumber: string | null
+    section: string | null
+    /** null: not evaluated. */
+    eligibility: "eligible" | "pending" | "not_eligible" | "unknown" | null
+    times: "known" | "asynchronous" | "unknown"
+  }[]
+  issues: { severity: "error" | "unknown" | "warning"; code: string; message: string }[]
+  /** What wasn't checked at all. Always shown with the result. */
+  caveats: string[]
+}
+
 export type ScheduleCreate = { term: string; name: string; /** Copy another of the student's schedules in the same term. */ copyFrom?: string }
 
 /*
