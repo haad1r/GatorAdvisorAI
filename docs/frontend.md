@@ -158,10 +158,13 @@ Run these before opening a PR:
 | `npm run lint` | ESLint |
 | `npm run check` | Typecheck, lint, then a production build |
 | `npm run test:e2e` | Playwright smoke tests and axe checks |
+| `npm run test:e2e:signed-in` | One real student, signed in, on the live APIs (below) |
 
 First time only: `npx playwright install chromium`.
 
 `npm run test:e2e` reuses a dev server on port 3001 if one is running, otherwise it starts one. It needs `.env.local` with the Clerk publishable key and `NEXT_PUBLIC_API_MOCKS=true`, the same setup as `npm run dev`. A server it starts has every endpoint mocked (`NEXT_PUBLIC_API_LIVE` is forced empty), whatever `.env.local` says; a reused `npm run dev` must have `NEXT_PUBLIC_API_LIVE` empty too. No extra Clerk, Supabase, or test projects are needed. Every test runs twice: desktop (1280px) and mobile (375px).
+
+`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@example.com`, which never receives email) and takes that student through onboarding, Settings, Import (a made-up degree audit PDF), Audit, Plan, the schedule builder and account deletion. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
 
 | File in `e2e/` | Covers |
 | --- | --- |

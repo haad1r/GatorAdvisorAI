@@ -386,14 +386,20 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     <>
     <UploadSection onImported={imported} />
     <section aria-labelledby="import-courses" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
-          Courses you&apos;ve taken
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Pinned under the top bar (h-16, lg:h-20) so saving is always in reach on a long list. */}
+      <div className="sticky top-16 z-30 -mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-2 py-3 backdrop-blur lg:top-20">
+        <div className="flex min-w-0 flex-col">
+          <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
+            Courses you&apos;ve taken
+          </h2>
           <p className="text-sm text-muted-foreground">
             {rows.length} {rows.length === 1 ? "course" : "courses"}
             {toReview > 0 ? ` · ${toReview} to review` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm" aria-live="polite">
+            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : ""}
           </p>
           {toReview > 1 && (
             <Button
@@ -408,6 +414,9 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
               Mark all {toReview} as correct
             </Button>
           )}
+          <Button onClick={review} disabled={!dirty || pending}>
+            Review and save
+          </Button>
         </div>
       </div>
 
@@ -496,19 +505,11 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         {announce}
       </p>
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button ref={addRef} variant="outline" onClick={add} className="self-start">
+      <div className="border-t border-border pt-4">
+        <Button ref={addRef} variant="outline" onClick={add}>
           <PlusIcon aria-hidden="true" />
           Add course
         </Button>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm" aria-live="polite">
-            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : ""}
-          </p>
-          <Button onClick={review} disabled={!dirty || pending}>
-            Review and save
-          </Button>
-        </div>
       </div>
 
       <Dialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
