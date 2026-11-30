@@ -50,6 +50,9 @@ function readBlock(all: string[], at: number): Block | null {
     institution: uf ? null : NOT_LISTED,
     status: inProgress ? "in_progress" : "completed",
     statusText,
+    ...(!KNOWN_STATUS.includes(statusText) && {
+      doubts: [`The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`],
+    }),
   }
 }
 

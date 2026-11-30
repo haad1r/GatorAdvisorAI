@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "test:e2e:signed-in": "playwright test -c playwright.signed-in.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -29,6 +30,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@clerk/backend": "^3.33.1",
+    "@clerk/testing": "^2.3.9",
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@playwright/test": "^1.65.0",

@@ -107,7 +107,7 @@ Needs Node 24.
 ```bash
 git clone <repo-url>
 cd GatorAdvisorAI
-cp .env.example .env.local      # get the values from the project lead
+cp .env.example .env.local      # values from Haadi or Braydin, privately
 npm install
 npm run dev
 ```

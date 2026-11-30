@@ -2,6 +2,8 @@ import { MAX_BYTES, pdfLines, PdfRejected } from "@/lib/server/pdf"
 import { parseDocument, UnreadableDocument } from "@/lib/transcript"
 import { fail, ok } from "@/lib/server/responses"
 import { requireUser } from "@/lib/server/route"
+import { getEngine } from "@/lib/server/engine"
+import { checkAgainstCatalog } from "@/lib/transcript/catalog-check"
 
 export const runtime = "nodejs"
 
@@ -26,7 +28,12 @@ export async function POST(request: Request) {
   if (file.size > MAX_BYTES) return invalid("That file is too big. The limit is 5 MB.")
 
   try {
-    return ok(parseDocument(kind, await pdfLines(new Uint8Array(await file.arrayBuffer()))))
+    const preview = parseDocument(kind, await pdfLines(new Uint8Array(await file.arrayBuffer())))
+    const { catalog } = getEngine()
+    return ok(checkAgainstCatalog(preview, (id) => {
+      const c = catalog.courses[id as keyof typeof catalog.courses]
+      return c && { min: c.creditsMin, max: c.creditsMax }
+    }))
   } catch (e) {
     if (e instanceof PdfRejected || e instanceof UnreadableDocument) return invalid(e.message)
     return fail("SERVER", "We couldn't read that file. Nothing was saved.")

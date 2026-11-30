@@ -32,17 +32,87 @@ test("a transfer course needs its school before saving, then saves", async ({ pa
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
 })
 
+test("the first school typed fills the others that have none, and each can still be changed", async ({ page }) => {
+  const chm = page.locator("fieldset").filter({ hasText: "CHM 2045" })
+  const rows = page.locator("li > fieldset")
+  const other = rows.filter({ hasNot: page.getByText("CHM 2045") }).first()
+  await chm.getByLabel("Taken at").selectOption("transfer")
+  await other.getByLabel("Taken at").selectOption("dual_enrollment")
+
+  await chm.getByLabel("School").fill("Pasco-Hernando State College")
+  await chm.getByLabel("School").blur()
+  await expect(other.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+  await expect(page.getByText(/as the school for 1 other course that had none/)).toBeVisible()
+
+  await other.getByLabel("School").fill("Santa Fe College")
+  await other.getByLabel("School").blur()
+  await expect(chm.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+})
+
+test("schools the degree audit doesn't name fill in from the first one typed", async ({ page }) => {
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  const eco = page.locator("li > fieldset").filter({ hasText: "ECO 2013" })
+  const spc = page.locator("li > fieldset").filter({ hasText: "SPC 2608" })
+  await expect(eco.getByLabel("School")).toHaveValue("")
+  await expect(eco.getByLabel("School")).toHaveAttribute("placeholder", "Not listed on the degree audit")
+  await expect(eco.getByText("The document doesn't name the school.")).toBeVisible()
+  await expect(spc.getByText("Needs review", { exact: true })).toBeVisible()
+
+  await eco.getByLabel("School").fill("Pasco-Hernando State College")
+  await eco.getByLabel("School").blur()
+  await expect(spc.getByLabel("School")).toHaveValue("Pasco-Hernando State College")
+  // The school was their only doubt, so both are checked now.
+  await expect(eco.getByText("Confirmed", { exact: true })).toBeVisible()
+  await expect(spc.getByText("Confirmed", { exact: true })).toBeVisible()
+})
+
+test("a clean imported course needs no review, and the rest can be marked correct at once", async ({ page }) => {
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.locator("li > fieldset").filter({ hasText: "STA 3032" }).getByText("Confirmed", { exact: true })).toBeVisible()
+  await expect(page.getByText(/· 4 to review/)).toBeVisible()
+  await page.getByRole("button", { name: "Mark all 4 as correct" }).click()
+  await expect(page.getByText(/to review/)).toBeHidden()
+  await expect(page.getByText("Needs review", { exact: true })).toHaveCount(0)
+})
+
+test("a course for a later term says it's registered, not being taken now", async ({ page }) => {
+  const row = page.locator("fieldset").filter({ hasText: "CHM 2045" })
+  await row.getByLabel("Term").fill("Spring 2099")
+  await row.getByLabel(/I'm taking this now/).check()
+  await expect(row.getByLabel(/Registered for Spring 2099/)).toBeChecked()
+  await expect(row.getByText("Counts toward your audit once Spring 2099 starts.")).toBeVisible()
+})
+
 const pdf = { name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }
 
 test("an upload adds only new courses, to be checked and saved", async ({ page }) => {
   await page.getByLabel("PDF file").setInputFiles(pdf)
   await page.getByRole("button", { name: "Read courses" }).click()
-  await expect(page.getByText("2 added, 0 updated, 1 already listed. Check them, then save.")).toBeVisible()
+  await expect(page.getByText("4 added, 0 updated, 1 already listed. Check them, then save.")).toBeVisible()
   await expect(page.locator("fieldset").filter({ hasText: "STA 3032" })).toBeVisible()
   await expect(page.getByText("Unsaved changes")).toBeVisible()
 
+  await page.getByLabel("PDF file").setInputFiles(pdf)
   await page.getByRole("button", { name: "Read courses" }).click()
-  await expect(page.getByText("0 added, 0 updated, 3 already listed. Check them, then save.")).toBeVisible()
+  await expect(page.getByText("0 added, 0 updated, 5 already listed. Check them, then save.")).toBeVisible()
+})
+
+test("a chosen file shows its name instead of the picker, and clears after it's read", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await expect(page.getByText("audit.pdf", { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Change file" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Remove audit.pdf" }).click()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
+  await page.getByLabel("PDF file").setInputFiles(pdf)
+  await page.getByRole("button", { name: "Read courses" }).click()
+  await expect(page.getByText(/added, .* updated/)).toBeVisible()
+  await expect(page.getByText("audit.pdf", { exact: true }).first()).toBeHidden()
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible()
 })
 
 test("an upload that isn't a PDF explains why and keeps the list", async ({ page }) => {
