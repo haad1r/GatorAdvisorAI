@@ -22,10 +22,11 @@ The schema for #6 (private student data) and #8 (catalog persistence). `supabase
 | `exam_credits` | AP, IB, AICE, CLEP credit | What UF granted, as the degree audit shows it: `course_codes` and `credits`. `award_id` names the matching `catalog.exam_awards` row (no foreign key, like `program_id`). The award table has only the current catalog year's rules, so it's for lookup and checking; when it disagrees with the audit, the audit wins and the row is `needs-review`. |
 | `elective_credits` | Hours with no UF course equivalent | UF's L000/U000/T000 placeholders and the like. They count toward total credits and nothing else. |
 | `survey_submissions` | Interest survey answers as JSON | Kept as history; the newest is current. `answers` matches `SurveyAnswer[]` in `lib/api/types.ts`. |
-| `schedules` → `schedule_sections` → `schedule_meetings` | Saved weekly schedules, their sections, and meeting times | Several schedules per term for comparing; at most one `is_primary` per term (enforced by a unique index). Meetings live here because UF's public data has no times, so students enter them. |
+| `schedules` → `schedule_sections` → `schedule_meetings`, `schedule_blocks` | Saved weekly schedules, their sections, meeting times, and times the student keeps free | Several schedules per term for comparing (at most 10); at most one `is_primary` per term (enforced by a unique index). Meetings live here because UF's public data has no times, so students enter them. Changed only through `create_schedule()` (can copy another), `save_schedule()` (replaces everything, version-checked; course and section come from `catalog.sections`), `set_primary_schedule()` and `delete_schedule()` (promotes another to primary). No conflict or registration checks yet. |
 | `plans` → `plan_courses` | Saved semester plans | `locked` survives regeneration. What-if results are never saved here (#8). `record_version` says which course list the plan was built from. |
 | `chat_conversations` → `chat_messages` | AI advisor history (#10) | Only the tables are ours; the AI team owns what goes in them. Indexed so "latest 50 messages" stays fast. |
-| `recommendation_events` | shown / liked / disliked / not interested / added to plan | Feedback for #11, tagged with `scoring_version`. |
+| `recommendation_events` | shown / liked / disliked / not interested / added to plan | Feedback for #11, tagged with `scoring_version`. A caller-chosen `request_id` makes retries add nothing; `position`, the survey and interest-list versions and `context` record what was shown. |
+| `ai_usage`, `ai_usage_totals` | Per-student and daily AI usage (#10) | Written only by `consume_ai_usage()`, which checks the student's request and token limits and the global token ceiling in one step; a refused use counts nothing. The daily total isn't linked to a student, so deletion doesn't give spend back. |
 | `account_deletions` | Progress of each account deletion | Deliberately **not** linked to `profiles`, so it survives the deletion it's tracking. See below. |
 
 ## Ideas worth understanding
@@ -117,7 +118,7 @@ python3 tools/db/load_catalog.py --dry-run          # write the SQL to tools/db/
 
 ## Testing it locally
 
-GitHub runs this automatically on every PR that touches `supabase/` (`.github/workflows/schema.yml`): it applies the migration and `seed.sql` to a temporary Postgres, then runs the checks. To run it yourself: `supabase/tests/schema_checks.sql` seeds two students and checks 19 things: cross-student inserts are rejected, bad values and duplicate sections are refused, the server role can read and reload catalog without duplicates, deletes cascade to every private table and only for that student, deleted students can't get data back, and a browser role reads nothing. With a local Postgres:
+GitHub runs this automatically on every PR that touches `supabase/` (`.github/workflows/schema.yml`): it applies the migration and `seed.sql` to a temporary Postgres, then runs the checks. To run it yourself: `supabase/tests/schema_checks.sql` seeds two students and checks cross-student inserts are rejected, bad values and duplicate sections are refused, the server role can read and reload catalog without duplicates, the schedule functions keep one primary and refuse another student's schedule, deletes cascade to every private table and only for that student, deleted students can't get data back, and a browser role reads nothing. With a local Postgres:
 
 ```bash
 createdb gator_test
@@ -139,4 +140,4 @@ dropdb gator_test
 
 - **Shaun:** onboarding asks for the first term **at UF**, but the engine's `firstTerm` is the first term of college anywhere (a transfer student's first term is at the previous school). Which should `entry_term` mean, and should onboarding ask for both?
 - **Shaun:** gen ed has no International group (and maybe no Diversity or Writing Requirement), though UF's degree audit checks them. Scraper gap?
-- **AI team:** is `chat_messages.sources` (JSON) enough for citations, and does `recommendation_events` cover the feedback #11 needs?
+- **AI team:** is `chat_messages.sources` (JSON) enough for citations, and what request and token limits should `consume_ai_usage()` be called with?
