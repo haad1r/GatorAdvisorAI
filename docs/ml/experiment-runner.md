@@ -64,7 +64,7 @@ names `export_schema_version` (`events_export_v1`); another value stops the run.
 
 **Similarity switch:** lists matched by a model also carry `vector_version` and
 each course's `similarity` in the snapshot, and are replayed with it
-(`scoring_v8`); the rest are replayed as `scoring_v7`. Data collected entirely
+(`scoring_v10`); the rest are replayed as `scoring_v9`. Data collected entirely
 with the switch off, or entirely with it on, can be compared. Data from both is
 not evaluable, because `interest_overlap` would mean two things.
 

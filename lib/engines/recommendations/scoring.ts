@@ -1,4 +1,4 @@
-// GatorAdvisor scoring baseline: scoring_v7, or scoring_v8 with similarity (PRELIMINARY).
+// GatorAdvisor scoring baseline: scoring_v9, or scoring_v10 with similarity (PRELIMINARY).
 // Follows docs/recommendations/survey.md (survey_v1) and interest-list.md (interests_v1).
 // Spec: docs/recommendations/scoring-baseline.md
 //
@@ -32,18 +32,20 @@ export type Survey = {
 
 // scoring_v2 (tags) and scoring_v3 (similarity) rescaled each course by what was known
 // about it. Stored events may still name them, so those names are not reused.
-export const SCORING_VERSION = "scoring_v7"
+export const SCORING_VERSION = "scoring_v9"
 // The same rules and weights, with embedding similarity given a small share of the positive
 // part of the interest component. A list ranked from tags alone is still SCORING_VERSION.
-// scoring_v4 (tags) and scoring_v6 (blend) had other weights; scoring_v5 took that whole part
-// from similarity.
-export const SIMILARITY_SCORING_VERSION = "scoring_v8"
+// scoring_v4 and v7 (tags), v6 and v8 (blend) had other weights or diversity steps;
+// scoring_v5 took that whole part from similarity.
+export const SIMILARITY_SCORING_VERSION = "scoring_v10"
 // Subject tags are the main interest signal. With up to five tags, one match (0.85 / 5)
 // still beats an unmatched course's best similarity (0.15).
 export const SIMILARITY_SHARE = 0.15
 export const blendInterest = (tagShare: number, similarity: number) =>
   (1 - SIMILARITY_SHARE) * tagShare + SIMILARITY_SHARE * similarity
-const DIVERSITY_STEP = 0.1
+// Team lead's decision (2026-11-30): small next to the interest weight, so an exploring
+// list is spread without pushing interest matches out of it. Was 0.1.
+const DIVERSITY_STEP = 0.03
 
 // Configurable and versioned. Set by the team lead on 2026-11-30: requirements and the major
 // lead, interests follow. Not validated against student feedback.

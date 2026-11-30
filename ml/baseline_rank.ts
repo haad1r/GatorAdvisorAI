@@ -8,6 +8,7 @@ import { rank, SCORING_VERSION, type Course, type Survey } from "../lib/engines/
 const requests: { survey: Survey; courses: Course[] }[] = JSON.parse(readFileSync(0, "utf8"))
 if (!Array.isArray(requests)) throw new Error("Expected an array of ranking requests")
 const rankings = requests.map(({ survey, courses }) => rank(courses, survey))
-// What the ranker itself says it ran: scoring_v5 for requests that carried similarity.
-const versions = [...new Set(rankings.flatMap((ranked) => ranked.map((row) => row.scoring_version)))].sort()
+// What the ranker itself says it ran (one version without similarity, another with), in
+// version order: v9 before v10.
+const versions = [...new Set(rankings.flatMap((ranked) => ranked.map((row) => row.scoring_version)))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
 process.stdout.write(JSON.stringify({ scoring_version: versions.join(",") || SCORING_VERSION, rankings }))

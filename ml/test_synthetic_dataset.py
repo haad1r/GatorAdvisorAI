@@ -10,7 +10,7 @@ CUTOFF = datetime(2026, 1, 15, tzinfo=timezone.utc)
 def pair(user, impression_at, feedback_at=None):
     return [
         {"event_id": "i", "kind": "impression", "user_id": user, "course_id": "SYN1000",
-         "at": impression_at, "position": 1, "scoring_version": "scoring_v7"},
+         "at": impression_at, "position": 1, "scoring_version": "scoring_v9"},
         {"event_id": "f", "kind": "like", "impression_id": "i", "user_id": user,
          "course_id": "SYN1000", "at": feedback_at or impression_at},
     ]

@@ -77,12 +77,24 @@ describe("weights", () => {
   })
 })
 
+describe("spreading an exploring list", () => {
+  const art = (code: string) => ({ ...course(code, "art"), fillsRequirement: false })
+  const other = { ...course("ZZZ 1000", "music"), fillsRequirement: false }
+  const rows = rank([...["AAA 1000", "BBB 1000", "CCC 1000", "DDD 1000", "EEE 1000", "FFF 1000", "GGG 1000", "HHH 1000", "III 1000"].map(art), other],
+    { interests: ["art"], requirement_progress: "yes", exploration_mode: "exploring" })
+
+  it("keeps several matches of a picked interest above an unrelated course", () => {
+    // The smallest interest weight: a match is worth 0.12 / 0.72, so the sixth still leads.
+    expect(rows.findIndex((row) => row.code === "ZZZ 1000")).toBe(6)
+  })
+})
+
 describe("recommendation explanations", () => {
   it("reports the diversity adjustment at selection time without changing the base score", () => {
     const rows = rank([course("AAA 1000", "art"), course("BBB 1000", "art"), course("CCC 1000", "music")], {})
     expect(rows.map((r) => r.code)).toEqual(["AAA 1000", "CCC 1000", "BBB 1000"])
-    expect(rows[2]).toMatchObject({ score: 1, diversity_penalty: 0.1, adjusted_score: 0.9, scoring_version: SCORING_VERSION })
-    expect(rows[2].reasons).toContain("Diversity adjustment: -0.1 for overlap with earlier courses")
+    expect(rows[2]).toMatchObject({ score: 1, diversity_penalty: 0.03, adjusted_score: 0.97, scoring_version: SCORING_VERSION })
+    expect(rows[2].reasons).toContain("Diversity adjustment: -0.03 for overlap with earlier courses")
     expect(rows[0].diversity_penalty).toBe(0)
   })
   it("does not apply diversity when a settled user has positive interests", () => {
@@ -141,8 +153,8 @@ describe("recommendation explanations", () => {
     expect(rows).toHaveLength(14)
     expect(rows[0].code).toBe("REQ 1000")
     expect(rows[0].reasons).toEqual(["Counts toward a requirement"])
-    // Accepted: after many picks on one topic the spreading step lifts other courses.
-    expect(rows.at(-1)!.code).toMatch(/^REQ/)
+    // Twelve picks on one topic cost 0.33: not enough to lift a course that fills nothing.
+    expect(rows.slice(0, 12).every((row) => row.code.startsWith("REQ"))).toBe(true)
   })
   it("rejects duplicate interest tags rather than double-counting conflicting provenance", () => {
     const duplicate = course("AAA 1000", "art")
@@ -161,7 +173,7 @@ describe("recommendation explanations", () => {
       const pool = courses.map((c) => ({ c, score: scoreCourse(c, survey).score }))
       const chosen: typeof pool = []
       while (pool.length) {
-        const adjusted = (item: (typeof pool)[number]) => item.score - (seed % 2 ? 0 : 0.1 * chosen.filter((prior) => prior.c.tags.some((tag) => item.c.tags.some((other) => tag.interest === other.interest))).length)
+        const adjusted = (item: (typeof pool)[number]) => item.score - (seed % 2 ? 0 : 0.03 * chosen.filter((prior) => prior.c.tags.some((tag) => item.c.tags.some((other) => tag.interest === other.interest))).length)
         pool.sort((a, b) => adjusted(b) - adjusted(a) || a.c.code.localeCompare(b.c.code))
         chosen.push(pool.shift()!)
       }
