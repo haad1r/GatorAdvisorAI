@@ -4,6 +4,7 @@ import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fak
 import { validateEventBatch } from "@/lib/server/recommendation-events"
 import { eventBatch } from "@/lib/recommendation-events"
 import { interestIds } from "@/lib/engines/recommendations/inputs"
+import { toExportRow } from "../../../scripts/export-events.mjs"
 import type { RecommendationList } from "@/lib/api/types"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
@@ -137,6 +138,11 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     })
     expect(shown.events[0].context).toMatchObject({ tagVersion: "tags_v1" })
     expect(eventBatch(body, body.requestId, "liked", [body.results[0]]).events[0].context).not.toHaveProperty("snapshot")
+    // The export keeps every one of them.
+    for (const e of shown.events) {
+      const exported = toExportRow({ user_id: "user_a", event: "shown", course_code: e.courseCode, context: e.context }, "a-test-salt-of-enough-length")
+      expect(exported).toMatchObject({ list_id: body.requestId, snapshot: { survey: body.capture.survey, tag_version: "tags_v1" } })
+    }
   })
 
   it("never reads the unreviewed tag proposals", () => {

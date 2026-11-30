@@ -64,11 +64,47 @@ def read_events(text: str, fields: list[str]) -> list[dict]:
         for name in ("student", "course_code", "event", "scoring_version", "created_at"):
             if not isinstance(row[name], str) or not row[name]:
                 raise ValueError(f"export line {number}: {name} must be a nonempty string")
+        if row["list_id"] is not None and not isinstance(row["list_id"], str):
+            raise ValueError(f"export line {number}: list_id must be a string or null")
+        if row["snapshot"] is not None and not isinstance(row["snapshot"], dict):
+            raise ValueError(f"export line {number}: snapshot must be an object or null")
         if row["event"] not in EVENTS:
             raise ValueError(f"export line {number}: unknown event")
         parse_time(row["created_at"])
         rows.append(row)
     return rows
+
+
+def inputs_from_events(events: list[dict]) -> dict | None:
+    """Scorer inputs from the snapshots captured with each impression.
+
+    The candidate pool is then only the courses the student was shown. A request
+    whose rows disagree about the survey or versions gets no inputs, so it is
+    counted as excluded. None when the export holds no snapshot at all.
+    """
+    grouped: dict[tuple, dict] = {}
+    for row in events:
+        if row["event"] == "shown" and row["request_id"] is not None and row["snapshot"] is not None:
+            grouped.setdefault((row["student"], row["request_id"]), {}).setdefault(row["course_code"], row["snapshot"])
+    flags = {"yes": True, "no": False, "unknown": None}
+    requests, tag_versions = [], set()
+    for (student, request_id), courses in sorted(grouped.items()):
+        shared = {json.dumps([s.get(n) for n in ("version", "feature_version", "tag_version", "survey")], sort_keys=True)
+                  for s in courses.values()}
+        if len(shared) != 1:
+            continue
+        first = next(iter(courses.values()))
+        tag_versions.add(first["tag_version"])
+        requests.append({"student": student, "request_id": request_id, "survey": first["survey"], "courses": [
+            {"course_code": code, "level": s["level"], "tags": s["tags"],
+             "fills_requirement": flags[s["fills_requirement"]], "fills_major_slot": flags[s["fills_major_slot"]],
+             "eligibility": s["eligibility"], "features": s["features"]}
+            for code, s in sorted(courses.items())]})
+    if not requests:
+        return None
+    synthetic = all(row["course_code"].startswith("SYN") for row in events)
+    return {"schema": INPUTS_SCHEMA, "data": "synthetic" if synthetic else "real",
+            "tag_version": ",".join(sorted(tag_versions)), "requests": requests}
 
 
 def read_inputs(text: str) -> dict:
@@ -151,6 +187,7 @@ def measure(events: list[dict], config: dict) -> dict:
         "impressions_per_scoring_version": dict(sorted(versions.items())),
         "duplicate_event_rows": len(keys) - len(set(keys)),
         "impressions_without_position": sum(row["position"] is None for row in shown),
+        "impressions_without_snapshot": sum(row["snapshot"] is None for row in shown),
         "impressions_without_survey_version": sum(row["survey_version"] is None for row in shown),
         "impressions_without_interest_list_version": sum(row["interest_list_version"] is None for row in shown),
     }
@@ -169,7 +206,7 @@ def evaluate_gate(measured: dict | None, inputs: dict | None, decision: dict | N
     if measured is None:
         access.append("no event export supplied")
     if inputs is None:
-        access.append("no scorer inputs supplied (the export carries no survey, tags, candidate pool or eligibility)")
+        access.append("no scorer inputs: the export holds no captured snapshots and no inputs file was supplied")
     if not dataset_version:
         access.append("no pinned dataset version")
     if decision is None:
@@ -229,13 +266,15 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
     for (student, request_id, course, event), row in unique.items():
         if event not in positive | negative:
             continue
-        impression = shown.get((student, request_id), {}).get(course)
+        # The app sends feedback under a new request_id and names the list it was about.
+        listed = row["list_id"] or request_id
+        impression = shown.get((student, listed), {}).get(course)
         if impression is None:
             drop("feedback_without_matching_impression")
         elif parse_time(row["created_at"]) < parse_time(impression["created_at"]):
             drop("feedback_predates_impression")
         else:
-            labels.setdefault((student, request_id, course), []).append(row)
+            labels.setdefault((student, listed, course), []).append(row)
 
     snapshots = {}
     for request in inputs["requests"]:

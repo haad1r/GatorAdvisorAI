@@ -4,8 +4,9 @@ Spec: docs/ml/evaluation-design.md and docs/ml/data-sufficiency.md.
 Usage and open questions: docs/ml/experiment-runner.md.
 
   python -B ml/eval_runner.py --synthetic --out <dir>
-  python -B ml/eval_runner.py --events events.jsonl --inputs inputs.json
+  python -B ml/eval_runner.py --events events.jsonl [--inputs inputs.json]
       --gate-decision gate.txt --dataset-version <v> --cutoff <T> --out <dir>
+  (--inputs is optional: without it the export's captured snapshots are used.)
 
 Reads local files only: no network, database or environment secrets.
 Exit status: 0 report written, 2 real-data evaluation blocked.
@@ -265,7 +266,11 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         dataset_version: str | None, cutoff: str | None) -> dict:
     fields = eval_data.export_fields()
     events = eval_data.read_events(events_text, fields) if events_text is not None else None
-    inputs = eval_data.read_inputs(inputs_text) if inputs_text is not None else None
+    if inputs_text is not None:
+        inputs, source = eval_data.read_inputs(inputs_text), "inputs_file"
+    else:
+        inputs = eval_data.inputs_from_events(events) if events is not None else None
+        source = None if inputs is None else "captured_impressions"
     synthetic, any_synthetic = eval_data.synthetic_status(events or [], inputs)
     measured = eval_data.measure(events, config) if events is not None else None
     decision = eval_data.parse_gate_decision(decision_text) if decision_text is not None else None
@@ -277,7 +282,7 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         "real_data_evaluation": "BLOCKED",
         "gate": gate,
         "configuration": {**config, "cutoff": cutoff, "candidate_model_version": CANDIDATE_VERSION},
-        "versions": {"dataset_version": dataset_version, "export_fields": fields,
+        "versions": {"dataset_version": dataset_version, "export_fields": fields, "scorer_inputs_source": source,
                      "scikit_learn": sklearn.__version__, "scorer_sha256": sha256(scorer)},
         "inputs_sha256": {name: None if text is None else sha256(text) for name, text in
                           (("events", events_text), ("scorer_inputs", inputs_text), ("gate_decision", decision_text))},
@@ -314,6 +319,10 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         "Eligibility comes from the supplied inputs; the runner does not call the academic engine.",
         "Explanation alignment is an automated string check, not a human review.",
     ]
+    if source == "captured_impressions":
+        report["limitations"].append(
+            "The candidate pool is only the courses shown, not everything that was ranked: coverage, entropy, "
+            "eligibility precision and cold-start lists describe re-orderings of shown courses.")
     problem = report["evaluation"].get("not_evaluable")
     if synthetic:
         report["claim"] = ("SYNTHETIC mechanics check only. These numbers are not evidence of recommendation quality. "
@@ -398,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--synthetic", action="store_true", help="generate synthetic inputs (mechanics only)")
     parser.add_argument("--events", type=Path, help="JSONL from scripts/export-events.mjs")
-    parser.add_argument("--inputs", type=Path, help="per-request scorer inputs (provisional format)")
+    parser.add_argument("--inputs", type=Path,
+                        help="per-request scorer inputs; default: the snapshots in the export")
     parser.add_argument("--gate-decision", type=Path, help="Ryan's decision block (data-sufficiency.md)")
     parser.add_argument("--dataset-version")
     parser.add_argument("--cutoff", help="time cutoff T, ISO 8601 with offset")

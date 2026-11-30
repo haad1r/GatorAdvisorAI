@@ -55,12 +55,26 @@ def generate(seed: int, students: int = 200) -> tuple[str, str]:
             visible = [c for c in courses if c["eligibility"].startswith("eligible")
                        and (not dismissed or c["course_code"] != dismissed["course_code"])]
             rng.shuffle(visible)
+            flag = {True: "yes", False: "no", None: "unknown"}
 
             def row(course, event, position, clock=at):
-                return {"user_id": user_id, "course_code": course["course_code"], "event": event,
+                # As in the app: feedback gets its own request_id and names the list.
+                sent = request_id if event == "shown" else f"{student:08d}-0000-4000-9000-{number * 100 + position:012d}"
+                context = {"listId": request_id}
+                if event == "shown":
+                    context |= {"tagVersion": "tags_v0",
+                                "eligibility": "eligible" if course["eligibility"] == "eligible" else "conditional",
+                                "snapshot": {
+                                    "v": "snapshot_v1", "survey": survey, "candidates": len(visible),
+                                    "featureVersion": "features_v1", "level": course["level"],
+                                    "tags": [[t["interest"], t["source"]] for t in course["tags"]],
+                                    "fillsRequirement": flag[course["fills_requirement"]],
+                                    "fillsMajorSlot": flag[course["fills_major_slot"]],
+                                    "features": course["features"]}}
+                return {"context": context, "user_id": user_id, "course_code": course["course_code"], "event": event,
                         "scoring_version": "scoring_v2", "survey_version": "survey_v1" if survey else None,
                         "interest_list_version": "interests_v1" if survey else None, "record_version": 1,
-                        "request_id": request_id, "position": position, "created_at": clock}
+                        "request_id": sent, "position": position, "created_at": clock}
 
             for position, course in enumerate(visible[:12], 1):
                 rows.append(row(course, "shown", position))
@@ -77,5 +91,5 @@ def generate(seed: int, students: int = 200) -> tuple[str, str]:
     exported = run_node("export_rows.mjs", rows)
     pseudonyms = {row["user_id"]: out["student"] for row, out in zip(rows, exported, strict=True)}
     snapshots = [{"student": pseudonyms[request.pop("user_id")], **request} for request in requests]
-    inputs = {"schema": INPUTS_SCHEMA, "data": "synthetic", "tag_version": "tags_synthetic_v1", "requests": snapshots}
+    inputs = {"schema": INPUTS_SCHEMA, "data": "synthetic", "tag_version": "tags_v0", "requests": snapshots}
     return "".join(json.dumps(row, sort_keys=True) + "\n" for row in exported), json.dumps(inputs, sort_keys=True)

@@ -32,7 +32,7 @@ def as_real(events, inputs):
 def event(course, kind, request_id, at, student="s", position=1):
     return {"student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v2",
             "survey_version": None, "interest_list_version": None, "record_version": 1,
-            "request_id": request_id, "position": position, "created_at": at}
+            "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None}
 
 
 def course(code, eligibility="eligible"):
@@ -156,6 +156,41 @@ class EvalRunnerTests(unittest.TestCase):
         self.assertTrue(request["no_survey"])
         self.assertFalse(request["no_history"])
         self.assertTrue(next(i for i in request["served"] if i["course_code"] == "SYN1000")["dismissed"])
+
+    def test_the_exports_own_snapshots_replace_the_inputs_file(self):
+        report = run(self.events, None, dataset_version=SYNTHETIC_DATASET_VERSION)
+        self.assertEqual(report["data"], "synthetic")
+        self.assertEqual(report["versions"]["scorer_inputs_source"], "captured_impressions")
+        self.assertEqual(report["versions"]["tag_version"], "tags_v0")
+        self.assertEqual(report["gate"]["measured"]["impressions_without_snapshot"], 0)
+        self.assertGreater(report["evaluation"]["held_out"]["labeled_rows"], 0)
+        self.assertEqual(report["evaluation"]["safety"]["explanation_alignment"]["baseline"]["unaligned"], 0)
+        self.assertIn("only the courses shown", report["limitations"][-1])
+        # Captured snapshots are no way around the gate.
+        events = self.events.replace("SYN", "ZZZ")
+        self.assert_no_quality_output(run(events, None))
+        self.assertEqual(run(events, None)["versions"]["scorer_inputs_source"], "captured_impressions")
+
+    def test_feedback_is_joined_to_its_list_not_its_own_request(self):
+        rows = [event("SYN1000", "shown", "list-1", "2026-01-20T00:00:00Z"),
+                {**event("SYN1000", "liked", "click-1", "2026-01-20T00:01:00Z"), "list_id": "list-1"}]
+        inputs = {"schema": eval_data.INPUTS_SCHEMA, "data": "synthetic", "tag_version": "t", "requests": [
+            {"student": "s", "request_id": "list-1", "survey": {}, "courses": [course("SYN1000")]}]}
+        split, eval_data.split_user = eval_data.split_user, lambda _: "test"
+        try:
+            data = eval_data.build_dataset(rows, inputs, CONFIG, eval_data.parse_time(SYNTHETIC_CUTOFF))
+        finally:
+            eval_data.split_user = split
+        self.assertEqual(data["test_requests"][0]["labels"], {"SYN1000": 1})
+        self.assertEqual(data["excluded"], {})
+
+    def test_requests_whose_rows_disagree_get_no_inputs(self):
+        rows = [json.loads(line) for line in self.events.splitlines()]
+        shown = [r for r in rows if r["event"] == "shown" and r["request_id"] == rows[0]["request_id"]]
+        shown[0]["snapshot"] = {**shown[0]["snapshot"], "survey": {"course_level": "intro"}}
+        shown[1]["snapshot"] = {**shown[1]["snapshot"], "survey": {"course_level": "advanced"}}
+        self.assertIsNone(eval_data.inputs_from_events(shown))
+        self.assertIsNone(eval_data.inputs_from_events([{**shown[0], "snapshot": None}]))
 
     def test_unaligned_and_unknown_reasons_are_flagged(self):
         item = {**course("SYN1000"), "fills_requirement": False}

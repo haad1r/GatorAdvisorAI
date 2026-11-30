@@ -23,7 +23,7 @@ python -m venv <venv>
 Real data, once the gate passes:
 
 ```bash
-python -B ml/eval_runner.py --events events.jsonl --inputs inputs.json \
+python -B ml/eval_runner.py --events events.jsonl \
   --gate-decision gate.txt --dataset-version <version> \
   --cutoff 2027-01-15T00:00:00Z --out <dir>
 ```
@@ -57,9 +57,28 @@ Reused: `prepare()` and `split_user()` (leakage rules and holdout),
 **Events:** the JSONL from `scripts/export-events.mjs`. The runner asks that
 script which fields it produces and rejects a file that differs.
 
-**Scorer inputs (provisional, needs an owner):** the export has no survey
-answers, course tags, candidate pool, eligibility or features, so the baseline
-cannot be replayed from it alone. These must be captured as of each request:
+**Scorer inputs:** survey answers, tags, eligibility and features can't be
+rebuilt later, so the page captures them with each "shown" event
+(`context.snapshot`, `snapshot_v1`; no migration, it uses the existing column).
+The export rebuilds that snapshot from closed vocabularies and drops it whole if
+anything is unexpected. Without `--inputs`, the runner builds its inputs from
+these snapshots. Two limits:
+
+- The **candidate pool is only the courses shown** (at most 20, and only those
+  that reached the screen), not everything that was ranked. The snapshot records
+  the ranked count. Coverage, entropy, eligibility precision and cold-start
+  lists therefore describe re-orderings of shown courses.
+- The snapshot is sent by the browser, so a student can falsify their own rows.
+
+Events from before this change have no snapshot; their requests are counted as
+excluded.
+
+Feedback is sent under its own `request_id`, with the list in `context.listId`.
+The export carries that as `list_id` and the runner joins on it.
+
+The snapshot includes the student's survey answers, so an export is student data.
+
+`--inputs` still accepts a file in this form, for a fuller candidate pool:
 
 ```json
 {
@@ -138,15 +157,14 @@ of these is decided.
 
 ### Blocking a real-data run
 
-1. **The export cannot replay the baseline.** It lacks survey answers, tags,
-   candidate pool, eligibility and features, and survey or eligibility state
-   cannot be rebuilt reliably later. Who captures it at impression time (the
-   event `context` is not exported), and in what format? *Provisional: the file above.*
+1. **Candidate pool:** impressions capture the ranker's inputs for shown courses
+   only. Is that enough, or must the whole eligible pool be stored (a new table
+   and migration)? *Provisional: shown courses only.*
 2. **Candidate model and features** are not specified in the design.
    *Provisional: the prototype's logistic regression on three features, which
    ignores Q2, Q3, Q5 and Q6.*
-3. **Feedback linkage:** nothing requires feedback to reuse the impression's
-   `request_id`. If the interface sends a new one, every label is orphaned.
+3. **Feedback linkage:** the page sends feedback under a new `request_id`.
+   *Provisional: join on `list_id` (from `context.listId`), else `request_id`.*
 4. **Export schema version:** the gate asks for one; the export has none.
    *Provisional: the report records the field list; the decision's value is not checked.*
 5. **Salt and split:** the holdout hashes the pseudonym, so a different
