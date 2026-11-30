@@ -108,6 +108,39 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
 
 const STALE = () => fail("STALE_WRITE", "Your plan was changed somewhere else. Reload to see the latest before saving.")
 
+/**
+ * Adds a course to the student's plan in one term (from Recommendations), keeping
+ * their other choices. The planner builds the plan again with it locked there, and
+ * it's saved only if the course lands in that term; otherwise nothing changes.
+ */
+export async function addToPlan(userId: string, courseCode: string, term: string): Promise<Response | null> {
+  const current = await planResponse(userId)
+  if ("response" in current) return current.response
+  const { saved, defaults } = current.data
+  const base = saved?.request ?? defaults
+  const request: PlanRequest = {
+    ...base,
+    targetTerm: termIndex(term) > termIndex(base.targetTerm) ? term : base.targetTerm,
+    locks: [...base.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }],
+  }
+  const errors = validatePlanRequest(request)
+  if (hasErrors(errors)) return fail("VALIDATION_ERROR", errors.locks?.[0] ?? "That can't be added to your plan.", errors)
+
+  const student = await studentRecord(userId)
+  if ("response" in student) return student.response
+  const built = buildPlan(student.record, request)
+  if ("response" in built) return built.response
+  const placed = built.view.terms.find((t) => t.term === term)?.courses.some((c) => c.courseCode === courseCode)
+  // A lock is placed even when it breaks a rule; the planner reports that as an error for the course in that term.
+  const label = `${courseCode.slice(0, 3)} ${courseCode.slice(3)} in ${term}: `
+  const broken = built.view.issues.filter((i) => i.severity === "error" && i.message.startsWith(label)).map((i) => i.message.slice(label.length))
+  if (!placed || broken.length) {
+    const why = broken.length ? broken : (built.view.unplaced.find((u) => u.label.replace(/\s+/g, "") === courseCode)?.reasons ?? built.view.blockers)
+    return fail("VALIDATION_ERROR", `${courseCode} can't go in your plan for ${term}${why.length ? `: ${why.join(" ")}` : "."}`)
+  }
+  return savePlan(userId, saved?.version ?? 0, request)
+}
+
 /** Saves the choices and their courses. `version` is the saved plan's version, 0 when none is saved. */
 export async function savePlan(userId: string, version: number, request: PlanRequest): Promise<Response | null> {
   const student = await studentRecord(userId)

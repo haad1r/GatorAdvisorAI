@@ -29,3 +29,12 @@ test("failed feedback is shown and can be retried", async ({ page }) => {
 test("recommendations fit a phone screen", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+test("add to plan saves the course in that term, and the plan shows it locked there", async ({ page }) => {
+  await page.getByRole("button", { name: "Add to plan STA 3032 for Spring 2027" }).click()
+  await expect(page.getByText("Added to your plan for Spring 2027.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "In your plan STA 3032 for Spring 2027" })).toBeDisabled()
+  // Client-side navigation keeps the mock's saved plan.
+  await page.getByRole("link", { name: "Open plan" }).click()
+  await expect(page.getByRole("button", { name: /Unlock STA 3032 \(Spring 2027\)/ })).toBeVisible()
+})

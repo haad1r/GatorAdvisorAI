@@ -2,7 +2,7 @@ import "server-only"
 
 export const MAX_BYTES = 5 * 1024 * 1024
 export const MAX_PAGES = 60
-const TIME_LIMIT_MS = 20_000
+export const TIME_LIMIT_MS = 20_000
 
 export class PdfRejected extends Error {}
 
@@ -10,7 +10,7 @@ export class PdfRejected extends Error {}
  * A PDF's text, line by line. Works only in memory: nothing is written to disk
  * or logged, and the document is destroyed before returning, even on failure.
  */
-export async function pdfLines(data: Uint8Array): Promise<string[][]> {
+export async function pdfLines(data: Uint8Array, { timeLimitMs = TIME_LIMIT_MS } = {}): Promise<string[][]> {
   if (data.byteLength > MAX_BYTES) throw new PdfRejected("That file is too big. The limit is 5 MB.")
   if (new TextDecoder().decode(data.subarray(0, 5)) !== "%PDF-") throw new PdfRejected("That file isn't a PDF.")
 
@@ -18,7 +18,7 @@ export async function pdfLines(data: Uint8Array): Promise<string[][]> {
   const task = getDocument({ data, verbosity: VerbosityLevel.ERRORS })
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new PdfRejected("That PDF took too long to read.")), TIME_LIMIT_MS)
+    timer = setTimeout(() => reject(new PdfRejected("That PDF took too long to read.")), timeLimitMs)
   })
 
   async function read() {

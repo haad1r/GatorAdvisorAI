@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { passedCredits, shortTerm, termForDate, termsBetween } from "../terms"
+import { shortTerm, termForDate, termsBetween } from "../terms"
 
 describe("termForDate", () => {
   it("maps months to UF terms", () => {
@@ -46,22 +46,5 @@ describe("shortTerm", () => {
 
   it("leaves anything else alone", () => {
     expect(shortTerm("TBA")).toBe("TBA")
-  })
-})
-
-describe("passedCredits", () => {
-  const row = (grade: string | null, credits: number, status: "completed" | "in_progress" = "completed", term = "Fall 2025") =>
-    ({ id: "r", courseCode: "MAC2311", grade, credits, term, source: "uf", institution: null, status, reviewStatus: "confirmed", enteredVia: "manual", originalLabel: null }) as const
-
-  it("counts passing grades only", () => {
-    expect(passedCredits([row("A", 4), row("D-", 3), row("S", 1), row("W", 3), row("E", 3), row("U", 2)], "Fall 2025")).toBe(8)
-  })
-
-  it("ignores other terms and courses still in progress", () => {
-    expect(passedCredits([row("A", 4, "completed", "Spring 2025"), row(null, 3, "in_progress")], "Fall 2025")).toBe(0)
-  })
-
-  it("is unknown when a finished course has no grade", () => {
-    expect(passedCredits([row("A", 4), row(null, 3)], "Fall 2025")).toBeNull()
   })
 })

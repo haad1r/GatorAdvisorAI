@@ -59,7 +59,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard, `SurveyForm` (the interest survey, shared by onboarding and `/settings/survey`), and `SurveyRetake`. Survey questions, interests and `validateSurvey()` live in `lib/survey.ts`. | Zain |
 | `lib/forms.ts` | The `FormState` contract every form returns. | Zain |
-| `lib/onboarding.ts` | Placeholder profile fields. Swap the option lists for Shaun's schema when it exists. Do not add more placeholder majors here. | Zain |
+| `lib/onboarding.ts` | Profile fields and their checks. Majors and catalog years come from `/api/programs`; first-term and graduation choices are generated from today's date (`entryTermOptions()`, `gradTermOptions()`). The placeholder majors remain only for the mock API. | Zain |
 
 Nav's work (shell, theme, calendar, accessibility review) is now covered by Braydin.
 
@@ -165,7 +165,7 @@ First time only: `npx playwright install chromium`.
 
 `npm run test:e2e` reuses a dev server on port 3001 if one is running, otherwise it starts one. It needs `.env.local` with the Clerk publishable key and `NEXT_PUBLIC_API_MOCKS=true`, the same setup as `npm run dev`. A server it starts has every endpoint mocked (`NEXT_PUBLIC_API_LIVE` is forced empty), whatever `.env.local` says; a reused `npm run dev` must have `NEXT_PUBLIC_API_LIVE` empty too. No extra Clerk, Supabase, or test projects are needed. Every test runs twice: desktop (1280px) and mobile (375px).
 
-`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@example.com`, which never receives email) and takes that student through onboarding, Settings, Import (a made-up degree audit PDF), Audit, Plan, the schedule builder and account deletion. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
+`npm run test:e2e:signed-in` (`e2e/signed-in/`, `playwright.signed-in.config.ts`) signs in for real. It needs `.env.local` with the Clerk development keys (`sk_test_`) and the Supabase service role key. Each run creates one throwaway Clerk user (`gatoradvisor-e2e-…+clerk_test@example.com`, which never receives email) and takes that student through onboarding with the interest survey, Settings, Import (a made-up degree audit PDF), Audit, Plan, the Dashboard, the schedule builder with its registration check, and account deletion. With `DEMO_SHOTS=<folder>` it saves a screenshot per step; [demo.md](demo.md) is built from those. Afterwards it deletes that user's rows and Clerk account, even if a step failed. It starts its own server on port 3002 with every endpoint live, building into `.next-signed-in`. Like `test:e2e`, run it where no other `next dev` is running in the same folder (a scratch worktree works).
 
 | File in `e2e/` | Covers |
 | --- | --- |
