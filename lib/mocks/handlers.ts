@@ -35,7 +35,7 @@ import {
 import { auditFixture, trackingFixture } from "./audit-fixtures"
 import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
-import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
+import { minorsFixture, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
@@ -128,7 +128,7 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/profile": () => ok(store.profile),
 
-  "GET /api/programs": () => ok(programsFixture),
+  "GET /api/programs": (_body, query) => ok(query.get("kind") === "minor" ? minorsFixture : programsFixture),
 
   "PUT /api/profile": (body) => {
     const profile = body as Profile
@@ -262,6 +262,12 @@ export const routes: Record<string, Handler> = {
     if (hasErrors(errors)) return invalid(errors)
     store.plan = { version: version + 1, request: structuredClone(request) }
     return routes["GET /api/plan"](undefined, new URLSearchParams())
+  },
+
+  "POST /api/plan/move": (body) => {
+    const { courseCode, ...request } = body as PlanRequest & { courseCode: string }
+    const errors = validatePlanRequest(request)
+    return hasErrors(errors) ? invalid(errors) : ok(mockMoveOptions(request, courseCode))
   },
 
   "POST /api/what-if": (body) => ok(mockWhatIf(body as WhatIfRequest)),

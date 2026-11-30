@@ -20,13 +20,15 @@ const COLLEGES: Record<string, string> = {
   hamilton: "Hamilton School for Classical and Civic Education",
 }
 
-let list: ProgramList | undefined
+export type ProgramKind = "major" | "minor" | "certificate"
+const lists = new Map<ProgramKind, ProgramList>()
 
-export function listPrograms(): ProgramList {
-  if (list) return list
+export function listPrograms(kind: ProgramKind = "major"): ProgramList {
+  const cached = lists.get(kind)
+  if (cached) return cached
   const { catalog } = getEngine()
   const programs = Object.values(catalog.programs)
-    .filter((p) => p.kind === "major")
+    .filter((p) => p.kind === kind)
     .map((p) => ({
       id: p.id,
       name: p.name,
@@ -36,6 +38,7 @@ export function listPrograms(): ProgramList {
       status: p.status,
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || Number(a.online) - Number(b.online) || a.id.localeCompare(b.id))
-  list = { catalogYears: [catalog.catalogYear], programs }
+  const list = { catalogYears: [catalog.catalogYear], programs }
+  lists.set(kind, list)
   return list
 }

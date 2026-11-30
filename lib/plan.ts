@@ -4,8 +4,10 @@ import { COURSE_CODE, TERM } from "@/lib/coursework"
 
 /** A planner default, not a UF rule. */
 export const DEFAULT_CREDIT_CAP = 15
+export const MIN_CREDIT_CAP = 6
 export const MAX_CREDIT_CAP = 18
 export const MAX_LOCKS = 60
+export const MAX_PREFER = 60
 
 const ORDER: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 }
 
@@ -32,9 +34,14 @@ export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined):
   const errors: FieldErrors = {}
   const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
   if (typeof r?.targetTerm !== "string" || !TERM.test(r.targetTerm)) add("targetTerm", "Choose the term you plan to graduate.")
-  if (!Number.isInteger(r?.creditCap) || r!.creditCap! < 1 || r!.creditCap! > MAX_CREDIT_CAP)
-    add("creditCap", `Choose between 1 and ${MAX_CREDIT_CAP} credits per term.`)
+  if (!Number.isInteger(r?.creditCap) || r!.creditCap! < MIN_CREDIT_CAP || r!.creditCap! > MAX_CREDIT_CAP)
+    add("creditCap", `Choose between ${MIN_CREDIT_CAP} and ${MAX_CREDIT_CAP} credits per term.`)
   if (typeof r?.summer !== "boolean") add("summer", "Say whether to plan summer terms.")
+  if (r?.targetMode !== undefined && r.targetMode !== "earliest" && r.targetMode !== "chosen")
+    add("targetMode", "Choose the earliest term or a term of your own.")
+  const prefer = r?.prefer
+  if (prefer !== undefined && (!Array.isArray(prefer) || prefer.length > MAX_PREFER || prefer.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
+    add("prefer", "Swapped courses need a course code.")
   const locks = r?.locks
   if (!Array.isArray(locks) || locks.length > MAX_LOCKS || locks.some((l) => !l || !COURSE_CODE.test(l.courseCode) || !TERM.test(l.term)))
     add("locks", "Locked courses need a course code and a term.")

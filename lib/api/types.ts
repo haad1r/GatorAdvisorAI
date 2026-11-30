@@ -156,13 +156,26 @@ export type ImportPreview = {
 /* Plan and What-if (#21 /plan): the engine's planner results, ready to show. */
 
 export type PlanRequest = {
-  /** Last planned term, "Spring 2029". */
+  /** Last planned term, "Spring 2029". With targetMode "earliest" it's only the fallback when nothing fits. */
   targetTerm: string
-  /** Credits per fall or spring term, 1-18. */
+  /** earliest: graduate as soon as the load allows. chosen: graduate in targetTerm, with lighter terms when there's time. Default chosen. */
+  targetMode?: "earliest" | "chosen"
+  /** Most credits per fall or spring term, 6-18. Loads are spread evenly up to it; summers stay near 6, never over 12. */
   creditCap: number
   summer: boolean
   /** Courses the student pinned to a term. They survive regeneration. */
   locks: { courseCode: string; term: string }[]
+  /** Courses to pick first where a requirement offers a choice (a swap). */
+  prefer?: string[]
+}
+
+/** One thing to check about a plan, with the engine's reason code so the page can group it. */
+export type PlanCheckItem = {
+  code: string
+  severity: "error" | "warning" | "info"
+  message: string
+  term: string | null
+  courseCodes: string[]
 }
 
 export type PlanWhy = "requirement" | "prerequisite" | "corequisite" | "tracking" | "locked" | "placeholder"
@@ -184,9 +197,17 @@ export type PlanCourse = {
   /** The Critical Tracking term it must be done by. */
   deadline: string | null
   notes: string[]
+  /** Later courses in this plan that need it first, directly or through others. */
+  unlocks: number
+  /** Other courses that can fill the same requirement, for a swap. Empty when it's the only one. */
+  options: { courseCode: string; title: string | null }[]
+  /** Corequisites planned in the same term. */
+  takeWith: string[]
+  /** The student added it and no requirement needs it, so it can be removed. */
+  removable: boolean
 }
 
-export type PlanTerm = { term: string; credits: number; creditCap: number; courses: PlanCourse[] }
+export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }
 
 export type PlanView = {
   /** infeasible: no plan meets every requirement under these choices; see blockers. */
@@ -204,6 +225,31 @@ export type PlanView = {
   /** What no plan here covers, so it never looks more complete than it is. */
   notIncluded: string[]
   credits: { planned: number; earned: number; inProgress: number }
+  targetMode: "earliest" | "chosen"
+  /** Most credits per fall or spring term the plan was built with. */
+  load: number
+  /** Earliest graduation at this load; null when no term in the next eight years works. */
+  earliestTerm: string | null
+  /** Ways to make an infeasible plan fit; null when it fits. */
+  suggestions: { earliestTerm: string | null; loadForTarget: number | null; summer: boolean } | null
+  /** Credits still free in fall and spring terms at this load, for electives or a minor. */
+  room: number
+  /** Everything worth checking, with codes, for grouping. Includes the blockers, issues and assumptions above. */
+  checks: PlanCheckItem[]
+}
+
+/** One place a course could move to, and what that would change. */
+export type PlanMoveOption = {
+  term: string
+  /** Where it is now. */
+  current: boolean
+  ok: boolean
+  /** Why it can't go there. */
+  reason: string | null
+  /** Graduation with the course there; null when it doesn't fit. */
+  graduation: string | null
+  /** Other courses that would move to a later term. */
+  delayed: number
 }
 
 export type PlanResponse = {
@@ -234,10 +280,14 @@ export type ProgramOutlook = {
   requirements: { met: number; inProgress: number; notMet: number; unknown: number }
 }
 
-export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string }
+/** add: take another program on top (a minor, a second major). switch: replace the major. Default switch. */
+export type WhatIfMode = "add" | "switch"
 
-/** Another major on a copy of the record. Nothing is saved. */
+export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string; mode?: WhatIfMode }
+
+/** Another program on a copy of the record, planned with the same choices. Nothing is saved. */
 export type WhatIfView = {
+  mode: WhatIfMode
   baseline: ProgramOutlook[]
   scenario: ProgramOutlook[]
   currentPlan: PlanView
@@ -245,6 +295,20 @@ export type WhatIfView = {
   coursesAdded: string[]
   coursesDropped: string[]
   caveats: string[]
+  /** Whether it fits the current plan's graduation term at the same load. */
+  fit: {
+    programName: string
+    kind: "major" | "minor" | "certificate"
+    /** Credits it adds to the plan (negative when a switch needs fewer). */
+    extraCredits: number
+    /** Free credits in the current plan at this load. */
+    room: number
+    fits: boolean
+    /** The current plan's graduation term. */
+    by: string
+    /** Ways to make it fit when it doesn't. */
+    suggestions: { earliestTerm: string | null; loadForTarget: number | null; summer: boolean } | null
+  }
 }
 
 /** "Can I take this?" for the signed-in student, decided only by the engine. */

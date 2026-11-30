@@ -15,6 +15,7 @@ import type {
   DataFreshness,
   ImportDocument,
   ImportPreview,
+  PlanMoveOption,
   PlanRequest,
   PlanResponse,
   PlanView,
@@ -79,6 +80,9 @@ export function createApiClient(transport: Transport) {
       call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
     /** Adds a course to the saved plan in that term, only if the planner can place it there. */
     addToPlan: (courseCode: string, term: string) => call<PlanResponse>({ method: "POST", path: "/api/plan/add", body: { courseCode, term } }),
+    /** Where a planned course could move, term by term, and what each move changes. Saves nothing. */
+    planMoveOptions: (request: PlanRequest, courseCode: string) =>
+      call<{ options: PlanMoveOption[] }>({ method: "POST", path: "/api/plan/move", body: { ...request, courseCode } }),
     whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
 
     getRecommendations: () => call<RecommendationList>({ method: "GET", path: "/api/recommendations" }),
@@ -107,7 +111,8 @@ export function createApiClient(transport: Transport) {
     getDataFreshness: () => call<DataFreshness>({ method: "GET", path: "/api/meta/freshness" }),
 
     /** The majors and catalog years a profile can use. */
-    getPrograms: () => call<ProgramList>({ method: "GET", path: "/api/programs" }),
+    getPrograms: (kind: "major" | "minor" | "certificate" = "major") =>
+      call<ProgramList>({ method: "GET", path: kind === "major" ? "/api/programs" : `/api/programs?kind=${kind}` }),
 
     /**
      * Deletes the account and every private record. Only resolves ok once

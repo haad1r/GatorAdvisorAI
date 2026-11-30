@@ -4,16 +4,17 @@ import { getEngine } from "@/lib/server/engine"
 import { studentRecord } from "@/lib/server/academic"
 import { dbError } from "@/lib/server/route"
 import { fail } from "@/lib/server/responses"
-import { toPlanOptions, toPlanView } from "@/lib/server/plan-view"
+import { parseTermName, toPlanView } from "@/lib/server/plan-view"
+import { createBalancer, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
-import { DEFAULT_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
+import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
 import { nextRegularTerm } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan } from "@/lib/engines/schemas/plan"
-import type { PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
+import type { PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
 
-/* A saved plan is the student's choices (target, credit cap, locks) plus the courses they produced. */
+/* A saved plan is the student's choices (load, graduation, summers, locks, swaps) plus the courses they produced. */
 
 /** A validated request, or the 400 to send. */
 export function readRequest(body: unknown): { request: PlanRequest } | { response: Response } {
@@ -21,36 +22,130 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
   const errors = validatePlanRequest(b)
   if (hasErrors(errors)) return { response: fail("VALIDATION_ERROR", "Check your plan choices.", errors) }
   return {
-    request: { targetTerm: b.targetTerm!, creditCap: b.creditCap!, summer: b.summer!, locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term })) },
+    request: {
+      targetTerm: b.targetTerm!,
+      targetMode: b.targetMode ?? "chosen",
+      creditCap: b.creditCap!,
+      summer: b.summer!,
+      locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term })),
+      prefer: [...new Set(b.prefer ?? [])],
+    },
   }
 }
 
-export function buildPlan(record: AcademicRecord, request: PlanRequest): { plan: Plan; view: PlanView } | { response: Response } {
+const held = (record: AcademicRecord) => new Set([...record.attempts.map((a) => a.courseId), ...record.examCredits.flatMap((e) => e.courseIds)])
+
+export const shapeOf = (request: PlanRequest, programIds?: string[]): Shape => ({
+  load: request.creditCap,
+  summer: request.summer,
+  locks: request.locks.map((l) => ({ course: l.courseCode, term: parseTermName(l.term) })),
+  prefer: request.prefer ?? [],
+  ...(programIds && { programIds }),
+})
+
+function checkRequest(record: AcademicRecord, request: PlanRequest): Response | null {
   const engine = getEngine()
   const first = termName(nextRegularTerm(record.currentTerm))
   if (termIndex(request.targetTerm) < termIndex(first))
-    return { response: fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] }) }
-  const unknown = request.locks.filter((l) => !engine.catalog.courses[l.courseCode.toLowerCase()])
-  if (unknown.length)
-    return { response: fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.map((l) => l.courseCode).join(", ")}.`] }) }
-  const early = request.locks.filter((l) => termIndex(l.term) <= termIndex(termName(record.currentTerm)) || termIndex(l.term) > termIndex(request.targetTerm))
+    return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
+  const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
+  if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
+  const chosen = request.targetMode === "chosen"
+  const early = request.locks.filter((l) => termIndex(l.term) <= termIndex(termName(record.currentTerm)) || (chosen && termIndex(l.term) > termIndex(request.targetTerm)))
   if (early.length)
-    return { response: fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Locked terms must be after ${termName(record.currentTerm)} and no later than ${request.targetTerm}.`] }) }
+    return fail("VALIDATION_ERROR", "Check your plan choices.", {
+      locks: [chosen ? `Pinned terms must be after ${termName(record.currentTerm)} and no later than ${request.targetTerm}.` : `Pinned terms must be after ${termName(record.currentTerm)}.`],
+    })
+  return null
+}
+
+/** The balanced plan for these choices. With programIds, plans those programs instead (a what-if). */
+export function buildPlan(record: AcademicRecord, request: PlanRequest, programIds?: string[]): { plan: Plan; view: PlanView } | { response: Response } {
+  const refused = checkRequest(record, request)
+  if (refused) return { response: refused }
+  const engine = getEngine()
   try {
-    const plan = engine.generatePlan(record, toPlanOptions(request))
-    return { plan, view: toPlanView(plan, engine.validatePlan(record, plan), engine.catalog) }
+    const mode = request.targetMode ?? "chosen"
+    const result = createBalancer(engine, record).plan(shapeOf(request, programIds), mode, parseTermName(request.targetTerm))
+    const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
+      mode,
+      load: request.creditCap,
+      earliest: result.earliest,
+      suggestions: result.suggestions,
+      held: held(record),
+    })
+    return { plan: result.plan, view }
   } catch {
     return { response: fail("SERVER", "We couldn't build a plan from these choices.") }
   }
 }
 
-type SavedRow = { id: string; target_graduation: string; max_credits: number; record_version: number; version: number; updated_at: string }
+const termOf = (view: PlanView) => new Map(view.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
+
+function moveReason(message: string) {
+  const requisites = /requisites won't be met then: (.*)$/.exec(message)
+  if (requisites) return `Its prerequisites won't be done by then. ${requisites[1]}`
+  if (message.includes("published schedule")) return "It isn't in that term's schedule."
+  return message
+}
+
+/**
+ * Where a course could go instead, for the Move dialog: for each term, the plan
+ * with the course pinned there, whether it works, and what it pushes later.
+ */
+export function moveOptions(record: AcademicRecord, request: PlanRequest, courseCode: string): { options: PlanMoveOption[] } | { response: Response } {
+  const now = buildPlan(record, request)
+  if ("response" in now) return now
+  const engine = getEngine()
+  const before = termOf(now.view)
+  const from = before.get(courseCode)
+  if (!from) return { response: fail("VALIDATION_ERROR", `${courseCode} isn't in your plan.`) }
+  const mode = request.targetMode ?? "chosen"
+  const last = mode === "earliest" ? regularTerms(now.view.targetTerm, 3)[2] : request.targetTerm
+  const balancer = createBalancer(engine, record)
+  const terms = regularTerms(termName(nextRegularTerm(record.currentTerm)), 24)
+    .flatMap((t) => (request.summer && t.startsWith("Fall") ? [`Summer ${t.split(" ")[1]}`, t] : [t]))
+    .filter((t) => termIndex(t) <= termIndex(last))
+  const options = terms.map((term): PlanMoveOption => {
+    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0 }
+    const moved: PlanRequest = { ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] }
+    const result = balancer.plan(shapeOf(moved), mode, parseTermName(request.targetTerm), { smooth: false })
+    const id = courseCode.toLowerCase()
+    const conflict = result.plan.blockers.find((b) => b.code === "locked_conflict" && (b.courseIds ?? []).includes(id))
+    const ok = result.plan.status === "feasible"
+    const after = new Map(
+      result.plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId.toUpperCase(), termName(t.term)] as const] : [])))
+    )
+    const delayed = [...before].filter(([c, t]) => c !== courseCode && after.has(c) && termIndex(after.get(c)!) > termIndex(t)).length
+    return {
+      term,
+      current: false,
+      ok,
+      reason: ok ? null : conflict ? moveReason(conflict.message) : `Your plan wouldn't fit by ${termName(result.plan.targetTerm)}.`,
+      graduation: ok ? termName(result.plan.targetTerm) : null,
+      delayed,
+    }
+  })
+  return { options }
+}
+
+type SavedRow = {
+  id: string
+  target_graduation: string
+  max_credits: number
+  summer: boolean
+  target_mode: "earliest" | "chosen"
+  prefer: string[]
+  record_version: number
+  version: number
+  updated_at: string
+}
 type CourseRow = { id: string; term: string; course_code: string; locked: boolean }
 
 async function savedPlan(userId: string) {
   const plan = await db()
     .from("plans")
-    .select("id, target_graduation, max_credits, record_version, version, updated_at")
+    .select("id, target_graduation, max_credits, summer, target_mode, prefer, record_version, version, updated_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -78,7 +173,14 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
   if ("response" in student) return student
   const read = await savedPlan(userId)
   if ("error" in read) return { response: dbError(read.error, "We couldn't load your plan.") }
-  const defaults: PlanRequest = { targetTerm: await expectedGraduation(userId, student.record), creditCap: DEFAULT_CREDIT_CAP, summer: false, locks: [] }
+  const defaults: PlanRequest = {
+    targetTerm: await expectedGraduation(userId, student.record),
+    targetMode: "earliest",
+    creditCap: DEFAULT_CREDIT_CAP,
+    summer: false,
+    locks: [],
+    prefer: [],
+  }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
   if (!read.saved) return { data: { saved: null, plan: null, defaults, termOptions } }
 
@@ -87,12 +189,14 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
   const now = termIndex(termName(student.record.currentTerm))
   const locks = courses.filter((c) => c.locked && termIndex(c.term) > now).map((c) => ({ courseCode: c.course_code, term: c.term }))
   const first = termName(nextRegularTerm(student.record.currentTerm))
+  const mode = row.target_mode ?? "chosen"
   const request: PlanRequest = {
     targetTerm: termIndex(row.target_graduation) >= termIndex(first) ? row.target_graduation : first,
-    creditCap: row.max_credits,
-    // There's no column for it: a saved summer course means summers were planned.
-    summer: courses.some((c) => c.term.startsWith("Summer")),
-    locks: locks.filter((l) => termIndex(l.term) <= termIndex(row.target_graduation)),
+    targetMode: mode,
+    creditCap: Math.min(MAX_CREDIT_CAP, Math.max(MIN_CREDIT_CAP, row.max_credits)),
+    summer: row.summer ?? courses.some((c) => c.term.startsWith("Summer")),
+    locks: mode === "earliest" ? locks : locks.filter((l) => termIndex(l.term) <= termIndex(row.target_graduation)),
+    prefer: row.prefer ?? [],
   }
   const built = buildPlan(student.record, request)
   if ("response" in built) return built
@@ -120,7 +224,7 @@ export async function addToPlan(userId: string, courseCode: string, term: string
   const base = saved?.request ?? defaults
   const request: PlanRequest = {
     ...base,
-    targetTerm: termIndex(term) > termIndex(base.targetTerm) ? term : base.targetTerm,
+    targetTerm: base.targetMode !== "earliest" && termIndex(term) > termIndex(base.targetTerm) ? term : base.targetTerm,
     locks: [...base.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }],
   }
   const errors = validatePlanRequest(request)
@@ -154,8 +258,12 @@ export async function savePlan(userId: string, version: number, request: PlanReq
   const values = {
     program_id: built.view.program.id,
     catalog_year: student.record.catalogYear,
-    target_graduation: request.targetTerm,
+    // For "earliest" this is the term the plan worked out, so a reload starts there.
+    target_graduation: built.view.targetTerm,
     max_credits: request.creditCap,
+    summer: request.summer,
+    target_mode: request.targetMode ?? "chosen",
+    prefer: request.prefer ?? [],
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.

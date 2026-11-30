@@ -11,6 +11,8 @@ const plan = await import("./route")
 const generate = await import("./generate/route")
 const validate = await import("./validate/route")
 const whatIf = await import("../what-if/route")
+const move = await import("./move/route")
+const programs = await import("../programs/route")
 
 const request: PlanRequest = { targetTerm: "Spring 2030", creditCap: 15, summer: false, locks: [] }
 const send = (handler: (r: Request) => Promise<Response>, body: unknown, method = "POST") =>
@@ -41,8 +43,8 @@ beforeEach(() => {
 describe("plan routes", () => {
   it("are 401 signed out", async () => {
     clerk.userId = null
-    const all = [plan.GET(), send(plan.PUT, request, "PUT"), send(generate.POST, request), send(validate.POST, { terms: [] }), send(whatIf.POST, request)]
-    expect((await Promise.all(all)).map((r) => r.status)).toEqual([401, 401, 401, 401, 401])
+    const all = [plan.GET(), send(plan.PUT, request, "PUT"), send(generate.POST, request), send(validate.POST, { terms: [] }), send(whatIf.POST, request), send(move.POST, request)]
+    expect((await Promise.all(all)).map((r) => r.status)).toEqual([401, 401, 401, 401, 401, 401])
   })
 
   it("offers the expected graduation term when nothing is saved", async () => {
@@ -71,6 +73,9 @@ describe("plan routes", () => {
   it.each([
     ["a graduation term in the past", { targetTerm: "Spring 2020" }, "targetTerm"],
     ["too many credits", { creditCap: 40 }, "creditCap"],
+    ["too few credits", { creditCap: 3 }, "creditCap"],
+    ["an unknown graduation choice", { targetMode: "soon" }, "targetMode"],
+    ["a swap that isn't a course code", { prefer: ["math"] }, "prefer"],
     ["a course that doesn't exist", { locks: [{ courseCode: "ZZZ9999", term: "Fall 2027" }] }, "locks"],
     ["a lock after graduation", { locks: [{ courseCode: "COP3502C", term: "Fall 2035" }] }, "locks"],
   ])("rejects %s", async (_name, change, field) => {
@@ -79,10 +84,34 @@ describe("plan routes", () => {
     expect((await res.json()).error.fieldErrors[field]).toBeTruthy()
   })
 
-  it("saves a first plan with its courses, only for the signed-in student", async () => {
-    const res = await send(plan.PUT, { version: 0, ...request, userId: "user_b" }, "PUT")
+  it("graduates as early as the load allows, with even terms", async () => {
+    const view = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    expect(view.status).toBe("feasible")
+    expect(view.targetMode).toBe("earliest")
+    expect(view.targetTerm).toBe(view.earliestTerm)
+    const loads = view.terms.slice(0, -1).map((t) => t.credits)
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(3)
+    expect(view.room).toBeGreaterThanOrEqual(0)
+    expect(view.checks.some((c) => c.code === "placeholder")).toBe(true)
+    // This student's semester 1 milestone has passed: it's reported, but planning goes on around it.
+    expect(view.checks.some((c) => c.code === "deadline_unreachable" && c.severity === "error")).toBe(true)
+    expect(view.checks.some((c) => c.code === "offering_unconfirmed" && c.severity !== "info")).toBe(false)
+    const keyCourse = view.terms.flatMap((t) => t.courses).find((c) => c.courseCode === "COP3502C")
+    expect(keyCourse?.unlocks).toBeGreaterThan(3)
+  })
+
+  it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
+    const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)
-    expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({ user_id: "user_a", target_graduation: "Spring 2030", max_credits: 15, record_version: 0 })
+    expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({
+      user_id: "user_a",
+      target_graduation: "Spring 2030",
+      max_credits: 15,
+      summer: true,
+      target_mode: "chosen",
+      prefer: ["ENC2210"],
+      record_version: 0,
+    })
     const rows = argsOf(wrote("upsert", "plan_courses")!, "upsert")![0] as { user_id: string; plan_id: string; course_code: string }[]
     expect(rows.length).toBeGreaterThan(10)
     expect(rows.every((r) => r.user_id === "user_a" && r.plan_id === "plan-1" && /^[A-Z]{3}\d{4}[A-Z]?$/.test(r.course_code))).toBe(true)
@@ -124,5 +153,42 @@ describe("plan routes", () => {
     expect(view.coursesAdded.length).toBeGreaterThan(0)
     expect(database.queries.some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update") || argsOf(q, "delete"))).toBe(false)
     expect((await send(whatIf.POST, { ...request, programId: "nope" })).status).toBe(400)
+  })
+
+  it("says whether a minor fits by the same graduation term, and by how many credits", async () => {
+    const res = await send(whatIf.POST, { ...request, targetMode: "earliest", programId: "uglas-mat_umn", mode: "add" })
+    expect(res.status).toBe(200)
+    const view = (await res.json()) as WhatIfView
+    expect(view.mode).toBe("add")
+    expect(view.fit).toMatchObject({ programName: expect.any(String), kind: "minor", by: view.currentPlan.targetTerm })
+    expect(view.fit.extraCredits).toBeGreaterThan(0)
+    expect(view.scenarioPlan.targetTerm).toBe(view.currentPlan.targetTerm)
+    if (!view.fit.fits) expect(view.fit.suggestions).not.toBeNull()
+    expect(database.queries.some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update") || argsOf(q, "delete"))).toBe(false)
+    expect((await send(whatIf.POST, { ...request, programId: "ugeng-cps_bscs", mode: "add" })).status).toBe(400)
+  })
+
+  it("lists where a course can move, with why a term is refused and what a move delays", async () => {
+    const res = await send(move.POST, { ...request, targetMode: "earliest", courseCode: "COP3530" })
+    expect(res.status).toBe(200)
+    const { options } = (await res.json()) as { options: { term: string; current: boolean; ok: boolean; reason: string | null; graduation: string | null; delayed: number }[] }
+    expect(options.filter((o) => o.current)).toHaveLength(1)
+    const spring27 = options.find((o) => o.term === "Spring 2027")!
+    expect(spring27.ok).toBe(false)
+    expect(spring27.reason).toMatch(/prerequisites/)
+    expect(options.some((o) => !o.current && o.ok && o.graduation)).toBe(true)
+    expect(database.queries.some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update"))).toBe(false)
+    expect((await send(move.POST, { ...request, courseCode: "nope" })).status).toBe(400)
+    expect((await send(move.POST, { ...request, courseCode: "ABC1234" })).status).toBe(400)
+  })
+
+  it("lists minors when asked, and majors by default", async () => {
+    const get = (q = "") => programs.GET(new Request(`http://test/api/programs${q}`))
+    const minors = await (await get("?kind=minor")).json()
+    expect(minors.programs.length).toBeGreaterThan(100)
+    expect(minors.programs.some((p: { id: string }) => p.id === "uglas-mat_umn")).toBe(true)
+    const majors = await (await get()).json()
+    expect(majors.programs.some((p: { id: string }) => p.id === "ugeng-cps_bscs")).toBe(true)
+    expect((await get("?kind=everything")).status).toBe(400)
   })
 })
