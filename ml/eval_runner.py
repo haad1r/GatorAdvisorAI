@@ -239,7 +239,7 @@ def evaluate(data: dict, config: dict) -> dict:
                       "intercept": round(float(estimator.intercept_[0]), 6)},
         "held_out": {"requests": len(requests), "users": len({r["student"] for r in requests}),
                      "labeled_requests": sum(bool(r["labels"]) for r in requests),
-                     "labeled_rows": len(data["test_rows"])},
+                     "labeled_rows": sum(len(r["labels"]) for r in requests)},
         "safety": {
             "served_eligibility_precision": served_precision,
             "served_dismissed_course_impressions": sum(item["dismissed"] for item in served),
