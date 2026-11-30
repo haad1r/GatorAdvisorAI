@@ -377,6 +377,9 @@ export type AdvisorStatus = AuditStatus | "at_risk" | "eligible" | "pending" | "
 /** One thing the academic engine said. `text` carries no name, email, grade or GPA value. */
 export type AdvisorFact = { id: string; status: AdvisorStatus; text: string; sources: SourceReference[] }
 
+/** A passage from a UF catalog page, word for word, with where and when it was read. */
+export type AdvisorQuote = SourceReference & { text: string }
+
 /** Why the AI didn't answer and the engine did. */
 export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "provider_quota" | "provider_error" | "validation" | "stale"
 
@@ -386,6 +389,8 @@ export type AdvisorMeta = {
   kind: "ai" | "engine" | "unknown"
   notice: AdvisorNotice | null
   sources: SourceReference[]
+  /** Catalog passages the AI picked by id; absent when none. Found by similarity search, so one may not apply. */
+  quotes?: AdvisorQuote[]
   /** The coursework version the answer was based on, or null when no record was read. */
   recordVersion: number | null
 }

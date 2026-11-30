@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // The vector file is only there once someone has built it; the glob then matches nothing.
     "/api/**": ["./data/{catalog,programs,soc,exam_credit}/*.csv", "./data/recommendations/course-vectors-v1.json"],
+    // The advisor's retrieval: the quoted passages and their vectors.
+    "/api/conversations/**": ["./data/policies/passages.csv", "./data/advisor/policy-vectors-v1.json"],
     "/api/import/parse": ["./node_modules/pdfjs-dist/legacy/build/*.mjs"],
   },
 };
