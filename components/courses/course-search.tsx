@@ -260,3 +260,6 @@ function CourseCard({ course: c, term }: { course: CourseSummary; term: string }
     </Link>
   )
 }
+
+/* Shown on /preview. */
+export { CourseCard }

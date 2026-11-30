@@ -339,3 +339,6 @@ function Notes({ id, title, items }: { id: string; title: string; items: string[
     </section>
   )
 }
+
+/* Shown on /preview. */
+export { PlanResult }

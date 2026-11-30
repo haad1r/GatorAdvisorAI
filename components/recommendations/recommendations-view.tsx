@@ -303,3 +303,6 @@ function Card({
     </li>
   )
 }
+
+/* Shown on /preview. */
+export { Card as RecommendationCard }

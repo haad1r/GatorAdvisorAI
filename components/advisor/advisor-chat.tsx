@@ -296,3 +296,6 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
     </article>
   )
 }
+
+/* Shown on /preview. */
+export { Message as ChatMessageView }

@@ -393,3 +393,6 @@ function MilestoneCard({ milestone: m, next }: { milestone: TrackingMilestone; n
     </div>
   )
 }
+
+/* Shown on /preview. */
+export { RequirementCard, Sources }
