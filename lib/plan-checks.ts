@@ -83,7 +83,7 @@ export function groupChecks(checks: PlanCheckItem[], notIncluded: string[]): Che
   return DEFS.map((d) => ({ ...d, items: [...checks, ...how].filter((c) => (c.code === "not_included" ? "how" : groupOf(c)) === d.id) })).filter((g) => g.items.length > 0)
 }
 
-/** Problems tied to one term, for the warning mark on that term. */
+/** Errors tied to one term, for the warning mark on that term. Softer notes stay in "Things to know". */
 export function termProblems(checks: PlanCheckItem[], term: string) {
-  return checks.filter((c) => c.term === term && c.severity !== "info")
+  return checks.filter((c) => c.term === term && c.severity === "error")
 }

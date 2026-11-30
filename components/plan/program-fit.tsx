@@ -144,7 +144,10 @@ function FitResult({ result, request, onChange }: { result: WhatIfView; request:
         <Icon aria-hidden="true" className={cn("mt-1 size-4 shrink-0", f.fits ? "text-event-lab" : "text-destructive")} />
         {f.fits ? `${name} fits by ${f.by}.` : `${name} doesn't fit by ${f.by}.`}
       </p>
-      <p className="max-w-[62ch] text-sm text-muted-foreground">{adds}</p>
+      <p className="max-w-[62ch] text-sm text-muted-foreground">
+        {adds}
+        {!f.fits && result.mode === "add" && credits <= f.room && " There's room overall, but its prerequisites or the terms it's offered don't line up by then."}
+      </p>
       {!f.fits && s && (s.earliestTerm || s.loadForTarget || s.summer) && (
         <div className="flex flex-col gap-2">
           <p className="text-sm">To make it fit:</p>

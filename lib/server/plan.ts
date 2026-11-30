@@ -113,6 +113,8 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
     const result = balancer.plan(shapeOf(moved), mode, parseTermName(request.targetTerm), { smooth: false })
     const id = courseCode.toLowerCase()
     const conflict = result.plan.blockers.find((b) => b.code === "locked_conflict" && (b.courseIds ?? []).includes(id))
+    const late = result.plan.blockers.find((b) => b.code === "deadline_unreachable" && (b.courseIds ?? []).includes(id))
+    const by = late && /needed by (\w+ \d{4})/.exec(late.message)?.[1]
     const ok = result.plan.status === "feasible"
     const after = new Map(
       result.plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId.toUpperCase(), termName(t.term)] as const] : [])))
@@ -122,7 +124,13 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
       term,
       current: false,
       ok,
-      reason: ok ? null : conflict ? moveReason(conflict.message) : `Your plan wouldn't fit by ${termName(result.plan.targetTerm)}.`,
+      reason: ok
+        ? null
+        : conflict
+          ? moveReason(conflict.message)
+          : late
+            ? `Critical Tracking needs it done by ${by ?? "an earlier term"}.`
+            : `Your plan wouldn't fit by ${termName(result.plan.targetTerm)}.`,
       graduation: ok ? termName(result.plan.targetTerm) : null,
       delayed,
     }

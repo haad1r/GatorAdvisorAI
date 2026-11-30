@@ -71,11 +71,10 @@ export function PlanSettings({
           <p className="max-w-56 text-xs text-muted-foreground">Summers get about 6 credits, filled after fall and spring.</p>
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 sm:max-w-64">
           <Label htmlFor="plan-target">Graduate</Label>
           <NativeSelect
             id="plan-target"
-            className="sm:max-w-64"
             value={earliest ? EARLIEST : request.targetTerm}
             aria-describedby="plan-target-note"
             onChange={(e) => {

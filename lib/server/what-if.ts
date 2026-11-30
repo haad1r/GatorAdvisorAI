@@ -8,7 +8,9 @@ import { outlook } from "@/lib/server/plan-view"
 import { fail } from "@/lib/server/responses"
 import type { PlanRequest, WhatIfMode, WhatIfView } from "@/lib/api/types"
 
-const courses = (p: Plan) => new Set(p.terms.flatMap((t) => t.courses.map((c) => c.courseId)).filter((id): id is string => !!id))
+const needed = (p: Plan) => p.totals.planned + p.unplacedCourses.reduce((n, u) => n + u.credits, 0)
+const courses = (p: Plan) =>
+  new Set([...p.terms.flatMap((t) => t.courses.map((c) => c.courseId)), ...p.unplacedCourses.map((u) => u.courseId)].filter((id): id is string => !!id))
 
 /**
  * Another program on a copy of the record, planned with the student's own
@@ -53,7 +55,8 @@ export function whatIfView(record: AcademicRecord, request: PlanRequest, program
       fit: {
         programName: program.name,
         kind: program.kind,
-        extraCredits: then.view.credits.planned - now.view.credits.planned,
+        // Courses it couldn't place still need credits, so they count too.
+        extraCredits: needed(then.plan) - needed(now.plan),
         room: now.view.room,
         fits: then.view.status === "feasible",
         by: now.view.targetTerm,

@@ -41,6 +41,9 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
     years.get(y.key)!.terms.push(t)
   }
   const first = plan.terms.find((t) => t.credits > 0)?.term
+  // The term before the first planned one is the student's current term.
+  const [season, y] = (plan.terms[0]?.term ?? "Fall 0").split(" ")
+  const now = season === "Spring" ? `Fall ${Number(y) - 1}` : null
 
   return (
     <ol className="flex flex-col gap-10">
@@ -53,11 +56,20 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
           <ul className={cn("grid gap-x-8 gap-y-4", withSummer ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
             {columns.map((season) => {
               const term = year.terms.find((t) => t.term.startsWith(season))
-              return term ? (
-                <TermColumn key={season} term={term} plan={plan} startOpen={term.term === first} actions={actions} />
-              ) : (
-                <li key={season} aria-hidden="true" className="hidden lg:block" />
-              )
+              if (term) return <TermColumn key={season} term={term} plan={plan} startOpen={term.term === first} actions={actions} />
+              if (now && season === "Fall" && schoolYear(now).label === year.label)
+                return (
+                  <li key={season} className="flex flex-col gap-2 border-t border-dashed border-border pt-3">
+                    <h4 className="flex min-h-10 items-center text-base font-semibold text-muted-foreground lg:min-h-0">{now}</h4>
+                    <p className="text-sm text-muted-foreground">
+                      This term: {plan.credits.inProgress} credits in progress.{" "}
+                      <Link href="/schedule" className="text-brand-orange-text underline-offset-4 hover:underline">
+                        Your schedule
+                      </Link>
+                    </p>
+                  </li>
+                )
+              return <li key={season} aria-hidden="true" className="hidden lg:block" />
             })}
           </ul>
         </li>
@@ -75,7 +87,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
   const preview = codes.slice(0, 3).join(", ") + (codes.length > 3 ? ` and ${codes.length - 3} more` : "")
 
   return (
-    <li className="flex flex-col gap-2 border-t border-border pt-3" aria-labelledby={`${id}-name`}>
+    <li className="flex flex-col gap-2 border-t border-border pt-3">
       <div className="flex items-baseline justify-between gap-3">
         <h4 className="text-base font-semibold">
           <button

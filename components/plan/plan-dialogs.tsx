@@ -47,7 +47,7 @@ export function AddCourseDialog({
 }) {
   const api = useApi()
   const [checking, setChecking] = React.useState<string | null>(null)
-  const [refused, setRefused] = React.useState<{ code: string; reason: string } | null>(null)
+  const [refused, setRefused] = React.useState<{ title: string; reason: string } | null>(null)
   const [error, setError] = React.useState<ApiError | null>(null)
   const where = new Map(plan?.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))) ?? [])
 
@@ -56,13 +56,14 @@ export function AddCourseDialog({
     setRefused(null)
     setError(null)
     const already = where.get(code)
-    if (already) return setRefused({ code, reason: `It's already in your plan for ${already}. Use “Move to another term” on it instead.` })
+    if (already === term) return setRefused({ title: `${formatCourseCode(code)} is already in ${term}.`, reason: "" })
+    if (already) return setRefused({ title: `${formatCourseCode(code)} is already in ${already}.`, reason: `To take it in ${term}, use “Move to another term” on it.` })
     setChecking(code)
     const result = await api.generatePlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== code), { courseCode: code, term }] })
     setChecking(null)
     if (!result.ok) return setError(result.error)
     const conflict = result.data.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(code))
-    if (conflict) return setRefused({ code, reason: conflict.message })
+    if (conflict) return setRefused({ title: `${formatCourseCode(code)} can't go in ${term}.`, reason: conflict.message })
     onAdd(code)
   }
 
@@ -75,7 +76,7 @@ export function AddCourseDialog({
           <p className="flex gap-2 text-destructive">
             <XIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
-              <strong className="font-semibold">{formatCourseCode(refused.code)} can&apos;t go in {term}.</strong> {refused.reason}
+              <strong className="font-semibold">{refused.title}</strong> {refused.reason}
             </span>
           </p>
         )}

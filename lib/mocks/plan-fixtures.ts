@@ -153,6 +153,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
   for (const t of termList) {
     for (const c of courses) {
       if (placed.has(c.code) || !(c.seasons ?? ALL).includes(seasonOf(t)) || !ready(c, t)) continue
+      // A lab goes in with its lecture, never on its own.
+      if (courses.some((x) => x.coreq === c.code && !placed.has(x.code))) continue
       const partner = c.coreq ? courses.find((x) => x.code === c.coreq && !placed.has(x.code)) : undefined
       const need = c.credits + (partner?.credits ?? 0)
       if (credits.get(t)! + need > capOf(t)) continue
@@ -318,15 +320,19 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
   const options = termsTo(last, request.summer).map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.targetTerm, delayed: 0 }
     const moved = mockPlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] })
-    const conflict = moved.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(courseCode))
+    const course = CORE.find((c) => c.code === courseCode)
+    const late = course?.deadline && termIndex(term) > termIndex(course.deadline) ? course.deadline : null
+    const conflict = moved.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(courseCode) && c.message.includes("requisites"))
     const ok = moved.status === "feasible"
     const after = new Map(moved.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
     const delayed = [...where].filter(([c, t]) => c !== courseCode && after.has(c) && termIndex(after.get(c)!) > termIndex(t)).length
     const reason = conflict
-      ? conflict.message.includes("requisites")
-        ? `Its prerequisites won't be done by then. ${conflict.message.split("then: ")[1]}`
-        : "It isn't in that term's schedule."
-      : `Your plan wouldn't fit by ${moved.targetTerm}.`
+      ? `Its prerequisites won't be done by then. ${conflict.message.split("then: ")[1]}`
+      : late
+        ? `Critical Tracking needs it done by ${late}.`
+        : course && !(course.seasons ?? ALL).includes(seasonOf(term))
+          ? "It isn't in that term's schedule."
+          : `Your plan wouldn't fit by ${moved.targetTerm}.`
     return { term, current: false, ok, reason: ok ? null : reason, graduation: ok ? moved.targetTerm : null, delayed }
   })
   return { options }
@@ -360,7 +366,7 @@ export function mockWhatIf(request: WhatIfRequest): WhatIfView {
     fit: {
       programName: name,
       kind: minor ? "minor" : "major",
-      extraCredits: mode === "add" ? sum(scenario.terms) - sum(current.terms) : -3,
+      extraCredits: mode === "add" ? MINOR_COURSES.reduce((n, c) => n + c.credits, 0) : -3,
       room: current.room,
       fits: scenario.status === "feasible",
       by: current.targetTerm,
