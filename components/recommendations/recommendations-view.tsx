@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CheckIcon, HelpCircleIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon } from "lucide-react"
+import { CheckIcon, HelpCircleIcon, PlusIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { LoadFailed } from "@/components/feedback/load-failed"
@@ -173,6 +173,7 @@ function Card({
   const [saved, setSaved] = React.useState<Action | null>(null)
   const [pending, setPending] = React.useState<Action | null>(null)
   const [failed, setFailed] = React.useState<{ action: Action; requestId: string; message: string } | null>(null)
+  const [planned, setPlanned] = React.useState<{ kind: "adding" } | { kind: "added" } | { kind: "failed"; message: string } | null>(null)
   const code = formatCourseCode(item.courseCode)
   const titleId = `rec-${item.courseCode}`
 
@@ -198,6 +199,17 @@ function Card({
     if (!result.ok) return setFailed({ action, requestId, message: toErrorPanel(result.error).description })
     if (action === "not_interested") return onDismissed(item.courseCode)
     setSaved(action)
+  }
+
+  /* The server checks again: the planner must place the course in that term, or nothing is saved. */
+  async function addToPlan() {
+    if (planned?.kind === "adding" || planned?.kind === "added") return
+    setPlanned({ kind: "adding" })
+    const result = await api.addToPlan(item.courseCode, list.targetTerm)
+    if (!result.ok) return setPlanned({ kind: "failed", message: result.error.message })
+    setPlanned({ kind: "added" })
+    // Feedback for the AI team; the plan is already saved, so a failure here isn't shown.
+    void api.recordRecommendationEvents(eventBatch(list, crypto.randomUUID(), "added_to_plan", [item]))
   }
 
   const Eligibility = item.eligibility === "eligible" ? CheckIcon : HelpCircleIcon
@@ -285,7 +297,32 @@ function Card({
           <XIcon aria-hidden="true" />
           Not interested
         </Button>
+        <Button
+          variant="outline"
+          className="h-10"
+          aria-label={`Add ${code} to your plan for ${list.targetTerm}`}
+          disabled={planned?.kind === "adding" || planned?.kind === "added"}
+          onClick={addToPlan}
+        >
+          <PlusIcon aria-hidden="true" />
+          {planned?.kind === "added" ? "In your plan" : planned?.kind === "adding" ? "Adding…" : "Add to plan"}
+        </Button>
       </div>
+      <p role="status" className="text-sm empty:hidden">
+        {planned?.kind === "added" && (
+          <>
+            Added to your plan for {list.targetTerm}.{" "}
+            <Link href="/plan" className="text-brand-blue underline underline-offset-4">
+              Open plan
+            </Link>
+          </>
+        )}
+      </p>
+      {planned?.kind === "failed" && (
+        <p role="alert" className="text-sm text-destructive">
+          {code} wasn&apos;t added. {planned.message}
+        </p>
+      )}
 
       <p aria-live="polite" className="text-xs text-muted-foreground empty:hidden">
         {pending ? "Saving…" : saved ? "Feedback saved." : ""}
