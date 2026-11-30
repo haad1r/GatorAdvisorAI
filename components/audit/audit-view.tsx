@@ -40,8 +40,6 @@ const TRACKING_STATUSES: TrackingStatus[] = ["at_risk", "not_met", "unknown", "m
 
 const GPA_LABEL: Record<GpaKind, string> = {
   overall: "Overall GPA",
-  major: "Major GPA",
-  upper_division: "Upper-division GPA",
 }
 
 /* Degree audit (#21). Every value comes from the API; this screen only displays it. */
@@ -178,7 +176,6 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
         )}
       </div>
 
-      {/* Capped so long GPA notes from real records can't squeeze the summary column. */}
       <dl className="flex flex-wrap gap-x-10 gap-y-4 xl:max-w-md">
         {audit.gpa.map((g) => (
           <Stat key={g.kind} term={GPA_LABEL[g.kind]} value={g.value != null ? g.value.toFixed(2) : "—"} note={g.note} />
