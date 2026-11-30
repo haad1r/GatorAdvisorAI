@@ -34,7 +34,7 @@ Do these on every instance the app runs against. Menu names can move; none of th
    ```
 
    Without this the app still works, but asks Clerk's backend about each active student about once a minute per server instance, which counts against the backend rate limit.
-2. **Email, password and verification** (User & authentication): email address required, verified at sign-up with an **email verification code**, password enabled. Don't *require* username, name, phone or legal consent: the sign-up form doesn't collect them, so sign-up couldn't finish.
+2. **Email, password and verification** (User & authentication): email address required, verified at sign-up with an **email verification code**, password enabled, **minimum password length 8** (the sign-up form asks for 8; Clerk enforces its own number). Don't *require* username, name, phone or legal consent: the sign-up form doesn't collect them, so sign-up couldn't finish.
 3. **Turn off social logins** (SSO connections: Google, Apple and so on). An existing account that only ever used one will need "Forgot password" or an email code to get in.
 4. **Stop email changes**, if the dashboard offers a setting that prevents users adding or changing email addresses. If it doesn't, the server still blocks an account whose primary address stops being a verified `@ufl.edu` one.
 5. **Block email subaddresses** (Restrictions), if available. This refuses `+` addresses at sign-up. The signed-in e2e user is a `+clerk_test` address, created through the backend API; we have not confirmed the block leaves that alone, so run `npm run test:e2e:signed-in` right after turning it on and turn it off again if user creation or sign-in fails.

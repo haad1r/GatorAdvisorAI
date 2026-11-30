@@ -4,8 +4,27 @@ import { hasErrors, type FieldErrors } from "@/lib/forms"
 /* The sign-up form's rules, kept out of the component so they can be tested. */
 
 export const UFL_EMAIL_ERROR = "Use your @ufl.edu email address."
+/* Keep the Clerk dashboard's minimum password length the same: Clerk enforces its own. */
+export const PASSWORD_MIN = 8
+export const PASSWORD_HINT = `At least ${PASSWORD_MIN} characters.`
 
 export type SignUpProblem = { message?: string; fieldErrors: FieldErrors }
+
+/**
+ * Whether to ask for the emailed code. Clerk can keep an attempt with the email
+ * unverified after refusing the password, and that must stay on the first step.
+ */
+export function isAwaitingCode(
+  signUp: { emailAddress: string | null; unverifiedFields: string[]; missingFields: string[] },
+  refused: boolean
+) {
+  return (
+    !refused &&
+    isUflEmail(signUp.emailAddress ?? "") &&
+    signUp.unverifiedFields.includes("email_address") &&
+    !signUp.missingFields.includes("password")
+  )
+}
 
 /** The part of Clerk's SignUp resource (useSignUp) that creating an account uses. */
 export type SignUpStarter = {
@@ -18,6 +37,7 @@ export function signUpFieldErrors(email: string, password: string): FieldErrors 
   if (!email.trim()) errors.email = ["Enter your @ufl.edu email address."]
   else if (!isUflEmail(email.trim())) errors.email = [UFL_EMAIL_ERROR]
   if (!password) errors.password = ["Choose a password."]
+  else if (password.length < PASSWORD_MIN) errors.password = [`Use at least ${PASSWORD_MIN} characters.`]
   return errors
 }
 
