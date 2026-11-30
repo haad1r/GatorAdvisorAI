@@ -810,6 +810,11 @@ Request:
 
 Response: same shape as GET /api/plan.
 
+### POST /api/plan/add
+
+Body `{ "courseCode": "STA3032", "term": "Spring 2027" }`, from the Recommendations page. Adds the course to the student's saved choices as a lock in that term (starting from the defaults when nothing is saved), keeps their other choices, and asks the planner again. It saves only if the course lands in that term with no error for it; otherwise nothing changes and the message gives the planner's reason (e.g. "Prerequisite not met: …"). Warnings, such as prerequisites the catalog can't be read for, don't block it; the plan shows them. Returns the plan as `GET /api/plan` does.
+Errors: 401, 400 (bad course or term, or it can't go there), 404 (no profile or major), 409, 500.
+
 ### POST /api/plan/validate
 
 Checks a hand-made plan.
