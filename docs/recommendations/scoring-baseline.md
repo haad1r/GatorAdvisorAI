@@ -121,6 +121,58 @@ review the contract before it is exposed through the advisor API.
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
+## Model-based interest matching (scoring_v3, off by default)
+
+With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true`, picked interests, and a vector
+artifact that matches today's catalog and interest list, the positive part of the
+interest component is embedding similarity instead of the share of picked tags.
+Weights, eligibility, spreading, tie-breaks and Q2 are unchanged: a model match
+is not a human review, so it never lowers a score. Such lists are
+`scoring_v3` with `features_v2` (`interest_overlap` is the similarity) and name
+the artifact in `versions.vectors`. Everything else stays `scoring_v2` and
+`features_v1`, including every list for a student with no picks.
+
+- **Value:** each interest's cosine is calibrated against the whole catalog: 0 at
+  or below the 90th percentile, 1 at or above the 99th, linear between. A course
+  takes its best value over the picked interests. Starting guesses, not evaluated.
+- **Reason:** "Model-based match (not reviewed) to your interest in ...", only
+  when the value is above 0.
+- **Fallback:** switch off, artifact missing, unreadable, partial, or built from
+  another catalog or interest list: subject tags, exactly as before. A course
+  the artifact doesn't know falls back to its tags.
+- **Not reviewed.** The interest list asks for model-made matches to be reviewed
+  before they reach students, so the switch stays off until someone has.
+
+**Model:** [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
+(MIT, 384 dimensions), the ONNX copy `Xenova/bge-small-en-v1.5` at a pinned
+revision, run on the builder's CPU. No key, no cost, nothing sent anywhere. As
+the model asks, interest labels carry its query instruction and course texts
+("title. description") carry none. The vectors are committed, so the app, CI and
+deployment never load the model; its runtime (`@huggingface/transformers`, about
+480 MB installed) lives in its own package, `tools/embed`, outside the app's
+dependencies.
+
+Build and review it (from the repo root, Node 22.20 or newer):
+
+```bash
+npm ci --prefix tools/embed                      # once
+node scripts/build-course-vectors.ts             # about a minute; first run downloads ~130 MB
+node scripts/build-course-vectors.ts --check
+node scripts/review-course-vectors.ts --top 15
+```
+
+Commit the artifact. Rebuild it after a catalog refresh or a reworded interest
+(a test fails until you do). Changing the model means changing `COURSE_MODEL` in
+`lib/engines/recommendations/vectors.ts` and judging the matches again.
+
+**First look at the matches** (not a human review of the 22 lists): across the
+catalog a cosine's median is about 0.52, the 90th percentile 0.55 to 0.63 and
+the 99th 0.64 to 0.72, so the percentile mapping has room to work. Each interest
+has about 50 courses at the full value of 1, so ties among the best matches are
+still broken by course code. Weak spots seen: `health_medicine` favours
+humanities courses about health, `languages_global` puts every "Overseas
+Studies" listing on top, and `history_culture_philosophy` leans to religion.
+
 ## Live service
 
 `lib/server/recommendations.ts` serves `GET /api/recommendations` through

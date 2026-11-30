@@ -290,6 +290,8 @@ export type Recommendation = {
     level: "intro" | "advanced"
     tags: { interest: string; source: "subject_default" | "description_reviewed" }[]
     features: { interest_overlap: number; fills_requirement: number; level_match: number }
+    /** Only when the list used embedding similarity; null: this course was matched by its tags. */
+    similarity?: { interest: string; value: number } | null
   }
   /** Position in the ranked list, from 1. */
   rank: number
@@ -332,6 +334,8 @@ export type RecommendationList = {
     interestList: string | null
     /** The course tag set used; null if none was. */
     tags: string | null
+    /** The embedding artifact used to match interests (model-made, unreviewed); null: subject tags only. */
+    vectors: string | null
     engine: string
     contract: string
     data: string
@@ -340,7 +344,7 @@ export type RecommendationList = {
   }
   /** none: nothing saved. unreadable: saved answers didn't pass validation and were ignored. */
   survey: "used" | "none" | "unreadable"
-  /** true: the student picked interests, and they were matched against subject-level course tags. */
+  /** true: the student picked interests; matched by subject-level tags, or by a model when versions.vectors is set. */
   interestMatching: boolean
   /** true: the student marked topics of less interest, which no reviewed tag can act on yet. */
   lowerInterestIgnored: boolean
@@ -373,6 +377,9 @@ export type AdvisorStatus = AuditStatus | "at_risk" | "eligible" | "pending" | "
 /** One thing the academic engine said. `text` carries no name, email, grade or GPA value. */
 export type AdvisorFact = { id: string; status: AdvisorStatus; text: string; sources: SourceReference[] }
 
+/** A passage from a UF catalog page, word for word, with where and when it was read. */
+export type AdvisorQuote = SourceReference & { text: string }
+
 /** Why the AI didn't answer and the engine did. */
 export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "provider_quota" | "provider_error" | "validation" | "stale"
 
@@ -382,6 +389,8 @@ export type AdvisorMeta = {
   kind: "ai" | "engine" | "unknown"
   notice: AdvisorNotice | null
   sources: SourceReference[]
+  /** Catalog passages the AI picked by id; absent when none. Found by similarity search, so one may not apply. */
+  quotes?: AdvisorQuote[]
   /** The coursework version the answer was based on, or null when no record was read. */
   recordVersion: number | null
 }

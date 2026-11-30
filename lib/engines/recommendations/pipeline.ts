@@ -1,11 +1,11 @@
 import { toScoringFlags, type AcademicEngine } from ".."
 import { toCourseId, type Term } from "../schemas/common"
-import { rank, type Survey, type Tag } from "./scoring"
+import { rank, type Course, type Survey, type Tag } from "./scoring"
 
 /**
  * Engine filtering, then dismissals, then requirement flags, then the scorer.
  * Pure: no I/O, no authentication and no section-level checks. Every candidate
- * decision comes from the engine; tags and dismissals are the caller's.
+ * decision comes from the engine; tags, dismissals and similarity are the caller's.
  * `requirementsKnown: false` (no declared program) keeps the requirement flags
  * unknown instead of a confirmed "no".
  */
@@ -17,7 +17,7 @@ export function recommendCourses(
   survey: Survey,
   tags: Readonly<Record<string, Tag[]>>,
   dismissedCodes: readonly string[] = [],
-  { requirementsKnown = true }: { requirementsKnown?: boolean } = {},
+  { requirementsKnown = true, similarity }: { requirementsKnown?: boolean; similarity?: (courseId: string) => Course["similarity"] } = {},
 ) {
   const dismissed = new Set(dismissedCodes.map(toCourseId))
   const filtered = engine.filterCandidates(record, courseCodes, term)
@@ -47,6 +47,7 @@ export function recommendCourses(
     code: flag.code,
     level: Number(flag.courseId[3]) < 3 ? "intro" as const : "advanced" as const,
     tags: tags[flag.courseId] ?? [],
+    similarity: similarity?.(flag.courseId) ?? null,
     ...(requirementsKnown ? toScoringFlags(flag) : { fillsRequirement: null, fillsMajorSlot: null }),
   })), survey)
   return {
@@ -58,7 +59,7 @@ export function recommendCourses(
       const flag = flagMap.get(id)!
       if (candidate.eligibility !== "eligible" && candidate.eligibility !== "eligible_pending") throw new Error("Candidate eligibility is not usable")
       if (candidate.offering !== "confirmed" && candidate.offering !== "historical") throw new Error("Candidate offering is not usable")
-      return { ...row, courseId: id, eligibility: candidate.eligibility, offering: candidate.offering,
+      return { ...row, courseId: id, similarity: similarity?.(id) ?? null, eligibility: candidate.eligibility, offering: candidate.offering,
         eligibilityState: candidate.eligibility === "eligible" ? "eligible_for_target_term" as const : "conditional_for_target_term" as const,
         offeringState: candidate.offering === "confirmed" ? "confirmed_course_offering" as const : "historical_course_offering" as const,
         eligibilityReasons: candidate.reasons,

@@ -11,6 +11,7 @@ a semester's schedule) or when you change the parser.
 | Schedule of Courses (one.uf.edu SOC API, every term since Fall 2021) | `soc` | `data/soc/` |
 | Exam credit (AP, IB, AICE, CLEP, DSST, UEXCEL, CAPE, DLPT) | `examcredit` | `data/exam_credit/` |
 | Majors, minors, certificates (catalog.ufl.edu program pages) | `programs` | `data/programs/` |
+| Seven academic-regulation pages (`config.POLICY_PAGES`) | `policies` | `data/policies/` |
 
 ## Setup
 
@@ -34,6 +35,7 @@ python -m scraper.run soc          # 2. sections per term
 python -m scraper.run examcredit   # 3. awards (uses catalog credits)
 python -m scraper.run programs     # 4. requirements, plans, QA (needs catalog; uses soc)
 python -m scraper.run report       # 5. data/programs/review_queue.md
+python -m scraper.run policies     # any time: regulation passages the advisor quotes
 ```
 
 `catalog` validation also reads `data/soc/courses.csv` (when it exists) to
@@ -70,6 +72,7 @@ Every request goes through `scraper/fetch.py`:
 | programs | 7 days | 30 days |
 | soc | 1 day (ended terms never expire) | 1 day |
 | examcredit | 30 days | 30 days |
+| policies | 7 days | 7 days |
 
 All of these live in `scraper/scraper/config.py`, along with `CATALOG_YEAR`
 (bump it when UF rolls the catalog over) and `SOC_FIRST_TERM`.
@@ -107,6 +110,12 @@ and the run's network request count. Course ids are lowercase with no space
   - `assumed`: elective credit with no number stated; a family default.
 
   Treat both `assumed*` values as unverified.
+- `data/policies/`
+  - `passages.csv`: one headed section of a regulation page per row, word for
+    word, with the page URL (and tab) and when it was read. A long section is
+    split between blocks (`part` of `parts`). The advisor quotes these, so
+    after refreshing them rebuild `data/advisor/policy-vectors-v1.json`
+    (see `docs/advisor/setup.md`).
 - `data/programs/`
   - `programs.csv`: one row per program, with `status` (`published` or
     `needs_review`), `confidence`, and the page `fingerprint`.
