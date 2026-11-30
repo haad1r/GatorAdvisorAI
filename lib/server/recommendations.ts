@@ -23,6 +23,12 @@ import type { RecommendationList } from "@/lib/api/types"
  * candidate and the scorer orders them; nothing here judges eligibility.
  */
 
+/** Q2 was answered, but no candidate has a reviewed tag for any of its topics, so it can't lower anything. */
+function lowerInterestIgnored(pool: string[], lower: string[]) {
+  if (!lower.length) return false
+  return !pool.some((id) => (COURSE_TAGS[id] ?? []).some((t) => t.source === "description_reviewed" && lower.includes(t.interest)))
+}
+
 export const LIST_SIZE = 20
 
 type Answers = { status: RecommendationList["survey"]; survey: Survey }
@@ -145,8 +151,8 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     },
     survey: answers.status,
     interestMatching: !!survey.interests?.length,
-    // Q2 needs description_reviewed tags, and there are none.
-    lowerInterestIgnored: !!survey.lower_interest_topics?.length,
+    // Q2 only lowers courses with a description_reviewed tag for that topic; true when none in the pool has one.
+    lowerInterestIgnored: lowerInterestIgnored(pool, survey.lower_interest_topics ?? []),
     // What the ranker was given, so an impression can be replayed offline.
     capture: { survey, candidates: ranked.results.length, featureVersion: vectors ? SIMILARITY_FEATURE_VERSION : FEATURE_VERSION },
     requirementProgress: declared,

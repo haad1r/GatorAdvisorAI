@@ -76,7 +76,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
     expect(body.results[0].offering.message).toBeTruthy()
     expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
-    expect(body.versions).toMatchObject({ scoring: "scoring_v9", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v9", survey: null, tags: "tags_v2", record: "3", catalogYear: "2026-2027" })
     expect(body.excluded.needsCheck).toBeGreaterThan(0)
     expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
     expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)
@@ -97,7 +97,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     saved.survey = answers({ course_level: "advanced", interests: ["ai_data"] })
     const advanced = await list()
     expect(intro.survey).toBe("used")
-    expect(intro.versions).toMatchObject({ survey: "survey_v1", interestList: "interests_v1", tags: "tags_v1" })
+    expect(intro.versions).toMatchObject({ survey: "survey_v1", interestList: "interests_v1", tags: "tags_v2" })
     expect(intro.results.some((r) => r.reasons.includes("Matches your preferred intro course level"))).toBe(true)
     expect(advanced.results.some((r) => r.reasons.includes("Matches your preferred advanced course level"))).toBe(true)
     expect(advanced.results.map((r) => r.courseCode)).not.toEqual(intro.results.map((r) => r.courseCode))
@@ -140,12 +140,12 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
       v: "snapshot_v1", candidates: body.capture.candidates, featureVersion: "features_v1",
       survey: { lower_interest_topics: [interestIds[21]] }, features: body.results[0].capture.features,
     })
-    expect(shown.events[0].context).toMatchObject({ tagVersion: "tags_v1" })
+    expect(shown.events[0].context).toMatchObject({ tagVersion: "tags_v2" })
     expect(eventBatch(body, body.requestId, "liked", [body.results[0]]).events[0].context).not.toHaveProperty("snapshot")
     // The export keeps every one of them.
     for (const e of shown.events) {
       const exported = toExportRow({ user_id: "user_a", event: "shown", course_code: e.courseCode, context: e.context }, "a-test-salt-of-enough-length")
-      expect(exported).toMatchObject({ list_id: body.requestId, snapshot: { survey: body.capture.survey, tag_version: "tags_v1" } })
+      expect(exported).toMatchObject({ list_id: body.requestId, snapshot: { survey: body.capture.survey, tag_version: "tags_v2" } })
     }
   })
 
@@ -170,7 +170,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
       match: (id, picked) => ({ interest: picked[0], value: id === target ? 1 : 0 }),
     }
     const body = await list()
-    expect(body.versions).toMatchObject({ scoring: "scoring_v10", vectors: semantic.vectors.version, tags: "tags_v1" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v10", vectors: semantic.vectors.version, tags: "tags_v2" })
     expect(body.capture.featureVersion).toBe("features_v3")
     const match = body.results.find((r) => r.courseCode.toLowerCase() === target)!
     expect(match.reasons).toContain("Small boost from a model-based match (not reviewed) to your interest in ai_data")

@@ -249,8 +249,10 @@ from about rank 400 by similarity to 48 and 11.
 
 `lib/server/recommendations.ts` serves `GET /api/recommendations` through
 `pipeline.ts` with these weights, using the student's newest survey and the
-`subject_default` tags (`tags_v1`). No tag has been reviewed, so Q2 has no
-effect, and nobody has reviewed recommendation quality.
+`subject_default` tags with 111 `description_reviewed` tags on top (`tags_v2`,
+see [tag-review-batch-v1.md](tag-review-batch-v1.md#review-decisions-tags_v2)).
+Those tags were reviewed by AI at the #11 owner's request, not by a person.
+Q2 lowers only courses with one of them. Nobody has reviewed recommendation quality.
 
 A student with no survey gets requirement-filling courses first, then the 0.03
 spreading step puts one course of each subject interest ahead of a second one.
