@@ -23,6 +23,7 @@ import { KIND_LABEL, WEEKDAYS, dayName, formatTimeRange, unscheduled, type Calen
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
 import { BlockedTimes } from "./blocked-times"
+import { RegistrationCheck } from "./registration-check"
 import { SectionEditor } from "./section-editor"
 
 /* A typical week: no dates, since a schedule covers the whole term. */
@@ -260,6 +261,9 @@ export function ScheduleEditor({
           </p>
         )}
       </section>
+
+      {/* Keyed by version: a check of an older save is cleared when a new one lands. */}
+      <RegistrationCheck key={schedule.version} scheduleId={schedule.id} dirty={dirty} />
 
       <p aria-live="polite" className="sr-only">
         {announce}
