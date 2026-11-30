@@ -59,7 +59,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard, `SurveyForm` (the interest survey, shared by onboarding and `/settings/survey`), and `SurveyRetake`. Survey questions, interests and `validateSurvey()` live in `lib/survey.ts`. | Zain |
 | `lib/forms.ts` | The `FormState` contract every form returns. | Zain |
-| `lib/onboarding.ts` | Placeholder profile fields. Swap the option lists for Shaun's schema when it exists. Do not add more placeholder majors here. | Zain |
+| `lib/onboarding.ts` | Profile fields and their checks. Majors and catalog years come from `/api/programs`; first-term and graduation choices are generated from today's date (`entryTermOptions()`, `gradTermOptions()`). The placeholder majors remain only for the mock API. | Zain |
 
 Nav's work (shell, theme, calendar, accessibility review) is now covered by Braydin.
 

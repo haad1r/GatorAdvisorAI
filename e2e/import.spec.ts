@@ -122,3 +122,53 @@ test("an upload that isn't a PDF explains why and keeps the list", async ({ page
   await page.getByRole("button", { name: "Read courses" }).click()
   await expect(page.locator("#import-file-error")).toHaveText("That file isn't a PDF.")
 })
+
+test("a failed save keeps every edit and says nothing was saved", async ({ page }) => {
+  const row = page.locator("li > fieldset").filter({ hasText: "CHM 2045" })
+  await row.getByLabel("Grade").selectOption("A")
+  // The next request (the save) fails on the server.
+  await page.evaluate(() => localStorage.setItem("api-mock-scenario", "server"))
+  await page.getByRole("button", { name: "Review and save" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
+  await expect(page.getByText("Nothing was saved. Your edits are still here.")).toBeVisible()
+  await expect(row.getByLabel("Grade")).toHaveValue("A")
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+})
+
+test("a stale save keeps every edit, says why, and can load the latest", async ({ page }) => {
+  await page.goto("/import?mock=stale")
+  const row = page.locator("li > fieldset").filter({ hasText: "CHM 2045" })
+  await row.getByLabel("Grade").selectOption("A")
+  await page.getByRole("button", { name: "Review and save" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
+  await expect(page.getByText(/changed somewhere else since you opened this page/)).toBeVisible()
+  await expect(row.getByLabel("Grade")).toHaveValue("A")
+
+  await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
+  await page.getByRole("button", { name: "Discard my edits and load the latest" }).click()
+  await expect(page.locator("li > fieldset").filter({ hasText: "CHM 2045" }).getByLabel("Grade")).toHaveValue("B-")
+})
+
+test("Import works by keyboard only", async ({ page }) => {
+  const add = page.getByRole("button", { name: "Add course" })
+  await add.focus()
+  await page.keyboard.press("Enter")
+  // A new course row opens with its course code focused.
+  await expect(page.locator(":focus")).toHaveAttribute("id", /rows\.\d+\.courseCode/)
+  await page.keyboard.type("sta 2023")
+  await page.keyboard.press("Tab")
+  await expect(page.locator(":focus")).toHaveAttribute("id", /rows\.\d+\.source/)
+  // Taken at, then Term: a UF course needs one.
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("Fall 2025")
+
+  const save = page.getByRole("button", { name: "Review and save" })
+  await save.focus()
+  await page.keyboard.press("Enter")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Save courses" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+  await expect(page.locator("li > fieldset").filter({ hasText: "STA 2023" })).toBeVisible()
+})

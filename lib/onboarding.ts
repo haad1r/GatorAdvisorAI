@@ -1,10 +1,10 @@
 import type { FieldErrors } from "@/lib/forms"
+import { todayInGainesville } from "@/lib/schedule"
 /**
  * Onboarding profile collected after sign-up.
  *
- * TEMPORARY OPTION LISTS: majors, catalog years and terms below are
- * presentation-only placeholders. Replace them with the approved fixture
- * schema / API once TEAM-02 finalizes it — don't add more here.
+ * Majors and catalog years come from GET /api/programs; the placeholder lists
+ * below remain only for the mock API. Terms are generated from today's date.
  */
 export type OnboardingProfile = {
   preferredName: string
@@ -42,32 +42,44 @@ export const PLACEHOLDER_CATALOG_YEARS: Option[] = [
   "2025-2026",
   "2026-2027",
 ].map((y) => ({ value: y, label: y }))
-/** Newest first: most students pick a recent term. */
-export const PLACEHOLDER_ENTRY_TERMS: Option[] = [
-  "Spring 2027",
-  "Fall 2026",
-  "Summer 2026",
-  "Spring 2026",
-  "Fall 2025",
-  "Summer 2025",
-  "Spring 2025",
-  "Fall 2024",
-  "Summer 2024",
-  "Spring 2024",
-  "Fall 2023",
-  "Summer 2023",
-  "Spring 2023",
-  "Fall 2022",
-].map((t) => ({ value: t, label: t }))
-export const PLACEHOLDER_GRAD_TERMS: Option[] = [
-  "Spring 2027",
-  "Fall 2027",
-  "Spring 2028",
-  "Fall 2028",
-  "Spring 2029",
-  "Fall 2029",
-  "Spring 2030",
-].map((t) => ({ value: t, label: t }))
+const SEASONS = ["Spring", "Summer", "Fall"] as const
+const YEARS_BACK = 8
+const YEARS_AHEAD = 8
+
+const termAt = (order: number) => `${SEASONS[order % 3]} ${Math.floor(order / 3)}`
+const asOptions = (orders: number[]) => orders.map((o) => ({ value: termAt(o), label: termAt(o) }))
+
+/** The UF term a day ("YYYY-MM-DD") falls in, as termOrder(): Jan-Apr Spring, May-Jul Summer, Aug-Dec Fall. */
+function currentOrder(today: string) {
+  const [year, month] = today.split("-").map(Number)
+  return year * 3 + (month <= 4 ? 0 : month <= 7 ? 1 : 2)
+}
+
+/** First terms to offer: Fall eight years back through the term after this one, newest first. */
+export function entryTermOptions(today = todayInGainesville()): Option[] {
+  const now = currentOrder(today)
+  const first = (Math.floor(now / 3) - YEARS_BACK) * 3 + 2
+  return asOptions(Array.from({ length: now + 1 - first + 1 }, (_, i) => now + 1 - i))
+}
+
+/** Graduation terms to offer: this term through eight years ahead, soonest first. */
+export function gradTermOptions(today = todayInGainesville()): Option[] {
+  const now = currentOrder(today)
+  return asOptions(Array.from({ length: YEARS_AHEAD * 3 + 1 }, (_, i) => now + i))
+}
+
+/** A saved value stays selectable even once it's outside the generated list. */
+export function withCurrent(options: Option[], value: string): Option[] {
+  return !value || options.some((o) => o.value === value) ? options : [{ value, label: value }, ...options]
+}
+
+/* Validation is wider than the lists, so a returning student's older term still saves. */
+const EARLIEST_YEAR = 1990
+const termInRange = (term: string, latest: number) => {
+  const order = termOrder(term)
+  return order !== null && order >= EARLIEST_YEAR * 3 && order <= latest
+}
+
 const GRAD_ORDER_ERROR = "Graduation has to come after your first term."
 
 /**
@@ -158,11 +170,11 @@ export function validateProfile(
           add(field, "Choose the catalog year you entered under.")
         break
       case "entryTerm":
-        if (!oneOf(PLACEHOLDER_ENTRY_TERMS, value))
+        if (!termInRange(value, currentOrder(todayInGainesville()) + 1))
           add(field, "Choose your first term at UF.")
         break
       case "expectedGraduation": {
-        if (!oneOf(PLACEHOLDER_GRAD_TERMS, value)) {
+        if (!termInRange(value, currentOrder(todayInGainesville()) + YEARS_AHEAD * 3)) {
           add(field, "Choose when you expect to graduate.")
           break
         }
