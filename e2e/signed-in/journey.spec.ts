@@ -31,23 +31,27 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(page).toHaveURL(/\/onboarding/)
   })
 
-  await test.step("onboarding saves the profile", async () => {
+  await test.step("onboarding saves the profile and the interest survey", async () => {
     await page.getByLabel("Preferred name").fill("E2E Student")
     await page.getByLabel("Class standing").selectOption("sophomore")
     await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByLabel("Major").selectOption("undeclared")
+    await page.getByLabel("Major").selectOption("ugeng-cps_bscs")
     await page.getByLabel("Catalog year").selectOption("2026-2027")
     await page.getByLabel("First term at UF").selectOption("Fall 2025")
     await page.getByLabel("Expected graduation").selectOption("Spring 2029")
     await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByRole("button", { name: "Finish setup" }).click()
+    await page.getByRole("button", { name: "Save and continue" }).click()
+    await expect(page.getByRole("heading", { name: "Interests" })).toBeFocused()
+    await page.locator("#interests").getByRole("checkbox", { name: "Programming & Software", exact: true }).check()
+    await page.getByRole("button", { name: "Save and finish" }).click()
     await expect(page.getByText("You're all set, E2E Student.")).toBeVisible()
     await shot("01-onboarding")
   })
 
-  await test.step("settings declares a real major", async () => {
+  await test.step("settings saves a change", async () => {
     await page.goto("/settings")
-    await page.getByLabel("Major").selectOption("ugeng-cps_bscs")
+    await expect(page.getByLabel("Major")).toHaveValue("ugeng-cps_bscs")
+    await page.getByLabel("Class standing").selectOption("junior")
     await page.getByRole("button", { name: "Save profile" }).click()
     await expect(page.getByText("Profile saved.")).toBeVisible()
     await shot("02-settings")
