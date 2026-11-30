@@ -72,7 +72,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
     expect(body.results[0].offering.message).toBeTruthy()
     expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
-    expect(body.versions).toMatchObject({ scoring: "scoring_v2", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v3", survey: null, tags: "tags_v1", record: "3", catalogYear: "2026-2027" })
     expect(body.excluded.needsCheck).toBeGreaterThan(0)
     expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
     expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)

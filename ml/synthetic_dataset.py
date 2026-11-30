@@ -109,7 +109,7 @@ def main() -> None:
         after = split_user(user) == "test"
         at = "2026-01-20T12:00:00Z" if after else "2026-01-10T12:00:00Z"
         impression = {"event_id": f"imp-{i}", "kind": "impression", "user_id": user,
-                      "course_id": "SYN1000", "at": at, "position": 1, "scoring_version": "scoring_v2"}
+                      "course_id": "SYN1000", "at": at, "position": 1, "scoring_version": "scoring_v3"}
         events.extend([impression, {"event_id": f"feedback-{i}", "kind": "like" if i % 2 else "dislike",
                                     "impression_id": impression["event_id"], "user_id": user,
                                     "course_id": "SYN1000", "at": at}])

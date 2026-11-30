@@ -30,7 +30,7 @@ def as_real(events, inputs):
 
 
 def event(course, kind, request_id, at, student="s", position=1):
-    return {"student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v2",
+    return {"student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v3",
             "survey_version": None, "interest_list_version": None, "record_version": 1,
             "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None}
 
@@ -70,7 +70,7 @@ class EvalRunnerTests(unittest.TestCase):
 
     def test_both_rankers_use_the_same_held_out_examples_and_the_real_scorer(self):
         result = self.report["evaluation"]
-        self.assertEqual(result["replayed_scoring_version"], "scoring_v2")
+        self.assertEqual(result["replayed_scoring_version"], "scoring_v3")
         for block in result["metrics"].values():
             baseline, candidate = block["ranking"]["baseline"], block["ranking"]["candidate"]
             for key in ("request_count", "evaluated_count", "no_positive_count"):

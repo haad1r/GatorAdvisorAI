@@ -1005,7 +1005,7 @@ Response:
 
 Up to 20 ranked courses for the next fall or spring. The academic engine filters (ineligible, held,
 registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
-removed and `scoring_v2` ranks the rest. Writes nothing: the page logs what it shows through
+removed and `scoring_v3` ranks the rest. Writes nothing: the page logs what it shows through
 `POST /api/recommendations/events`, using `requestId` for the "shown" events.
 
 Survey answers are the newest `/api/survey` submission. Interests are matched against
@@ -1069,7 +1069,7 @@ Response:
     }
   ],
   "versions": {
-    "scoring": "scoring_v2",
+    "scoring": "scoring_v3",
     "survey": null,
     "interestList": "interests_v1",
     "tags": "tags_v1",

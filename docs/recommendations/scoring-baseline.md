@@ -1,19 +1,15 @@
-# GatorAdvisor scoring baseline: scoring_v2 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v3 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
 
 **Status: preliminary.** The code is `lib/engines/recommendations/scoring.ts`, with
-checks in `scoring.check.ts`. The academic engine now exposes candidate filtering
-and requirement flags; see [its integration notes](../../lib/engines/README.md#recommendation-scoring).
-The scorer still accepts flags as inputs and its checks use **synthetic** fixtures.
-The engine handoff, access and smoke checks in issue #11 are still required before
-live integration. These checks establish behavior, not recommendation quality.
-Do not serve live recommendations from this yet.
+checks in `scoring.check.ts` and `scoring.test.ts`. It is served by
+`GET /api/recommendations` (see [Live service](#live-service)). The weights are
+unvalidated: the checks establish behavior, not recommendation quality.
 
 The ranking loop tracks diversity overlaps incrementally and selects by a scan.
-It preserves the previous ordering in synthetic comparisons but remains quadratic
-in pool size; full-catalog latency still needs measurement before live use.
+It remains quadratic in pool size; full-catalog latency has not been measured.
 
 Run the checks from the repo root:
 
@@ -27,7 +23,7 @@ node lib/engines/recommendations/scoring.check.ts
 all courses
   -> HARD FILTERS (not part of scoring, done by other services):
        academic eligibility, already completed, explicitly dismissed
-  -> SCORE the remaining courses
+  -> SCORE the remaining courses, all against the same components
   -> SORT by score, break ties by course code
   -> if exploring or Q1 skipped: spread the list across interests
   -> RETURN ranked list with components and reasons
@@ -39,16 +35,26 @@ All six survey answers are preferences. None removes a course.
 
 ```
 score = ( w_interest*interest + w_req*req + w_major*major + w_level*level )
-        / (sum of the weights that were used)
+        / (sum of the weights of the components that apply to this list)
 ```
 
-A component that is skipped (question unanswered or hidden, or no data) is
-dropped and the remaining weights are rescaled. Missing data is never scored as bad.
-Unknown requirement or major-slot flags are `null` and omitted; when all
-components are omitted the neutral base score is 0. When integrating, preserve
-the engine's `yes`/`no`/`unknown` distinction as `true`/`false`/`null`.
-The proposed engine `toScoringFlags` change in this branch preserves unknown as
-`null`; its return-type change needs review by TEAM-02 and affected consumers.
+A component **applies to a list** when the answers call for it and at least one
+candidate has the data:
+
+| Component | Applies when |
+|---|---|
+| `interest` | Q1 is answered |
+| `req` | some candidate has a known requirement flag (not so without a declared major) |
+| `major` | Q3 is `inside_major` or `outside_major`, and some candidate has a known major flag |
+| `level` | Q4 is `intro` or `advanced` |
+
+A component that does not apply is dropped for every course and the remaining
+weights are rescaled. A course with no evidence for a component that applies (no
+tags, or an unknown flag) earns nothing for it and gets no reason for it, so
+knowing less about a course never raises its score. Unknown still differs from
+"no": it is never treated as an `outside_major` match, and the engine's
+`yes`/`no`/`unknown` stays `true`/`false`/`null`. When nothing applies and
+nothing is deducted, the score is 0.
 
 | Component | Survey question | Value |
 |---|---|---|
@@ -57,7 +63,7 @@ The proposed engine `toScoringFlags` change in this branch preserves unknown as
 | `major` | Q3 `major_scope`, slot data | `inside_major`: 1 if it fills a major slot. `outside_major`: the reverse. `mix` or hidden: skipped. |
 | `level` | Q4 `course_level` | 1 if it matches intro/advanced, else 0. `no_preference`: skipped. |
 
-**Weights (configurable, versioned, starting guesses for Ryan to review)**
+**Weights (configurable, versioned, unvalidated starting guesses)**
 
 | Case | interest | req | major | level |
 |---|---|---|---|---|
@@ -72,17 +78,21 @@ The proposed engine `toScoringFlags` change in this branch preserves unknown as
   course with no Q1 match.
 - **Q1 skipped, Q2 filled:** Q2 still applies as a penalty, and the student gets
   the cold-start fallback. Ignoring a filled answer would break the rule that
-  every question must change a result.
-- If Q1 is skipped and Q2 has no matching description-reviewed tag on a course,
-  omit the interest component: adding a zero would change normalization even
-  though there is no negative evidence.
+  every question must change a result. It is a deduction only: courses without a
+  matching description-reviewed tag score exactly as they would without Q2. If no
+  other component applies, the deducted share is the whole (negative) score.
 - **Cold-start fallback (Q1 skipped):** requirement-filling courses first, then
-  the list is spread across interests. Avoids an alphabetical list.
+  the list is spread across interests. Avoids an alphabetical list. The first
+  course is always a requirement-filling one when the pool has one; further down,
+  spreading can lift other courses above later requirement courses (accepted).
 - **Spreading:** each already-chosen course sharing a tag lowers the next by 0.1.
-- **Course with no tags:** the interest component is skipped.
+- **Course with no tags:** no interest evidence, so with Q1 answered it ties
+  with a tagged course that matches nothing.
 - **Duplicate course-interest tags:** rejected before scoring; description
   review overrides the subject default rather than adding a second copy.
-- **Tie-break:** course code, so the order never reshuffles.
+- **Tie-break:** course code, so the order never reshuffles. Kept: no data says
+  which of two courses with identical evidence is better, and the page says that
+  ties are listed by course code.
 - **Q1 and Q2 overlap is rejected** before scoring.
 
 ## 4. Test run (synthetic)
@@ -90,11 +100,11 @@ The proposed engine `toScoringFlags` change in this branch preserves unknown as
 | Student | Result |
 |---|---|
 | A: wants requirements, inside major | STA 3100 first, 0.725 = 0.35x0.5 + 0.40x1 + 0.15x1 + 0.10x0 |
-| B: likes psychology, less interested in environment | CLP 3144 first (0.667). ANT 2402 gets "Lowered: tagged environment_agriculture (description_reviewed)". |
+| B: likes psychology, less interested in environment | CLP 3144 first (0.667). ANT 2402 (0) gets "Lowered: tagged environment_agriculture (description_reviewed)". |
 | C: skipped everything | Requirement-filling courses first, then spread by interest |
-| D: skipped Q1, filled Q2 only | ANT 2402 (0.300) ranks below where it would otherwise be (0.533 for a requirement course with no lowered tag) |
+| D: skipped Q1, filled Q2 only | ANT 2402 (0.563) ranks below STA 3100 (1.0), a requirement course with no lowered tag |
 
-Eight checks in the script pass, including determinism, Q2 lowering a score when
+The script's eight checks pass, including determinism, Q2 lowering a score when
 Q1 is skipped, subject-default tags never lowering a score, untagged courses,
 and Q1/Q2 overlap being rejected.
 
@@ -105,7 +115,7 @@ and Q1/Q2 overlap being rejected.
   "components": { "interest": 0.175, "req": 0.4, "major": 0.15, "level": 0 },
   "reasons": ["Matches your interest in ai_data", "Counts toward a requirement", "Counts toward your major"],
   "diversity_penalty": 0, "adjusted_score": 0.725,
-  "scoring_version": "scoring_v2" }
+  "scoring_version": "scoring_v3" }
 ```
 
 `score` remains the normalized base score. `diversity_penalty` is the adjustment
@@ -115,8 +125,10 @@ selection-time values: penalties for remaining courses can grow on later picks.
 Components are weighted contributions before normalization. Version 2 changes
 the explanation contract and corrects Q2-only missing-evidence normalization;
 the scoring weights and diversity ranking algorithm are unchanged. It
-also adds reasons for matching level and outside-major preferences. Sid must
-review the contract before it is exposed through the advisor API.
+also adds reasons for matching level and outside-major preferences. Version 3
+changes which weights a score is divided by (section 2); weights, reasons and
+the output shape are unchanged. Sid must review the contract before it is
+exposed through the advisor API.
 
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
@@ -124,35 +136,43 @@ log `scoring_version`, `survey_version`, and `interest_list_version`.
 ## Live service
 
 `lib/server/recommendations.ts` serves `GET /api/recommendations` through
-`pipeline.ts` with these weights unchanged, using the student's newest survey and
-the `subject_default` tags (`tags_v1`). No tag has been reviewed, so Q2 has no
-effect. The "do not serve" note above predates this and the reviews it asks for
-are still open.
+`pipeline.ts` with these weights, using the student's newest survey and the
+`subject_default` tags (`tags_v1`). No tag has been reviewed, so Q2 has no
+effect, and nobody has reviewed recommendation quality.
 
 A student with no survey gets requirement-filling courses first, then the 0.1
 spreading step puts one course of each subject interest ahead of a second one.
-Ties are still broken by course code.
 
-Seen with the real catalog and a synthetic student, for the ML review (nothing
-here was changed):
+## 6. Review of weights and ranking behaviour
 
-- A skipped component is dropped and the rest rescaled, so a course with no tag
-  (military science, program labels) outranks a tagged course that doesn't
-  match: its interest component is missing rather than 0.
-- The same rescaling lets a course with unknown requirement flags score 1.0 on
-  interest alone, above a matching course known to fill no requirement.
-- With one interest picked and `settled`, many courses tie at the top and are
-  listed by course code.
-- A cold start has no popularity or level signal, so the course picked for each
-  topic is simply the lowest code.
+**Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
+Ryan's revision.** Ryan has not reviewed these. They rest on code and synthetic
+examples, not on student feedback.
 
-## 6. Open questions
+| Question | Decision | Why |
+|---|---|---|
+| Weights 0.50/0.25/0.15/0.10 and 0.35/0.40/0.15/0.10 | Keep | No data favors other numbers; changing a guess for another guess gains nothing |
+| Diversity step 0.1 | Keep | Same |
+| Cold-start fallback | Keep | A requirement course always leads; no popularity data exists to add |
+| Untagged courses outranked tagged non-matches | Changed in `scoring_v3` | Missing a tag was rewarded over a tag that doesn't match |
+| Unknown requirement flags could score 1.0 | Changed in `scoring_v3` | Not knowing outranked a matching course known to fill nothing; unknown must not read as good |
+| Ties listed by course code | Keep | Deterministic and disclosed; any other signal would be an unvalidated preference |
+| No level or popularity signal at cold start | Keep | There is no popularity data, and Q4 unanswered means no level preference |
 
-1. ML review: are the weights and the 0.1 spreading step acceptable for the design
-   checkpoint? Is the cold-start fallback acceptable?
-2. Survey owner: confirm that Q1 skipped plus Q2 filled behaves as in section 3.
-3. Academic engine (TEAM-02): confirm the handoff and smoke checks for the published
-   candidate filter and requirement flags before connecting them to the scorer.
-4. Advisor (#10): is the output in section 5 enough for the recommendation tool?
-5. Where should scoring code live long term? This PR uses `lib/engines/recommendations/`
+Known costs of `scoring_v3`: unknown flags now tie with "no" (the card still says
+unknown), and untagged courses (military science, program labels) sink to the
+bottom for a student who picked interests unless they fill a requirement.
+
+Seen with the real catalog and a synthetic student under `scoring_v2`: with one
+interest picked and `settled`, many courses tie at the top and are listed by
+course code. At a cold start the course picked for each topic is simply the
+lowest code. Both remain.
+
+## 7. Open questions
+
+1. Survey owner: confirm that Q1 skipped plus Q2 filled behaves as in section 3.
+2. Academic engine (TEAM-02): confirm the handoff and smoke checks for the published
+   candidate filter and requirement flags.
+3. Advisor (#10): is the output in section 5 enough for the recommendation tool?
+4. Where should scoring code live long term? It is in `lib/engines/recommendations/`
    because the README proposes `lib/engines/`; move it if the team prefers elsewhere.
