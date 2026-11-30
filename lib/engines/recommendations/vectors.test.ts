@@ -125,9 +125,13 @@ describe("using the artifact", () => {
     warn.mockRestore()
   })
 
-  it("is off unless the switch says true", () => {
-    for (const value of [undefined, "", "1", "false"]) {
+  it("is on unless the switch says otherwise", () => {
+    for (const value of [undefined, "", "true", " TRUE "]) {
       vi.stubEnv("RECOMMENDATIONS_SEMANTIC_INTERESTS", value as string)
+      expect(semanticMatchingEnabled()).toBe(true)
+    }
+    for (const value of ["false", "0", "off", "flase"]) {
+      vi.stubEnv("RECOMMENDATIONS_SEMANTIC_INTERESTS", value)
       expect(semanticMatchingEnabled()).toBe(false)
       expect(courseVectors()).toBeNull()
     }

@@ -74,8 +74,8 @@ function snapshot(context) {
     s.tags.every((t) => Array.isArray(t) && INTERESTS.includes(t[0]) && ["subject_default", "description_reviewed"].includes(t[1])) &&
     isObject(f) && Number.isFinite(f.interest_overlap) && f.interest_overlap >= 0 && f.interest_overlap <= 1 &&
     [0, 1].includes(f.fills_requirement) && [0, 1].includes(f.level_match)
-  // Lists matched by a model (features_v2) also carry the artifact and each course's similarity.
-  const model = s.featureVersion === "features_v2"
+  // Lists matched by a model also carry the artifact and each course's similarity.
+  const model = ["features_v2", "features_v3"].includes(s.featureVersion)
   const sim = s.similarity
   const validModel =
     !model ||

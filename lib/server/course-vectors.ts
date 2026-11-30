@@ -5,8 +5,13 @@ import { parseCsv } from "@/lib/engines/catalog/csv"
 import { interestsSha, loadVectors, sha256, type CourseVectors } from "@/lib/engines/recommendations/vectors"
 import { INTEREST_GROUPS } from "@/lib/survey"
 
-/** Off unless set to "true": model-made matches are meant to be reviewed before students see them. */
-export const semanticMatchingEnabled = () => process.env.RECOMMENDATIONS_SEMANTIC_INTERESTS?.trim() === "true"
+/**
+ * On by default (team lead's instruction): subject tags still decide, and the unreviewed
+ * model similarity only refines. Unset, empty or "true" is on; anything else, such as
+ * "false", turns it off.
+ */
+export const semanticMatchingEnabled = () =>
+  ["", "true"].includes((process.env.RECOMMENDATIONS_SEMANTIC_INTERESTS ?? "").trim().toLowerCase())
 
 /** Reads the artifact and checks it against today's catalog and interest list. null: use the subject tags. */
 export function readCourseVectors(dataDir: string): CourseVectors | null {
@@ -29,7 +34,7 @@ export function readCourseVectors(dataDir: string): CourseVectors | null {
 
 let cached: { vectors: CourseVectors | null } | undefined
 
-/** Read once per server process, like the engine's catalog. null when the switch is off. */
+/** Read once per server process, like the engine's catalog. null when switched off. */
 export function courseVectors(): CourseVectors | null {
   if (!semanticMatchingEnabled()) return null
   cached ??= { vectors: readCourseVectors(join(process.cwd(), "data")) }

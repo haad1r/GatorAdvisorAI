@@ -129,7 +129,7 @@ function Notices({ list }: { list: RecommendationList }) {
   const notes = [
     list.interestMatching &&
       (list.versions.vectors
-        ? "Your interests are matched to course titles and descriptions by an AI model. No person has reviewed these matches, so some can be wrong or missing."
+        ? "Your interests are matched mainly to each course's subject area. An AI model's reading of course titles and descriptions has a smaller say, mostly in the order of similar courses. No person has reviewed its matches, so some can be wrong."
         : "Your interests are matched to each course's subject area, not its description, so matches are broad."),
     list.survey === "used" && !list.interestMatching && "You didn't pick any interests, so courses aren't matched to topics.",
     list.lowerInterestIgnored && "Topics you marked as less interesting don't lower any course yet: course topics haven't been checked against course descriptions.",

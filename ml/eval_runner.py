@@ -64,8 +64,8 @@ def reason_is_aligned(reason: str, survey: dict, course: dict, ranked: dict) -> 
     if reason.startswith("Matches your interest in "):
         named = reason.removeprefix("Matches your interest in ").split(", ")
         return all(i in tags and i in survey.get("interests", []) for i in named)
-    if reason.startswith("Model-based match (not reviewed) to your interest in "):
-        named = reason.removeprefix("Model-based match (not reviewed) to your interest in ")
+    if reason.startswith("Small boost from a model-based match (not reviewed) to your interest in "):
+        named = reason.removeprefix("Small boost from a model-based match (not reviewed) to your interest in ")
         similarity = course.get("similarity") or {}
         return (similarity.get("interest") == named and similarity.get("value", 0) > 0
                 and named in survey.get("interests", []))
@@ -255,7 +255,8 @@ def evaluate(data: dict, config: dict) -> dict:
     requests, train = data["test_requests"], data["train_rows"]
     # One model can't learn a column that means two different things.
     if len(data.get("interest_feature_versions", [])) > 1:
-        return {"not_evaluable": "requests mix features_v1 and features_v2: evaluate each feature version separately"}
+        mixed = " and ".join(data["interest_feature_versions"])
+        return {"not_evaluable": f"requests mix {mixed}: evaluate each feature version separately"}
     if {row["label"] for row in train} != {0, 1}:
         return {"not_evaluable": "the training partition lacks both labels"}
     if not any(1 in r["labels"].values() for r in requests):
@@ -393,8 +394,8 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
     report["limitations"] = [
         "No exposure-bias correction (no IPS); only shown courses can have labels.",
         "NDCG, hit rate and MRR use labeled items only; unlabeled impressions are not negatives.",
-        "The candidate sees three features and ignores Q2, Q3, Q5 and Q6. In features_v2, interest_overlap is "
-        "an unreviewed model similarity.",
+        "The candidate sees three features and ignores Q2, Q3, Q5 and Q6. In features_v3, interest_overlap blends "
+        "subject tags with an unreviewed model similarity (in features_v2 it was that similarity alone).",
         "Q2 never filters, so it is tracked and never counted as a hard violation.",
         "Eligibility comes from the supplied inputs; the runner does not call the academic engine.",
         "Explanation alignment is an automated string check, not a human review.",
@@ -405,7 +406,7 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
             "eligibility precision and cold-start lists describe re-orderings of shown courses.")
     if len(data["vector_versions"]) > 1:
         report["limitations"].append(
-            "features_v2 rows come from more than one vector artifact, so interest_overlap is not calibrated "
+            "Model-matched rows come from more than one vector artifact, so interest_overlap is not calibrated "
             "the same way in all of them.")
     problem = report["evaluation"].get("not_evaluable")
     if not problem:
