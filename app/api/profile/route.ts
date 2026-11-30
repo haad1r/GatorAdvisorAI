@@ -1,6 +1,7 @@
-import { auth, currentUser } from "@clerk/nextjs/server"
+import { currentUser } from "@clerk/nextjs/server"
 import { db } from "@/lib/server/db"
 import { fail, ok } from "@/lib/server/responses"
+import { requireUser } from "@/lib/server/route"
 import { hasErrors } from "@/lib/forms"
 import { profileErrors } from "@/lib/programs"
 import { listPrograms } from "@/lib/server/programs"
@@ -46,8 +47,9 @@ function text(value: unknown) {
 }
 
 export async function GET() {
-  const { userId } = await auth()
-  if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.")
+  const session = await requireUser()
+  if ("response" in session) return session.response
+  const { userId } = session
 
   const { data, error } = await db()
     .from("profiles")
@@ -62,8 +64,9 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const { userId } = await auth()
-  if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.")
+  const session = await requireUser()
+  if ("response" in session) return session.response
+  const { userId } = session
 
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== "object") return fail("VALIDATION_ERROR", "Send the profile as JSON.")

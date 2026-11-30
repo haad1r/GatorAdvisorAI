@@ -4,7 +4,7 @@ import type { PlanRequest, PlanResponse, PlanView, WhatIfView } from "@/lib/api/
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
 const plan = await import("./route")

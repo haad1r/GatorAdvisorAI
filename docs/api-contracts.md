@@ -5,6 +5,7 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 ## Rules for every endpoint
 
 - A signed-in Clerk session is required. The student's id always comes from the session, never from the request.
+- The account's primary email must be a verified `@ufl.edu` address, or the answer is 403 `FORBIDDEN` (500 `SERVER` if it can't be checked). Only `DELETE /api/account` skips this. See [ufl-access.md](ufl-access.md).
 - Errors are `{ "error": { "code", "message", "fieldErrors?" } }`:
 
 | Status | code | Meaning |

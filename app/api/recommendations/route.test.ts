@@ -15,7 +15,7 @@ const saved = vi.hoisted(() => ({
   survey: null as Record<string, unknown> | null,
   events: [] as { course_code: string; event: string }[],
 }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 // The real loader and its switch have their own tests; null is the switch off or no artifact.
 const semantic = vi.hoisted(() => ({ vectors: null as import("@/lib/engines/recommendations/vectors").CourseVectors | null }))
 vi.mock("@/lib/server/course-vectors", () => ({ courseVectors: () => semantic.vectors }))

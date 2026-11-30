@@ -42,7 +42,9 @@ export function database() {
 
 /** Deletes the test student's rows (profiles cascades to the rest) and Clerk user. Safe to run twice. */
 export async function removeTestUser(user: TestUser) {
-  if (!user.id.startsWith("user_") || !user.email.includes("+clerk_test@")) throw new Error(`Refusing to delete ${user.id}: not a test user.`)
+  // @ufl.edu is a domain real students use, so match the whole shape global setup creates.
+  if (!user.id.startsWith("user_") || !/^gatoradvisor-e2e-[a-z0-9]+\+clerk_test@ufl\.edu$/.test(user.email))
+    throw new Error(`Refusing to delete ${user.id}: not a test user.`)
   const db = database()
   for (const table of ["profiles", "account_deletions"]) {
     const { error } = await db.from(table).delete().eq("user_id", user.id)
