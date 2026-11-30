@@ -17,9 +17,8 @@ import { passedCredits, shortTerm, termForDate, termsBetween } from "@/lib/terms
 
 /*
  * Dashboard (#21): the student's path to graduation, what needs attention,
- * and today's classes. Every number comes from the API; nothing is predicted.
- * The "top recommendations" and "continue planning" parts wait on the
- * recommendations (#11) and plan (#8) shapes.
+ * and today's classes. Nothing is predicted.
+ * Top recommendations and "continue planning" are not on this screen yet.
  */
 export function DashboardView() {
   const [today] = React.useState(() => todayInGainesville())

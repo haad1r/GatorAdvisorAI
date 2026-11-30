@@ -1,6 +1,9 @@
 /*
  * Exports recommendation events for offline evaluation (#11), with no names,
- * emails, account ids or free-form context.
+ * emails, account ids or free-form context. From `context` only two things
+ * leave: the list a row belongs to, and for "shown" rows the snapshot of what
+ * the ranker was given, rebuilt from closed vocabularies. That snapshot holds
+ * the student's survey answers, so treat the file as student data.
  *
  *   EXPORT_SALT=<a long secret> node --env-file=.env.local scripts/export-events.mjs > events.jsonl
  *
@@ -13,8 +16,75 @@ import { createHmac } from "node:crypto"
 import { pathToFileURL } from "node:url"
 import { createClient } from "@supabase/supabase-js"
 
-const COLUMNS = "user_id, course_code, event, scoring_version, survey_version, interest_list_version, record_version, request_id, position, created_at"
+const COLUMNS = "user_id, course_code, event, scoring_version, survey_version, interest_list_version, record_version, request_id, position, created_at, context"
 const PAGE = 1000
+
+/* The closed vocabularies of survey_v1 and interests_v1 (a test keeps them in step). */
+export const INTERESTS = [
+  "programming_software", "ai_data", "engineering_design", "construction_planning", "math_physical_sciences",
+  "life_sciences", "environment_agriculture", "animals_wildlife", "health_medicine", "sports_fitness",
+  "business_management", "finance_accounting", "media_communication", "visual_arts_design", "performing_arts_music",
+  "writing_literature", "languages_global", "history_culture_philosophy", "politics_law", "society_social_sciences",
+  "psychology_behavior", "education_teaching",
+]
+const CHOICES = {
+  major_scope: ["inside_major", "mix", "outside_major"],
+  course_level: ["intro", "advanced", "no_preference"],
+  requirement_progress: ["yes", "no_preference"],
+  exploration_mode: ["exploring", "settled"],
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ELIGIBILITY = { eligible: "eligible", conditional: "eligible_pending" }
+const FLAGS = ["yes", "no", "unknown"]
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
+
+function surveyAnswers(value) {
+  if (!isObject(value)) return null
+  const out = {}
+  for (const [key, answer] of Object.entries(value)) {
+    if (key === "interests" || key === "lower_interest_topics") {
+      if (!Array.isArray(answer) || !answer.every((i) => INTERESTS.includes(i))) return null
+      out[key] = [...answer]
+    } else if (CHOICES[key]?.includes(answer)) out[key] = answer
+    else return null
+  }
+  return out
+}
+
+/** The "shown" snapshot, or null when it is absent or anything in it is unexpected. */
+function snapshot(context) {
+  const s = context?.snapshot
+  if (!isObject(s) || s.v !== "snapshot_v1") return null
+  const survey = surveyAnswers(s.survey)
+  const f = s.features
+  const valid =
+    survey &&
+    Number.isInteger(s.candidates) && s.candidates >= 0 &&
+    /^features_v\d+$/.test(s.featureVersion) &&
+    /^tags_v\d+$/.test(context.tagVersion) &&
+    Object.hasOwn(ELIGIBILITY, context.eligibility) &&
+    ["intro", "advanced"].includes(s.level) &&
+    FLAGS.includes(s.fillsRequirement) && FLAGS.includes(s.fillsMajorSlot) &&
+    Array.isArray(s.tags) &&
+    s.tags.every((t) => Array.isArray(t) && INTERESTS.includes(t[0]) && ["subject_default", "description_reviewed"].includes(t[1])) &&
+    isObject(f) && Number.isFinite(f.interest_overlap) && f.interest_overlap >= 0 && f.interest_overlap <= 1 &&
+    [0, 1].includes(f.fills_requirement) && [0, 1].includes(f.level_match)
+  if (!valid) return null
+  return {
+    version: "snapshot_v1",
+    feature_version: s.featureVersion,
+    tag_version: context.tagVersion,
+    survey,
+    candidates: s.candidates,
+    eligibility: ELIGIBILITY[context.eligibility],
+    level: s.level,
+    tags: s.tags.map(([interest, source]) => ({ interest, source })),
+    fills_requirement: s.fillsRequirement,
+    fills_major_slot: s.fillsMajorSlot,
+    features: { interest_overlap: f.interest_overlap, fills_requirement: f.fills_requirement, level_match: f.level_match },
+  }
+}
 
 export function toExportRow(row, salt) {
   return {
@@ -28,6 +98,9 @@ export function toExportRow(row, salt) {
     request_id: row.request_id,
     position: row.position,
     created_at: row.created_at,
+    // Feedback is sent under its own request_id; this names the list it was about.
+    list_id: UUID.test(row.context?.listId) ? row.context.listId : null,
+    snapshot: row.event === "shown" ? snapshot(row.context) : null,
   }
 }
 

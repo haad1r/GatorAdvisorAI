@@ -11,11 +11,11 @@ Route groups in brackets do not appear in the URL. `/sign-in`, `/sign-up`, and `
 | Path | File | What it is now | Owner |
 | --- | --- | --- | --- |
 | `/` | `app/(app)/page.tsx` | Redirects to `/dashboard`. | Braydin |
-| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. `/dashboard`, `/audit`, `/courses`, `/courses/[id]`, `/schedule`, `/import`, and `/settings` are built on the mocks; the rest are `EmptyState` placeholders until their API shapes exist. | Owners per #21 |
+| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. All of them are built, with real routes behind them (see the live/mocked table below). | Owners per #21 |
 | `/preview` | `app/preview/page.tsx` | Gallery of loading, empty, error, and status states, plus a mock API demo. Always uses the mocks, never a real backend, and needs no sign-in. | Braydin |
 | `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`. A redirect here is not access control. | Zain |
 | `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Clerk `<SignUp />`. | Zain |
-| `/onboarding` | `app/(auth)/onboarding/page.tsx` | Wizard with placeholder majors, catalog years, and terms. Saves the profile on Review, then ends with the optional interest survey (#19). Needs sign-in once an endpoint is live. | Zain |
+| `/onboarding` | `app/(auth)/onboarding/page.tsx` | Wizard with real majors and catalog years from `/api/programs`; the entry and graduation terms are still placeholder lists. Saves the profile on Review, ends with the optional interest survey (#19), then offers transcript import. Needs sign-in once an endpoint is live. | Zain |
 | `/settings/survey` | `app/(app)/settings/survey/page.tsx` | Take or retake the interest survey, pre-filled from the latest answers. Opened from Settings. | Zain |
 | `/account-deleted` | `app/(auth)/account-deleted/page.tsx` | Where deleting an account lands, after signing out. Public. Says "signed out" only once Clerk confirms it; otherwise offers a Sign out button. | Braydin |
 
@@ -147,7 +147,7 @@ Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use 
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
-`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. The option lists in `lib/onboarding.ts` are still placeholders.
+`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. Majors and catalog years come from `/api/programs`; the term and class-standing lists in `lib/onboarding.ts` are fixed lists.
 
 ## Checks and tests
 
@@ -203,17 +203,14 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | Path | Screen | Real route |
 | --- | --- | --- |
 | `/api/profile`, `/api/account` | Onboarding, Settings, top bar | Yes |
-| `/api/programs` | Settings, top bar, Plan what-if. Onboarding still uses its placeholder lists. | Yes |
+| `/api/programs` | Onboarding, Settings, top bar, Plan what-if | Yes |
 | `/api/courses` | Courses, eligibility | Yes |
 | `/api/meta` | Footer freshness | Yes |
 | `/api/coursework`, `/api/import` | Import, Dashboard, Settings | Yes |
 | `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
 | `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
-| `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times. No conflict or registration checks. | Yes |
+| `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times, and a registration check on a saved schedule. | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
-| `/api/recommendations` | No screen yet (#11) | Storage only |
+| `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
 | `/api/conversations` | Advisor (`components/advisor/`, #10); answers need `GEMINI_API_KEY`, see [advisor/setup.md](advisor/setup.md) | Yes |
-| `/api/survey` | Survey (#39, Zain) | Yes. Until #39 merges it checks the shape only, not each answer against the option lists. |
-
-Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
-
+| `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Answers are checked against the option lists (`validateSurvey()` in `lib/survey.ts`). |

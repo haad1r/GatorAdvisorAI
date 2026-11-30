@@ -33,6 +33,7 @@ import {
   weeklyMeetingsFixture,
 } from "./fixtures"
 import { auditFixture, trackingFixture } from "./audit-fixtures"
+import { recommendationsFixture } from "./recommendation-fixtures"
 import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
@@ -164,6 +165,7 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/coursework": () => ok(store.coursework),
 
+  "GET /api/recommendations": () => ok(recommendationsFixture(store.dismissed)),
   "POST /api/recommendations/events": (body) => {
     for (const e of (body as RecommendationEventBatch).events) {
       if (e.event === "not_interested") store.dismissed.add(e.courseCode)
