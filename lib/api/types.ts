@@ -614,6 +614,11 @@ export type DegreeAudit = {
     /** Earned credits no requirement here uses (extra transfer, exam or elective credit, free electives). 0 when none. */
     notCounted: number
   }
+  /**
+   * Credits per term from the record, oldest first, for the dashboard's term bars.
+   * passed is null when a finished UF course there has no grade yet.
+   */
+  terms: { term: string; passed: number | null; inProgress: number }[]
   /** Counted credits as a share of required, 0-100. From the engine, not computed by the UI (#21). */
   percentComplete: number
   gpa: GpaResult[]

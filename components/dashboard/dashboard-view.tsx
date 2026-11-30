@@ -7,14 +7,14 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
-import type { Coursework, DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
+import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { reviewCount } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 import { termOrder } from "@/lib/onboarding"
 import { daysToShow, formatTime, meetingsOn, mondayOf, todayInGainesville } from "@/lib/schedule"
-import { passedCredits, shortTerm, termForDate, termsBetween } from "@/lib/terms"
+import { shortTerm, termForDate, termsBetween } from "@/lib/terms"
 
 /*
  * Dashboard (#21): the student's path to graduation, what needs attention,
@@ -69,7 +69,6 @@ function PathSection({ today }: { today: string }) {
   const api = useApi()
   const profile = useLoad(React.useCallback(() => api.getProfile(), [api]))
   const audit = useLoad(React.useCallback(() => api.getAudit(), [api]))
-  const coursework = useLoad(React.useCallback(() => api.getCoursework(), [api]))
   // Optional: without a saved plan the later bars just say "Not planned yet".
   const plan = useLoad(React.useCallback(() => api.getPlan(), [api]))
 
@@ -80,7 +79,6 @@ function PathSection({ today }: { today: string }) {
     </h2>
   )
 
-  // The summary doesn't wait on coursework, which only the chart needs.
   return (
     <section aria-labelledby="dash-path">
       {failed && failed.state.kind === "error" ? (
@@ -91,15 +89,7 @@ function PathSection({ today }: { today: string }) {
       ) : profile.state.kind === "ok" && audit.state.kind === "ok" ? (
         <div className="grid items-end gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-14">
           <PathSummary profile={profile.state.data} audit={audit.state.data} />
-          {coursework.state.kind === "ok" ? (
-            <TermTimeline
-              bars={buildTermBars(profile.state.data, audit.state.data, coursework.state.data, plan.state.kind === "ok" ? plan.state.data : null, today)}
-            />
-          ) : coursework.state.kind === "error" ? (
-            <LoadFailed error={coursework.state.error} onRetry={coursework.retry} />
-          ) : (
-            <LoadingBlock />
-          )}
+          <TermTimeline bars={buildTermBars(profile.state.data, audit.state.data, plan.state.kind === "ok" ? plan.state.data : null, today)} />
         </div>
       ) : (
         <>
@@ -158,20 +148,22 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
 
 /**
  * One bar per term from the student's first term to their expected graduation.
- * Past terms: credits passed, from their coursework (exam credit has no term,
+ * Past terms: credits passed, from the audit's per-term totals (exam credit has no term,
  * so it is left out). This term: the audit's in-progress credits. Later terms:
  * an empty slot, never a guessed number.
  */
-function buildTermBars(profile: Profile, audit: DegreeAudit, coursework: Coursework, plan: PlanResponse | null, today: string): TermBar[] {
+function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse | null, today: string): TermBar[] {
   const planned = new Map((plan?.plan?.terms ?? []).map((t) => [t.term, { credits: t.credits, courses: t.courses.map((c) => (c.courseCode ? formatCourseCode(c.courseCode) : c.label)) }]))
-  const summers = coursework.rows.flatMap((r) => (r.term?.startsWith("Summer") ? [r.term] : []))
+  const credits = new Map(audit.terms.map((t) => [t.term, t]))
+  const summers = audit.terms.flatMap((t) => (t.term.startsWith("Summer") ? [t.term] : []))
   const terms = termsBetween(profile.entryTerm, profile.expectedGraduation, summers)
   const now = termOrder(termForDate(today))
   if (now == null) return []
 
   return terms.map((term) => {
     const order = termOrder(term)!
-    if (order < now) return { term, state: "done", credits: passedCredits(coursework.rows, term), plan: null }
+    // From the API (#49): passed credits per term; a term with no courses passed nothing.
+    if (order < now) return { term, state: "done", credits: credits.has(term) ? credits.get(term)!.passed : 0, plan: null }
     if (order === now) return { term, state: "now", credits: audit.credits.inProgress, plan: null }
     return { term, state: "planned", credits: null, plan: planned.get(term) ?? null }
   })

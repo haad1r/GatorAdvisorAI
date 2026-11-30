@@ -419,7 +419,7 @@ Response:
 
 ### GET /api/audit
 
-`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree.
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade.
 
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
@@ -444,6 +444,11 @@ Response:
     "countedInProgress": 13,
     "notCounted": 3
   },
+  "terms": [
+    { "term": "Fall 2025", "passed": 11, "inProgress": 0 },
+    { "term": "Spring 2026", "passed": 11, "inProgress": 0 },
+    { "term": "Fall 2026", "passed": 0, "inProgress": 13 }
+  ],
   "percentComplete": 26,
   "gpa": [
     {

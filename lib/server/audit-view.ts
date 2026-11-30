@@ -1,5 +1,7 @@
 import "server-only"
 import { toDisplayCode } from "@/lib/engines"
+import { meetsMinimum } from "@/lib/engines/history"
+import { compareTerms } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { SourceReference as EngineSource, Term } from "@/lib/engines/schemas/common"
 import type { AppliedCourse, MilestoneResult } from "@/lib/engines/schemas/results"
@@ -58,6 +60,27 @@ function counted(c: AppliedCourse, inProgress: boolean): CountedCourse {
   }
 }
 
+/**
+ * Credits per term from the record's dated attempts. A passing grade counts, by
+ * the engine's rule (W, E and U earn nothing); transfer credit without a UF
+ * grade counts too, as the audit does. A UF course finished without a grade
+ * makes that term unknown.
+ */
+export function termCredits(record: AcademicRecord): DegreeAudit["terms"] {
+  const byTerm = new Map<string, { at: Term; passed: number | null; inProgress: number }>()
+  for (const a of record.attempts) {
+    if (!a.term) continue
+    const key = termName(a.term)
+    const t = byTerm.get(key) ?? { at: a.term, passed: 0, inProgress: 0 }
+    if (a.status === "in_progress") t.inProgress += a.credits
+    else if (a.grade) t.passed = t.passed === null ? null : t.passed + (meetsMinimum(a.grade) ? a.credits : 0)
+    else if (a.source === "uf") t.passed = null
+    else if (t.passed !== null) t.passed += a.credits
+    byTerm.set(key, t)
+  }
+  return [...byTerm.entries()].sort(([, x], [, y]) => compareTerms(x.at, y.at)).map(([term, t]) => ({ term, passed: t.passed, inProgress: t.inProgress }))
+}
+
 export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date): DegreeAudit {
   const program = audit.programs[0]
   const unknowns: DegreeAudit["unknowns"] = audit.unknowns
@@ -108,6 +131,7 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       // A course shared by two requirements counts in each, so this can't go below 0.
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
     },
+    terms: termCredits(record),
     percentComplete: required ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
     gpa: program.gpa.flatMap((g) => {
       const kind = GPA_KIND[g.kind]
