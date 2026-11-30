@@ -31,7 +31,6 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByLabel("Preferred name").fill("E2E Student")
     await page.getByLabel("Class standing").selectOption("sophomore")
     await page.getByRole("button", { name: "Continue" }).click()
-    // Onboarding's other majors are placeholders the real API refuses (Zain is moving it to /api/programs).
     await page.getByLabel("Major").selectOption("undeclared")
     await page.getByLabel("Catalog year").selectOption("2026-2027")
     await page.getByLabel("First term at UF").selectOption("Fall 2025")
