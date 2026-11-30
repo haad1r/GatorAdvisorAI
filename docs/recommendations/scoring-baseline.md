@@ -121,6 +121,43 @@ review the contract before it is exposed through the advisor API.
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
+## Model-based interest matching (scoring_v3, off by default)
+
+With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true`, picked interests, and a vector
+artifact that matches today's catalog and interest list, the positive part of the
+interest component is embedding similarity instead of the share of picked tags.
+Weights, eligibility, spreading, tie-breaks and Q2 are unchanged: a model match
+is not a human review, so it never lowers a score. Such lists are
+`scoring_v3` with `features_v2` (`interest_overlap` is the similarity) and name
+the artifact in `versions.vectors`. Everything else stays `scoring_v2` and
+`features_v1`, including every list for a student with no picks.
+
+- **Value:** each interest's cosine is calibrated against the whole catalog: 0 at
+  or below the 90th percentile, 1 at or above the 99th, linear between. A course
+  takes its best value over the picked interests. Starting guesses, not evaluated.
+- **Reason:** "Model-based match (not reviewed) to your interest in ...", only
+  when the value is above 0.
+- **Fallback:** switch off, artifact missing, unreadable, partial, or built from
+  another catalog or interest list: subject tags, exactly as before. A course
+  the artifact doesn't know falls back to its tags.
+- **Not reviewed.** The interest list asks for model-made matches to be reviewed
+  before they reach students, so the switch stays off until someone has.
+
+Build and review it (from the repo root, Node 22.20 or newer):
+
+```bash
+node scripts/build-course-vectors.ts --dry-run
+node --env-file=.env.local scripts/build-course-vectors.ts
+node scripts/review-course-vectors.ts --top 15
+node scripts/build-course-vectors.ts --check
+```
+
+The build sends only catalog titles and descriptions and the 22 interest labels
+to Gemini. The defaults (90 texts and 25,000 tokens a minute) suit a small
+quota; raise them with `--texts-per-minute` and `--tokens-per-minute` to your
+project's limits, or cap a day's work with `--max-texts`. A stopped run resumes.
+Commit the artifact. Rebuild it after a catalog refresh or a reworded interest.
+
 ## Live service
 
 `lib/server/recommendations.ts` serves `GET /api/recommendations` through

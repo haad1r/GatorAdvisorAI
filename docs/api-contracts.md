@@ -1014,6 +1014,12 @@ true when the student picked interests; `lowerInterestIgnored` is true when they
 less interest, which has no effect until reviewed tags exist. Reasons name interests by id.
 `capture` (list and each result) is what the ranker was given; the page copies it into the
 `context.snapshot` of "shown" events for offline evaluation.
+
+With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true` and a usable vector artifact (see
+`docs/recommendations/scoring-baseline.md`), a list for a student with picked interests uses
+embedding similarity instead: `versions.scoring` is `scoring_v3`, `versions.vectors` names the
+artifact (null otherwise), `capture.featureVersion` is `features_v2`, and each result's `capture`
+has `similarity` (`{ "interest", "value" }` or null). These matches are not reviewed by a person.
 Errors: 401, 404 (no profile), 500.
 
 Response:
@@ -1073,6 +1079,7 @@ Response:
     "survey": null,
     "interestList": "interests_v1",
     "tags": "tags_v1",
+    "vectors": null,
     "engine": "<engine version>",
     "contract": "0.2.0",
     "data": "<data hash>",
