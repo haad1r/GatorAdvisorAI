@@ -1,0 +1,128 @@
+# GatorAdvisor design
+
+> **Draft for agreement.** Written from what is built on `main` (2026-11-30). Zain and Nav: change anything you disagree with, then tick #21's design box. The source of truth for values is `app/globals.css`; this page explains them.
+
+## Principles (#21)
+
+1. **Clear before clever.** A student sees what's done, what's left and what to do next within a few seconds.
+2. **Never fake certainty.** Every result shows its status in words and an icon, never colour alone: Met, In progress, Not met, Unknown. Unknown is shown as unknown, never as OK.
+3. **Show where it came from.** Audit rows, eligibility and advisor answers link to their source (catalog page, date, catalog year).
+4. **Calm and UF-branded.** UF orange for primary actions and highlights, blue for navigation and headings, plenty of white space. Light and dark themes.
+5. **Mobile first.** Everything works at 375px and by keyboard only. Calendars always have a list alternative.
+6. **The AI explains, it doesn't decide.** Advisor answers are the engines' own text; the AI at most picks and orders them, and every answer says which (see `components/advisor/advisor-chat.tsx`).
+7. **Screens compute nothing academic.** Every number comes from the API (`lib/api/client.ts`); mocks sit at that boundary only.
+
+## Colour
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, the current term, highlights |
+| `--brand-orange-text` | `#C2370F` | `#FF8A63` | Orange text and links (meets 4.5:1) |
+| `--brand-blue` | `#0021A5` | `#8EA7FF` | Page titles, headings, "in progress" tint |
+| `--foreground` / `--background` | `#0E1525` / `#FFFFFF` | `#ECEDF0` / `#16171B` | Body text and surfaces |
+| `--canvas` | `#F3F4F7` | `#0D0E11` | Page background behind cards |
+| `--muted-foreground` | `#596173` | `#A2A6B0` | Secondary text (6.2:1 light, 7.3:1 dark) |
+| `--border` / `--input` | `#E6E9EF` / `#D3D8E1` | `#2A2D34` / `#3A3E47` | Dividers, field borders, dashed "unknown" outlines |
+| `--attention` | `#FCF3E1` | `#2A2112` | "Couldn't check" panels and at-risk badges |
+| `--event-lab` | `#16794A` | `#4BD293` | Met tint, lab meetings |
+| `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Term bars: future and finished |
+| `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
+| `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring/50`) |
+
+### Status
+
+`components/feedback/result-status-badge.tsx`. Each status has its own icon shape, so it reads in greyscale.
+
+| Status | Icon | Tint |
+| --- | --- | --- |
+| Met | check | `--event-lab` at 12% |
+| In progress | dashed circle | `--brand-blue` at 10% |
+| Not met | empty circle | `--muted` |
+| At risk | warning triangle | `--attention` |
+| Unknown | question mark | none, dashed `--input` border |
+
+## Type
+
+Host Grotesk for text (`--font-sans`), JetBrains Mono for course codes (`--font-code`). Sizes are Tailwind's:
+
+| Role | Class |
+| --- | --- |
+| Hero numbers (expected graduation, credits done) | `text-5xl` / `sm:text-6xl`, `font-semibold`, tight tracking |
+| Page title (top bar) | `text-xl` / `lg:text-[28px]`, `font-semibold`, brand blue |
+| Section heading | `text-lg font-semibold` |
+| Card heading | `text-base font-semibold` |
+| Body | `text-[15px]` or `text-base` |
+| Secondary text, labels | `text-sm` |
+| Badges, chips, term labels | `text-xs` |
+
+## Spacing and shape
+
+A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `gap-12` (`lg:gap-14`). `--radius` is `0.625rem`; cards use `rounded-xl`, badges and chips `rounded-full`. Touch targets are at least 40px (`h-10`, `min-h-10`).
+
+## Page map
+
+| Page | Route | Main parts |
+| --- | --- | --- |
+| Dashboard | `/dashboard` | Expected graduation, requirement credits, term bars (hover or focus for each term's credits), Next up, Today, Top recommendations, Continue planning |
+| Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
+| Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
+| Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
+| Plan | `/plan` | Choices, term columns, locks, warnings, what's not included, What-If |
+| Schedule | `/schedule`, `/schedule/build` | Week grid and list; builder with sections, meeting times, blocked times, compare and registration check |
+| Advisor | `/advisor` | Conversations, questions, engine answers with sources and notices |
+| Import | `/import` | Degree audit or transcript upload, review list, save |
+| Settings | `/settings`, `/settings/survey` | Profile and program, survey retake, delete account |
+
+## Shared components
+
+All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events and week grid, stat card, progress bar, requirement card, source chip, course card, recommendation card, term column, chat messages (student, advisor with and without AI, unknown). The page header is the app shell's top bar (`components/nav/nav-links.tsx`, `PageTitle`).
+
+## Wireframes
+
+The pages are built, so these are annotated screenshots of `main` on the mock data, at 1280px and 375px. On the phone captures the bottom tab bar appears mid-page; that's how a full-page screenshot draws a fixed bar.
+
+### Dashboard
+
+| Desktop | Phone |
+| --- | --- |
+| ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
+
+- Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
+- One bar per term: finished (dark), now (orange), planned (dashed, from the saved plan) or empty. Each bar is focusable and shows its credits or "Not planned yet" on hover, focus or tap.
+- Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
+
+### Degree audit
+
+| Desktop | Phone |
+| --- | --- |
+| ![Audit, desktop](screens/audit-1280.png) | ![Audit, phone](screens/audit-375.png) |
+
+- The "couldn't check" panel sits above the requirements so Unknown is never buried.
+- Requirement cards are `<details>`: the summary shows the status badge, the body shows progress, counted courses, what's left and sources.
+
+### Plan
+
+| Desktop | Phone |
+| --- | --- |
+| ![Plan, desktop](screens/plan-1280.png) | ![Plan, phone](screens/plan-375.png) |
+
+- "No workable plan" is a main state with its blockers, not an error.
+- Terms are cards in a grid: one column on phones, two from `sm`, three from `xl`. Each course says why it's there and whether its offering is confirmed.
+
+### Schedule
+
+| Desktop | Phone |
+| --- | --- |
+| ![Schedule, desktop](screens/schedule-1280.png) | ![Schedule, phone](screens/schedule-375.png) |
+
+- Week grid on desktop, list on phones; meetings without a time are listed, never placed.
+
+### Advisor
+
+| Desktop | Phone |
+| --- | --- |
+| ![Advisor, desktop](screens/advisor-1280.png) | ![Advisor, phone](screens/advisor-375.png) |
+
+- Every answer says whether AI was used, carries its sources, and shows notices (AI off, limit reached) as their own panel.
+
+Accessibility, screen by screen: [accessibility.md](accessibility.md).

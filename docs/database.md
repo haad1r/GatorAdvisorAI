@@ -27,6 +27,7 @@ The schema for #6 (private student data) and #8 (catalog persistence). `supabase
 | `chat_conversations` → `chat_messages` | AI advisor history (#10) | Only the tables are ours; the AI team owns what goes in them. Indexed so "latest 50 messages" stays fast. |
 | `recommendation_events` | shown / liked / disliked / not interested / added to plan | Feedback for #11, tagged with `scoring_version`. A caller-chosen `request_id` makes retries add nothing; `position`, the survey and interest-list versions and `context` record what was shown, including for "shown" rows a snapshot of the survey answers and ranking inputs (`context.snapshot`, [experiment runner](ml/experiment-runner.md)). |
 | `ai_usage`, `ai_usage_totals` | Per-student and daily AI usage (#10) | Written only by `consume_ai_usage()`, which checks the student's request and token limits and the global token ceiling in one step; a refused use counts nothing. The daily total isn't linked to a student, so deletion doesn't give spend back. |
+| `profiles.email` | Copy of the Clerk email | Taken from Clerk on each profile save, so it can lag a change made in Clerk until the next save. See `docs/api-contracts.md`, Data retention and deletion. |
 | `account_deletions` | Progress of each account deletion | Deliberately **not** linked to `profiles`, so it survives the deletion it's tracking. See below. |
 
 ## Ideas worth understanding
@@ -83,7 +84,16 @@ Each mirrors a file in `data/`, column for column where possible:
 
 ### Loading the catalog (step [11])
 
-`tools/db/load_catalog.py` loads the CSVs into these tables. It was first run on 2026-11-19; everything except the two RMP tables is loaded.
+`tools/db/load_catalog.py` loads the CSVs into these tables. Every table is loaded:
+
+| When | What | Rows |
+| --- | --- | --- |
+| 2026-11-19 | Every table except the two RMP tables (first run) | |
+| 2026-11-27 | `tracking_milestones` reloaded with GPA rules and minimum grades | |
+| 2026-11-29 | `professor_ratings`, `instructor_matches` | 6,591 professors (unique `rmp_id`), 5,551 instructors, 1,852 matched; same as `data/rmp/` on `main` |
+| 2026-11-30 | `requisites`, `requirement_groups` after the #44 parser fixes | 4,474 and 2,967 (content changed, counts didn't) |
+
+Reload whatever a merged PR changes under `data/`; nothing does it automatically yet.
 
 ```bash
 python3 tools/db/load_catalog.py                    # every table
@@ -95,7 +105,7 @@ python3 tools/db/load_catalog.py --dry-run          # write the SQL to tools/db/
 - **How it connects.** Through `supabase db query --remote`, using your Supabase CLI login and the linked project (`supabase login`, then `supabase link`). No password or key needed. If `SUPABASE_DB_URL` is set, it uses `psql` with that URL instead.
 - **Batches.** The CLI rejects requests over ~1 MB, so rows go in batches of ~800 KB (about 80 for `sections`). Each batch is its own transaction; if one fails, the load stops there and a re-run picks up the rest.
 - **Checks.** After each table it compares the database's row count with the CSV. Two different CSV rows with the same key stop the load; exact repeats are dropped.
-- **RMP.** `professor_ratings` and `instructor_matches` are skipped until `data/rmp/` exists (PR #24). Then: `python3 tools/db/load_catalog.py professor_ratings instructor_matches`.
+- **RMP.** `python3 tools/db/load_catalog.py professor_ratings instructor_matches` after `data/rmp/` changes (a new `tools/rmp/rmp_import.py` run).
 - **CSV formats it converts:** `|`-separated lists (`gen_ed`, `instructors`, `course_ids`, ...), JSON columns and JSON lists (`tree`, `mentions`, `logic`, `eligible_course_ids`, `slots`, `pool`), `True` / `False` booleans, and empty strings as `NULL`. `tracking_milestones.position` is numbered from the CSV order.
 
 ## Setting up Supabase (step [3])

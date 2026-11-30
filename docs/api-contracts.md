@@ -16,10 +16,6 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 | 409 | STALE_WRITE | Someone saved in between; reload |
 | 500 | SERVER | Our failure; nothing is half-reported as done |
 
-## Not built yet
-
-- Recommendations ranking (#11) belongs to the AI team.
-
 ## Server functions for the AI team
 
 - `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
@@ -32,7 +28,8 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 - Private data lives until the student deletes their account. Deleting removes the profile and, by cascade, courses, survey answers, schedules, plans, conversations, feedback events and per-student usage. The daily usage total and the `account_deletions` progress row (Clerk id and timestamps) remain.
 - Uploaded PDFs are never stored or logged.
 - `scripts/export-events.mjs` exports events with pseudonymous ids; re-export rather than keeping old files, so deletions carry through.
-- Database backups are Supabase's; their retention follows the project's plan.
+- **Backups.** The project is on Supabase's free plan: no restorable backups and no point-in-time recovery (`supabase backups list`, checked 2026-11-30). So a deletion is final; nothing restores it. If the project moves to Pro, daily backups keep deleted data for up to 7 days, and this line and the deletion confirmation need updating. Ask Haadi before changing plans.
+- **Email changes.** Clerk holds the student's email. `profiles.email` is a copy, taken from Clerk on every profile save (never from the request), so after a change in Clerk it updates on the student's next save. Nothing signs in or contacts anyone with the copy; the advisor only uses it to remove the student's own name and email from questions, and it removes any email address anyway.
 
 ## Endpoints
 
@@ -419,6 +416,8 @@ Response:
 
 ### GET /api/audit
 
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade.
+
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
 
@@ -434,11 +433,19 @@ Response:
   "recordVersion": 1,
   "generatedAt": "2026-11-17T14:00:00Z",
   "credits": {
-    "earned": 31,
+    "earned": 34,
     "inProgress": 13,
     "required": 120,
-    "remaining": 76
+    "remaining": 76,
+    "counted": 31,
+    "countedInProgress": 13,
+    "notCounted": 3
   },
+  "terms": [
+    { "term": "Fall 2025", "passed": 11, "inProgress": 0 },
+    { "term": "Spring 2026", "passed": 11, "inProgress": 0 },
+    { "term": "Fall 2026", "passed": 0, "inProgress": 13 }
+  ],
   "percentComplete": 26,
   "gpa": [
     {
@@ -799,6 +806,11 @@ Request:
 ```
 
 Response: same shape as GET /api/plan.
+
+### POST /api/plan/add
+
+Body `{ "courseCode": "STA3032", "term": "Spring 2027" }`, from the Recommendations page. Adds the course to the student's saved choices as a lock in that term (starting from the defaults when nothing is saved), keeps their other choices, and asks the planner again. It saves only if the course lands in that term with no error for it; otherwise nothing changes and the message gives the planner's reason (e.g. "Prerequisite not met: …"). Warnings, such as prerequisites the catalog can't be read for, don't block it; the plan shows them. Returns the plan as `GET /api/plan` does.
+Errors: 401, 400 (bad course or term, or it can't go there), 404 (no profile or major), 409, 500.
 
 ### POST /api/plan/validate
 

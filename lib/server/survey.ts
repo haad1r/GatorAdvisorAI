@@ -23,7 +23,13 @@ export async function latestSurvey(userId: string) {
 export async function addSurvey(userId: string, s: SurveySubmission) {
   const r = await db()
     .from("survey_submissions")
-    .insert({ user_id: userId, survey_version: s.surveyVersion, interest_list_version: s.interestListVersion, answers: s.answers })
+    // Only the three answer fields are kept, whatever else a client sends.
+    .insert({
+      user_id: userId,
+      survey_version: s.surveyVersion,
+      interest_list_version: s.interestListVersion,
+      answers: s.answers.map(({ questionId, status, value }) => ({ questionId, status, value })),
+    })
     .select(COLUMNS)
     .single()
   return r.error ? { error: r.error } : { survey: toSubmission(r.data as Row) }

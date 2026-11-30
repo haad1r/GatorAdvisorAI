@@ -20,8 +20,8 @@ import {
 import {
   CLASS_STANDING_OPTIONS,
   ONBOARDING_STEPS,
-  PLACEHOLDER_ENTRY_TERMS,
-  PLACEHOLDER_GRAD_TERMS,
+  entryTermOptions,
+  gradTermOptions,
   PROFILE_LABELS,
   emptyProfile,
   errorsAfterChange,
@@ -223,14 +223,14 @@ export function OnboardingForm({
             <SelectField
               field="entryTerm"
               description="Used to count your semesters for Critical Tracking."
-              options={PLACEHOLDER_ENTRY_TERMS}
+              options={entryTermOptions()}
               profile={profile}
               state={state}
               update={update}
             />
             <SelectField
               field="expectedGraduation"
-              options={PLACEHOLDER_GRAD_TERMS}
+              options={gradTermOptions()}
               profile={profile}
               state={state}
               update={update}

@@ -607,8 +607,28 @@ export type DegreeAudit = {
   /** Coursework version the audit was run against. */
   recordVersion: number
   generatedAt: string
-  credits: { earned: number; inProgress: number; required: number; remaining: number }
-  /** Earned credits toward the degree, 0-100. From the engine, not computed by the UI (#21). */
+  credits: {
+    /** Every passed credit on the record: UF, transfer, exam and elective credit. */
+    earned: number
+    /** Every credit being taken now. */
+    inProgress: number
+    /** What the program's requirements add up to. */
+    required: number
+    /** Still needed by open requirements once current courses pass. */
+    remaining: number
+    /** Passed credits the audit applied to a requirement. `percentComplete` is counted / required. */
+    counted: number
+    /** In-progress credits applied to a requirement. */
+    countedInProgress: number
+    /** Earned credits no requirement here uses (extra transfer, exam or elective credit, free electives). 0 when none. */
+    notCounted: number
+  }
+  /**
+   * Credits per term from the record, oldest first, for the dashboard's term bars.
+   * passed is null when a finished UF course there has no grade yet.
+   */
+  terms: { term: string; passed: number | null; inProgress: number }[]
+  /** Counted credits as a share of required, 0-100. From the engine, not computed by the UI (#21). */
   percentComplete: number
   gpa: GpaResult[]
   requirements: RequirementResult[]
