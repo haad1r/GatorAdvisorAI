@@ -2,20 +2,26 @@ import "server-only"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseCsv } from "@/lib/engines/catalog/csv"
+import { INTEREST_QUERIES } from "@/lib/engines/recommendations/interest-queries"
 import { interestsSha, loadVectors, sha256, type CourseVectors } from "@/lib/engines/recommendations/vectors"
 import { INTEREST_GROUPS } from "@/lib/survey"
 
-/** Off unless set to "true": model-made matches are meant to be reviewed before students see them. */
-export const semanticMatchingEnabled = () => process.env.RECOMMENDATIONS_SEMANTIC_INTERESTS?.trim() === "true"
+/**
+ * On by default (team lead's instruction): subject tags still decide, and the unreviewed
+ * model similarity only refines. Unset, empty or "true" is on; anything else, such as
+ * "false", turns it off.
+ */
+export const semanticMatchingEnabled = () =>
+  ["", "true"].includes((process.env.RECOMMENDATIONS_SEMANTIC_INTERESTS ?? "").trim().toLowerCase())
 
 /** Reads the artifact and checks it against today's catalog and interest list. null: use the subject tags. */
 export function readCourseVectors(dataDir: string): CourseVectors | null {
   try {
     const csv = readFileSync(join(dataDir, "catalog", "courses.csv"), "utf8").replace(/\r\n/g, "\n")
     const interests = INTEREST_GROUPS.flatMap((g) => g.interests)
-    const loaded = loadVectors(readFileSync(join(dataDir, "recommendations", "course-vectors-v1.json"), "utf8"), {
+    const loaded = loadVectors(readFileSync(join(dataDir, "recommendations", "course-vectors-v2.json"), "utf8"), {
       catalogSha256: sha256(csv),
-      interestsSha256: interestsSha(interests),
+      interestsSha256: interestsSha(INTEREST_QUERIES),
       interestIds: interests.map((i) => i.value),
       courseIds: parseCsv(csv).map((row) => row.id),
     })
@@ -29,7 +35,7 @@ export function readCourseVectors(dataDir: string): CourseVectors | null {
 
 let cached: { vectors: CourseVectors | null } | undefined
 
-/** Read once per server process, like the engine's catalog. null when the switch is off. */
+/** Read once per server process, like the engine's catalog. null when switched off. */
 export function courseVectors(): CourseVectors | null {
   if (!semanticMatchingEnabled()) return null
   cached ??= { vectors: readCourseVectors(join(process.cwd(), "data")) }

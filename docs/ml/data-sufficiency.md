@@ -41,7 +41,8 @@ Record the actual numbers in the gate decision.
 
 While a dataset is collected, leave `RECOMMENDATIONS_SEMANTIC_INTERESTS` in one
 position and do not rebuild the course vectors. Changing the switch midway mixes
-`features_v1` and `features_v2`, which the runner refuses.
+`features_v1` and `features_v3`, which the runner refuses. The switch is on by
+default; data captured before that default changed is `features_v1`.
 
 **Empty or synthetic-only event tables do not satisfy the gate.**
 

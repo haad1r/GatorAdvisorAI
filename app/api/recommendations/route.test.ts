@@ -149,7 +149,7 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     }
   })
 
-  it("matches by subject tags while the switch is off, whatever artifact exists", async () => {
+  it("matches by subject tags alone when there are no vectors", async () => {
     saved.survey = answers({ interests: ["ai_data"] })
     const body = await list()
     expect(body.versions).toMatchObject({ scoring: "scoring_v4", vectors: null })
@@ -158,25 +158,27 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(eventBatch(body, body.requestId, "shown", body.results).events[0].context).not.toHaveProperty("vectorVersion")
   })
 
-  it("ranks by model similarity when switched on, says so, and keeps the inputs for replay", async () => {
+  it("lets model similarity refine the tag match, says so, and keeps the inputs for replay", async () => {
     saved.survey = answers({ interests: ["ai_data"], exploration_mode: "settled" })
     const plain = await list()
     const target = plain.results.at(-1)!.courseCode.toLowerCase()
     // A synthetic artifact: one course is a full match, the rest are none.
     semantic.vectors = {
-      version: "vectors_v1.bge-small-en-v1.5.384.0123456789ab",
+      version: "vectors_v2.bge-small-en-v1.5.384.0123456789ab",
       model: "bge-small-en-v1.5",
-      cosines: () => new Map(),
-      calibrate: () => 0,
+      scores: () => new Map(),
       match: (id, picked) => ({ interest: picked[0], value: id === target ? 1 : 0 }),
     }
     const body = await list()
-    expect(body.versions).toMatchObject({ scoring: "scoring_v5", vectors: semantic.vectors.version, tags: "tags_v1" })
-    expect(body.capture.featureVersion).toBe("features_v2")
+    expect(body.versions).toMatchObject({ scoring: "scoring_v6", vectors: semantic.vectors.version, tags: "tags_v1" })
+    expect(body.capture.featureVersion).toBe("features_v3")
     const match = body.results.find((r) => r.courseCode.toLowerCase() === target)!
-    expect(match.reasons).toContain("Model-based match (not reviewed) to your interest in ai_data")
-    expect(match.capture).toMatchObject({ similarity: { interest: "ai_data", value: 1 }, features: { interest_overlap: 1 } })
-    expect(body.results.flatMap((r) => r.reasons).some((r) => r.startsWith("Matches your interest in"))).toBe(false)
+    expect(match.reasons).toContain("Small boost from a model-based match (not reviewed) to your interest in ai_data")
+    expect(match.capture).toMatchObject({ similarity: { interest: "ai_data", value: 1 }, features: { interest_overlap: expect.any(Number) } })
+    // Subject tags still decide: tag matches keep their reason and come before the model-only one.
+    const byTag = body.results.map((r) => r.reasons.includes("Matches your interest in ai_data"))
+    expect(byTag[0]).toBe(true)
+    expect(match.capture.features.interest_overlap).toBeCloseTo(match.reasons.includes("Matches your interest in ai_data") ? 1 : 0.15)
     expect(body.excluded).toEqual(plain.excluded)
     expect(body.capture.candidates).toBe(plain.capture.candidates)
 
@@ -184,20 +186,20 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     expect(validateEventBatch(shown)).toEqual({})
     for (const e of shown.events) {
       const exported = toExportRow({ user_id: "user_a", event: "shown", course_code: e.courseCode, context: e.context }, "a-test-salt-of-enough-length")
-      expect(exported.snapshot).toMatchObject({ feature_version: "features_v2", vector_version: semantic.vectors.version })
+      expect(exported.snapshot).toMatchObject({ feature_version: "features_v3", vector_version: semantic.vectors.version })
       expect(exported.snapshot).toHaveProperty("similarity")
     }
   })
 
   it("keeps the subject-tag versions for a student who picked no interests", async () => {
     saved.survey = answers({ course_level: "intro" })
-    semantic.vectors = { version: "unused", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "ai_data", value: 1 }) }
+    semantic.vectors = { version: "unused", model: "m", scores: () => new Map(), match: () => ({ interest: "ai_data", value: 1 }) }
     expect(await list()).toMatchObject({ versions: { scoring: "scoring_v4", vectors: null }, capture: { featureVersion: "features_v1" } })
   })
 
   it("fits a similarity snapshot in an event even with every interest picked", async () => {
     saved.survey = answers({ interests: interestIds.slice(0, 21), lower_interest_topics: interestIds.slice(21), major_scope: "outside_major", course_level: "no_preference", requirement_progress: "no_preference", exploration_mode: "exploring" })
-    semantic.vectors = { version: "vectors_v1.bge-small-en-v1.5.384.0123456789ab", model: "m", cosines: () => new Map(), calibrate: () => 0, match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
+    semantic.vectors = { version: "vectors_v2.bge-small-en-v1.5.384.0123456789ab", model: "m", scores: () => new Map(), match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
     const body = await list()
     expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
   })

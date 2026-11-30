@@ -257,33 +257,33 @@ class EvalRunnerTests(unittest.TestCase):
 
     def test_model_similarity_is_replayed_versioned_and_never_mixed(self):
         item = {**course("SYN1000"), "similarity": {"interest": "ai_data", "value": 0.5}}
-        reason = "Model-based match (not reviewed) to your interest in ai_data"
+        reason = "Small boost from a model-based match (not reviewed) to your interest in ai_data"
         self.assertTrue(eval_runner.reason_is_aligned(reason, {"interests": ["ai_data"]}, item, {}))
         self.assertFalse(eval_runner.reason_is_aligned(reason, {"interests": ["ai_data"]}, course("SYN1000"), {}))
         request = {"survey": {"interests": ["ai_data"]}, "candidates": [
             item, {**course("SYN1001"), "similarity": {"interest": "ai_data", "value": 0}}]}
         version, rankings = eval_runner.baseline_rankings([request])
-        self.assertEqual(version, "scoring_v5")
+        self.assertEqual(version, "scoring_v6")
         # Switch on, a student with no picks is still ranked from tags.
         both, _ = eval_runner.baseline_rankings([request, {"survey": {}, "candidates": [course("SYN1000")]}])
-        self.assertEqual(both, "scoring_v4,scoring_v5")
+        self.assertEqual(both, "scoring_v4,scoring_v6")
         self.assertEqual(rankings[0][0]["code"], "SYN1000")
         self.assertIn(reason, rankings[0][0]["reasons"])
         data = {"test_requests": [], "train_rows": [{"label": 0}, {"label": 1}],
-                "interest_feature_versions": ["features_v1", "features_v2"]}
+                "interest_feature_versions": ["features_v1", "features_v3"]}
         data["test_requests"] = [{"labels": {"SYN1000": 1}}]
-        self.assertIn("features_v1 and features_v2", eval_runner.evaluate(data, CONFIG)["not_evaluable"])
+        self.assertIn("features_v1 and features_v3", eval_runner.evaluate(data, CONFIG)["not_evaluable"])
 
     def test_switch_on_and_off_data_are_each_comparable_but_not_together(self):
         """Captured snapshots, as the export writes them, with the similarity switch off, on and changed midway."""
-        def similar(rows, which):
+        def similar(rows, which, version="features_v3"):
             for row in rows:
                 snapshot = row["snapshot"]
                 if snapshot and snapshot["survey"].get("interests") and which(row):
-                    snapshot |= {"feature_version": "features_v2",
-                                 "vector_version": "vectors_v1.bge-small-en-v1.5.384.0123456789ab",
+                    snapshot |= {"feature_version": version,
+                                 "vector_version": "vectors_v2.bge-small-en-v1.5.384.0123456789ab",
                                  "similarity": {"interest": snapshot["survey"]["interests"][0], "value": 0.5}}
-                    row["scoring_version"] = "scoring_v5"
+                    row["scoring_version"] = "scoring_v6"
             return "".join(json.dumps(row) + "\n" for row in rows).replace("SYN", "ZZZ")
 
         def compare(which):
@@ -292,7 +292,7 @@ class EvalRunnerTests(unittest.TestCase):
 
         for which, features, replayed in (
                 (lambda row: False, ["features_v1"], "scoring_v4"),
-                (lambda row: True, ["features_v2"], "scoring_v4,scoring_v5")):
+                (lambda row: True, ["features_v3"], "scoring_v4,scoring_v6")):
             report = compare(which)
             self.assertEqual(report["real_data_evaluation"], "COMPARED")
             self.assertEqual(report["versions"]["interest_feature_versions"], features)
@@ -301,7 +301,13 @@ class EvalRunnerTests(unittest.TestCase):
             self.assertFalse(any("another scorer" in text for text in report["limitations"]))
         mixed = compare(lambda row: row["created_at"] >= "2026-01-15")
         self.assertEqual(mixed["real_data_evaluation"], "BLOCKED")
-        self.assertIn("features_v1 and features_v2", mixed["claim"])
+        self.assertIn("features_v1 and features_v3", mixed["claim"])
+
+        # The earlier similarity-only rows name their own version and are not mixed in either.
+        events = similar([json.loads(line) for line in self.events.splitlines()], lambda row: True, "features_v2")
+        newer = lambda row: row["created_at"] >= "2026-01-15" and row["snapshot"] is not None
+        events = similar([json.loads(line) for line in events.splitlines()], newer)
+        self.assertIn("features_v2 and features_v3", run(events, None, pass_block(events))["claim"])
 
         # Lists served before scoring_v4 are replayed by today's scorer, and the report says so.
         old = self.events.replace("scoring_v4", "scoring_v2").replace("SYN", "ZZZ")

@@ -75,7 +75,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
 
   // Major scope is hidden for undeclared students (survey_v1).
   const survey = declared ? answers.survey : { ...answers.survey, major_scope: undefined }
-  // null unless the switch is on, the artifact matches today's catalog, and interests were picked.
+  // null when switched off, the artifact doesn't match today's catalog, or no interest was picked.
   const picked = survey.interests ?? []
   const vectors = picked.length ? courseVectors() : null
   const ranked = recommendCourses(engine, record, pool, term, survey, COURSE_TAGS, dismissed, {
@@ -92,7 +92,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
       capture: {
         level,
         tags,
-        features: courseFeatures({ level, tags, fillsRequirement, similarity: row.similarity }, survey),
+        features: courseFeatures({ level, tags, fillsRequirement, similarity: row.similarity }, survey, !!vectors),
         ...(vectors ? { similarity: row.similarity ?? null } : {}),
       },
       rank: row.rank,
