@@ -9,8 +9,7 @@ import { FormField } from "@/components/forms/form-field"
 import { SubmitButton } from "@/components/forms/submit-button"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { startSignUp, toSignUpProblem, type SignUpProblem } from "@/lib/auth/sign-up"
-import { isUflEmail } from "@/lib/auth/ufl"
+import { isAwaitingCode, PASSWORD_HINT, startSignUp, toSignUpProblem, type SignUpProblem } from "@/lib/auth/sign-up"
 import { errorState, fieldError, initialFormState, type FormState } from "@/lib/forms"
 
 const LABELS = { email: "UF email", password: "Password", code: "Verification code" }
@@ -34,9 +33,11 @@ export function SignUpForm() {
   const [pending, setPending] = React.useState(false)
   const [notice, setNotice] = React.useState("")
   const [wait, setWait] = React.useState(0)
+  /* True after creating the account failed, so a half-made attempt doesn't move on. */
+  const [refused, setRefused] = React.useState(false)
 
   /* Clerk keeps the attempt, so a reload on the code step comes back to it. */
-  const awaitingCode = isUflEmail(signUp.emailAddress) && signUp.unverifiedFields.includes("email_address")
+  const awaitingCode = isAwaitingCode(signUp, refused)
   const complete = signUp.status === "complete"
 
   React.useEffect(() => {
@@ -78,8 +79,12 @@ export function SignUpForm() {
   function createAccount(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     run(async () => {
+      setRefused(true)
       const problem = await startSignUp(signUp, email, password)
-      if (!problem) setWait(RESEND_SECONDS)
+      if (!problem) {
+        setRefused(false)
+        setWait(RESEND_SECONDS)
+      }
       return problem
     })
   }
@@ -181,7 +186,13 @@ export function SignUpForm() {
                 />
               )}
             </FormField>
-            <FormField id="password" label={LABELS.password} error={fieldError(state, "password")} required>
+            <FormField
+              id="password"
+              label={LABELS.password}
+              description={PASSWORD_HINT}
+              error={fieldError(state, "password")}
+              required
+            >
               {(p) => (
                 <Input
                   {...p}
