@@ -58,6 +58,17 @@ export async function listMessages(userId: string, conversationId: string) {
   return error ? { error } : { messages: ((data ?? []) as MessageRow[]).reverse().map(toMessage) }
 }
 
+/** How many questions this student has sent since a time, across their conversations. */
+export async function countQuestionsSince(userId: string, since: string) {
+  const { count, error } = await db()
+    .from("chat_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("role", "user")
+    .gte("created_at", since)
+  return error ? { error } : { count: count ?? 0 }
+}
+
 export async function appendMessage(userId: string, conversationId: string, message: { role: ChatRole; content: string; sources?: unknown }) {
   const conversation = await owned(userId, conversationId)
   if (conversation.error) return { error: conversation.error }
