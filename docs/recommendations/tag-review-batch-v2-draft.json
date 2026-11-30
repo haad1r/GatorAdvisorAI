@@ -1,0 +1,466 @@
+{
+  "issue": "https://github.com/haad1r/GatorAdvisorAI/issues/11",
+  "main_revision": "d93a53e",
+  "batch_version": "tag_review_batch_v2",
+  "interest_list_version": "interests_v1",
+  "catalog_year": "2026-2027",
+  "catalog_sha256": "9531a2b4da98dd3e8d3729d9ba18e2a0b4ff3f87c26b9df4e96d6e8fda720584",
+  "status": "assistant_draft_pending_human_review",
+  "review_guidance": "Recommend a tag when its interest describes a substantial topic or skill in the committed catalog description. A named tool alone may need clarification. Alan or a designated human reviewer should confirm each disposition and check current UF catalog evidence before any tag is published.",
+  "proposals": [
+    {
+      "course_id": "cai4104",
+      "interest_id": "ai_data",
+      "evidence": "machine learning concepts",
+      "course_name": "Machine Learning Engineering",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/computer_and_information_science_and_engineering/",
+      "catalog_description": "Covers foundational machine learning concepts with an emphasis on applying these concepts to real-world data through programming exercises and assignments using the relevant tools, libraries, and frameworks such as Python, Scikit-Learn, Tensorflow, and more.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cap4770",
+      "interest_id": "ai_data",
+      "evidence": "basics of data science",
+      "course_name": "Introduction to Data Science",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/computer_and_information_science_and_engineering/",
+      "catalog_description": "Introduces the basics of data science including programming for data analytics, file management, relational databases, classification, clustering, and regression; lays the foundation for big data applications ranging from social networks to medical and business informatics.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cap4792c",
+      "interest_id": "ai_data",
+      "evidence": "basic understanding of data science",
+      "course_name": "Data Mining with Social Data",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/tourism_recreation_and_sport_management/",
+      "catalog_description": "The course is designed as a foundational experience for upper-level undergraduate and graduate students from non-technical fields who want to acquire a basic understanding of data science and learn practical skills in data analysis. This course distinguishes itself by combining theoretical knowledge with practical applications, bridged through extensive Python programming exercises.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cap4792c",
+      "interest_id": "programming_software",
+      "evidence": "Python programming exercises",
+      "course_name": "Data Mining with Social Data",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/tourism_recreation_and_sport_management/",
+      "catalog_description": "The course is designed as a foundational experience for upper-level undergraduate and graduate students from non-technical fields who want to acquire a basic understanding of data science and learn practical skills in data analysis. This course distinguishes itself by combining theoretical knowledge with practical applications, bridged through extensive Python programming exercises.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cgs4144",
+      "interest_id": "ai_data",
+      "evidence": "machine learning",
+      "course_name": "Introduction to Bioinformatic Algorithms",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/computer_and_information_science_and_engineering/",
+      "catalog_description": "Uses Compeau and Pevzner’s active learning approach from their textbook, Bioinformatics Algorithms, to cover fundamental topics in genomics, machine learning, and biological data science, striking a unique balance between practical challenges in modern biology and fundamental algorithmic ideas.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "eee3773",
+      "interest_id": "ai_data",
+      "evidence": "pattern recognition and machine learning",
+      "course_name": "Introduction to Machine Learning",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/electrical_and_computer_engineering/",
+      "catalog_description": "Covers introductory topics in pattern recognition and machine learning and use of these methods towards a variety of real world applications. The focus of this course is to be introduced to basic machine learning concepts and how to use associated state-of-the-art machine learning tools.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "eee4773",
+      "interest_id": "ai_data",
+      "evidence": "role of machine learning",
+      "course_name": "Fundamentals of Machine Learning",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/electrical_and_computer_engineering/",
+      "catalog_description": "Overview of machine intelligence and the role of machine learning in a variety of real-world problems. Probability and statistics to handle uncertain data. Topics covered include: learning models from data in both a supervised and unsupervised fashion, linear models and non- linear models for classification, and linear dimensionality reduction.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "eel3872",
+      "interest_id": "ai_data",
+      "evidence": "overview of Artificial Intelligence (AI)",
+      "course_name": "Artificial Intelligence Fundamentals",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/engineering_/",
+      "catalog_description": "An overview of Artificial Intelligence (AI), approaching the concept from its origins to expectations for the future. The course will focus on various AI technologies, how to build Machine Learning models, and how to apply AI tools to solve real-world problems. Some concepts that will be introduced in the course are types of AI and Machine Learning, Hacking and the IoT, AI today, and its outlook for the future.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "bme4760",
+      "interest_id": "ai_data",
+      "evidence": "applications of data science techniques",
+      "course_name": "Biomedical Data Science",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/biomedical_engineering/",
+      "catalog_description": "Covers the biomedical applications of data science techniques, which include pre-processing techniques, machine learning data analysis, and data visualization techniques.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "bsc4892",
+      "interest_id": "ai_data",
+      "evidence": "machine learning approaches",
+      "course_name": "AI in Biology",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/biological_sciences/",
+      "catalog_description": "Examines how AI has rapidly become ubiquitous in daily life and been applied to diverse areas of Biology. Focuses on machine learning approaches as well as deep learning methods, including transformers. Covers machine learning methods for tabular data, computer vision, transfer learning, natural language processing, and transformer-based architectures. Classes typically applied coding with Jupyter Notebooks on HiPerGator. Prior Python coding experience required.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "apk4720",
+      "interest_id": "ai_data",
+      "evidence": "concepts of machine learning",
+      "course_name": "Artificial Intelligence for Movement Sciences",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/applied_physiology_and_kinesiology/",
+      "catalog_description": "Apply AI technologies to the study of movement in healthy and diseased human populations. Utilize programming and data visualization while covering classical concepts of machine learning (e.g. linear regression and classification, ensemble-based algorithm, clustering, and neural networks) and modern machine learning methods for images and video processing (e.g. convolutional neural networks and transformers).",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cgn4304",
+      "interest_id": "ai_data",
+      "evidence": "machine learning state-of-the-art techniques",
+      "course_name": "Machine Learning Applications in Civil Engineering",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/civil_and_coastal_engineering/",
+      "catalog_description": "Leverage machine learning state-of-the-art techniques and tools to solve Civil Engineering problems. Apply fundamentals of data analytics and machine learning techniques to real-world tasks and gain essential knowledge and programming skills (using R) in data preprocessing, feature selection, model comparison, hyperparameter tuning, and machine-learning interpretation. Includes case studies and applications for hands-on experience.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cgn4404",
+      "interest_id": "ai_data",
+      "evidence": "data science applications",
+      "course_name": "Applied Data Science in Civil and Environmental Engineering",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/civil_and_coastal_engineering/",
+      "catalog_description": "Introduces the workflows of data science applications, covering the state-of-art techniques in data acquisition, data processing and management, analytics and modeling, and visualization. Critical application of data science concepts and techniques in complex socioeconomic and environmental contexts. Basics of problem formulation and major ethical considerations of applying data science in practice.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ema4716",
+      "interest_id": "ai_data",
+      "evidence": "machine learning and data science methods",
+      "course_name": "AI for Materials",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/materials_science_and_engineering/",
+      "catalog_description": "Application of machine learning and data science methods for questions and datasets in materials science and engineering.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "esi4610",
+      "interest_id": "ai_data",
+      "evidence": "machine learning models",
+      "course_name": "Introduction to Data Analytics",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/industrial_and_systems_engineering/",
+      "catalog_description": "Provides a basic understanding of the skills necessary for managing and analyzing data. The concepts covered include exploratory data analysis, data manipulation, data cleaning, data wrangling, and machine learning models. A basic understanding of data management with SQL is also provided. All the technical skills will be motivated by different examples involving data. Python is the programming language used.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "esi4610",
+      "interest_id": "programming_software",
+      "evidence": "Python is the programming language used",
+      "course_name": "Introduction to Data Analytics",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/industrial_and_systems_engineering/",
+      "catalog_description": "Provides a basic understanding of the skills necessary for managing and analyzing data. The concepts covered include exploratory data analysis, data manipulation, data cleaning, data wrangling, and machine learning models. A basic understanding of data management with SQL is also provided. All the technical skills will be motivated by different examples involving data. Python is the programming language used.",
+      "draft_decision": "hold_for_human",
+      "note": "Python is identified as the tool used to teach analytics and machine learning. Confirm whether students are taught enough programming to warrant a second tag."
+    },
+    {
+      "course_id": "gly4870",
+      "interest_id": "ai_data",
+      "evidence": "data science and machine learning methods",
+      "course_name": "Data Science and Machine Learning Methods in the Geosciences",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geology/",
+      "catalog_description": "An introduction to data science and machine learning methods in Python using examples in the Earth Sciences. Students will be exposed to both the theory as well as implementation considerations when conducting data science analysis in geoscience topics. This course is taught concurrently at graduate and undergraduate levels. The graduate version includes a final research project requirement, whereas the undergraduates must only complete research proposal.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "gly4870",
+      "interest_id": "programming_software",
+      "evidence": "machine learning methods in Python",
+      "course_name": "Data Science and Machine Learning Methods in the Geosciences",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geology/",
+      "catalog_description": "An introduction to data science and machine learning methods in Python using examples in the Earth Sciences. Students will be exposed to both the theory as well as implementation considerations when conducting data science analysis in geoscience topics. This course is taught concurrently at graduate and undergraduate levels. The graduate version includes a final research project requirement, whereas the undergraduates must only complete research proposal.",
+      "draft_decision": "hold_for_human",
+      "note": "The catalog mentions Python implementation of geoscience methods. Confirm whether general programming practice is a substantial learning outcome."
+    },
+    {
+      "course_id": "met4224c",
+      "interest_id": "ai_data",
+      "evidence": "Machine Learning (ML)",
+      "course_name": "Machine Learning in Meteorology",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Hands-on experiences with Machine Learning (ML) from a series of practical case-studies in meteorology. Regression, classification, clustering and retrieval, and deep learning to solve research questions by identifying potential applications of ML, selecting appropriate ML models, representing data as features to serve as input to ML models, and assessing model quality",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "pos4765",
+      "interest_id": "ai_data",
+      "evidence": "basics of data science",
+      "course_name": "Election Data Science",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/political_science/",
+      "catalog_description": "Introduction to basics of data science including programming for data analytics, file management, relational databases, visualizations, geographic information systems, and web development with application to large-scale election databases.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "jou4306",
+      "interest_id": "ai_data",
+      "evidence": "journalism and data science",
+      "course_name": "Advanced Data Journalism",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/journalism/",
+      "catalog_description": "Hands-on approach which blends journalism and data science to equip students to be a full-time data journalist. Learn to program in R to replace spreadsheets and databases with reproducible data analysis, and to clearly communicate results to peers and lay audiences.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "phc3793",
+      "interest_id": "ai_data",
+      "evidence": "Artificial Intelligence (AI)",
+      "course_name": "Higher Thinking for Healthy Humans: AI in Healthcare and Public Health",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/public_health/",
+      "catalog_description": "Covers history, foundational concepts, and methods on Artificial Intelligence (AI), focusing on public health and healthcare applications, including hands-on practice on graphical/high-level AI software. Doesn't include advanced statistical/machine learning training or programming.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "gis4123c",
+      "interest_id": "ai_data",
+      "evidence": "spatial data science",
+      "course_name": "GeoAI – Geographic Artificial Intelligence",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Integration of Geography and AI, or GeoAI—a subfield of spatial data science—provides novel approaches for addressing a variety of geospatial problems in the natural environment and our human society. Hands-on computing labs use real-world geospatial data to address AI topics such as image classification, object detection, scene segmentation, simulation and interpolation, retrieval and question answering, on-the-fly data integration, and geo-enrichment.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ids1703",
+      "interest_id": "ai_data",
+      "evidence": "artificial intelligence (AI)",
+      "course_name": "Frontiers of AI",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/biological_sciences/",
+      "catalog_description": "Explore artificial intelligence (AI) and how it is used to solve real-world problems in a wide variety of disciplines. Presentations will be from faculty who study AI technologies in science, art, medicine, business, and more, and will equip students to think about how AI can be applied to their areas of interest. Intended for students from any major/discipline, no technical experience needed.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ids3750",
+      "interest_id": "ai_data",
+      "evidence": "artificial intelligence, big data, and machine learning",
+      "course_name": "Artificial Intelligence in the Social Sciences",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/interdisciplinary_studies/",
+      "catalog_description": "Defines artificial intelligence, big data, and machine learning and discusses the distinctions between these fields. Describes the use of machine learning, search algorithms, text and image analysis, and other AI methodologies to address important social science research questions. Presents artificial intelligence applications to various social sciences disciplines and provides hands on data analysis experience of the use of AI within the social sciences.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "qmb3302",
+      "interest_id": "programming_software",
+      "evidence": "programming language Python",
+      "course_name": "Foundations of Business Analytics and Artificial Intelligence (AI)",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/information_systems/",
+      "catalog_description": "Introduces the basics of data analytics and machine learning using the powerful programming language Python. Learn Python basics, how to write programs, and how to use Python to solve real-world problems.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "lin4770c",
+      "interest_id": "programming_software",
+      "evidence": "programming in Python",
+      "course_name": "Introduction to Computational Linguistics",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/linguistics/",
+      "catalog_description": "Introduces the study of natural language from a computational perspective. Discusses both applied (engineering) and theoretical (cognitive) issues, ranging from speech and language technology to formal aspects of theoretical linguistic models. Covers a brief introduction to programming in Python, and the basics of Natural Language Processing and their applications.",
+      "draft_decision": "hold_for_human",
+      "note": "The catalog calls the programming introduction brief. Confirm how much of the course involves programming before applying a software tag."
+    },
+    {
+      "course_id": "mad2502",
+      "interest_id": "programming_software",
+      "evidence": "Python programming language",
+      "course_name": "Intro to Computational Math",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/mathematics/",
+      "catalog_description": "Introduces mathematical computation and the Python programming language. Emphasizes using mathematical algorithms to solve problems in analysis, number theory, combinatorics, algebra, linear algebra, numerical analysis, and probability.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cop2273",
+      "interest_id": "programming_software",
+      "evidence": "Python programming language",
+      "course_name": "Python Programming for Engineers",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/engineering_/",
+      "catalog_description": "Introduction for those who have little experience in programming and have been looking to obtain hands-on learning experience in the Python programming language. Encourages developing problem solving and computational thinking skills in an engineering field and emphasizes a reasonably high degree of mathematics.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cop2274",
+      "interest_id": "programming_software",
+      "evidence": "C++ programming language",
+      "course_name": "C++ Programming for Engineers",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/engineering_/",
+      "catalog_description": "Introductory course for those who have little experience in programming and have been looking to obtain a hands-on learning experience to the C++ programming language. Developing problem solving and computational thinking skills in an engineering field is encouraged in this course and emphasized with a reasonably high degree of mathematics.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "bsc2891",
+      "interest_id": "programming_software",
+      "evidence": "theory and practice of computer programming",
+      "course_name": "Python Programming for Biology",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/microbiology_and_cell_science/",
+      "catalog_description": "Discoveries in biology are driven as much by computer analysis as by laboratory work. Learn the theory and practice of computer programming with emphasis on the practical techniques and problem solving skills required to use computer programming in biological research. Taught completely online.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "bsc4452",
+      "interest_id": "programming_software",
+      "evidence": "Python scripting",
+      "course_name": "Computational Tools for Research in Biology",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/biological_sciences/",
+      "catalog_description": "Introduces computational tools for research: Linux command line, Python scripting, databases. Prepares students to conduct large-scale data analysis on high performance computing resources.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ast2730",
+      "interest_id": "programming_software",
+      "evidence": "foundations of Python",
+      "course_name": "Introduction to Python for Physical Sciences",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/astronomy_and_astrophysics/",
+      "catalog_description": "Learn syntax, capabilities, and foundations of Python and basic numerical methods to address physical problems with a computational approach. Covers basics of dataset manipulation, algorithm development, and plotting.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "gis4102c",
+      "interest_id": "programming_software",
+      "evidence": "basic programming concepts",
+      "course_name": "GIS Programming",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Introduces basic programming concepts; instruction in popular programming languages for geospatial processing, applications, and modeling in ArcGIS environment.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "gis4124",
+      "interest_id": "programming_software",
+      "evidence": "data analysis using programming",
+      "course_name": "Geocomputation using R Programming",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Introduction to geodata analysis using programming. Broad introduction to the programming language as well as applied spatial data analysis. Facilitates students’ use of programming to analyze data of their own choosing on a final project. Code sharing and re-use is highly emphasized, as is collaboration.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "met3753",
+      "interest_id": "programming_software",
+      "evidence": "Python programming language",
+      "course_name": "Pragmatic Python for Weather",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Provides a fundamental understanding of the Python programming language with a core focus on ingesting, displaying, and analyzing observational meteorological data and numerical weather model data.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "spm3703",
+      "interest_id": "programming_software",
+      "evidence": "R programming language",
+      "course_name": "Sport Performance Analytics",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/sport-management/",
+      "catalog_description": "Introduces sport analytics with a strong emphasis on performance analytics. Through theoretical principles and hands-on practical experience utilizing the R programming language, students will acquire the skills and knowledge required to analyze sport performance data and leverage these insights to comprehend athletic performance. Learn how to make data-informed decisions that directly impact sport management strategies and overall performance in the sports world.",
+      "draft_decision": "hold_for_human",
+      "note": "R is used for hands-on sports performance analysis. Confirm whether the course teaches programming beyond applying existing methods."
+    },
+    {
+      "course_id": "cgs3065",
+      "interest_id": "politics_law",
+      "evidence": "the law, and the risks of computer-based technology",
+      "course_name": "Legal and Social Issues in Computing",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/computer_and_information_science_and_engineering/",
+      "catalog_description": "Explores the history, the myth, the ethics, the law, and the risks of computer-based technology in modern society. Emphasizes critical analysis of hypotheticals and case studies. Published material is supplemented with online references.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "amh3558",
+      "interest_id": "politics_law",
+      "evidence": "American legal development",
+      "course_name": "United States Legal History",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/history/",
+      "catalog_description": "Nontechnical survey of American legal development from its English common law origins to the present.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ant4273",
+      "interest_id": "politics_law",
+      "evidence": "legal systems",
+      "course_name": "Anthropology of Law",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/anthropology/",
+      "catalog_description": "Cross-culturally examines legal systems with a focus on the interrelationship of law with culture, society, economics, and politics.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "aeb4123",
+      "interest_id": "politics_law",
+      "evidence": "Legal aspects of agricultural rights",
+      "course_name": "Agricultural and Natural Resource Law",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/food_and_resource_economics/",
+      "catalog_description": "Legal aspects of agricultural rights, responsibilities, and problems. Topics include agricultural estate and income taxation, zoning, and land use planning, Capper-Volstead Act, international agricultural agreements, agricultural labor, and consumer protection.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "adv3420",
+      "interest_id": "health_medicine",
+      "evidence": "communication plays in health care delivery",
+      "course_name": "Health Communication",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/advertising/",
+      "catalog_description": "Overview of health communication in research, industry, and practice. Explore and better understand the role communication plays in health care delivery, health promotion, disease prevention, environmental and risk communication, media and mass communication, and technology.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "com4022",
+      "interest_id": "health_medicine",
+      "evidence": "communication in the contexts of healthcare",
+      "course_name": "Health Communication",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/dial_center_for_written_and_oral_communication/",
+      "catalog_description": "Surveys theory, research, and practice of communication in the contexts of healthcare and health promotion.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ecp3530",
+      "interest_id": "health_medicine",
+      "evidence": "health care markets",
+      "course_name": "Health Care Economics",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/economics/",
+      "catalog_description": "Analysis of health care markets, employing efficiency and equity criteria. Evaluation of current health care policies and their effects on cost, access and quality. Topics covered include the production of and demand for health and medical care; information asymmetrics between patients, doctors, and payers; health insurance coverage; the effects of managed care (including HMOs) on competition, efficiency, and quality; training and practice of physicians; hospitals; prescription drug pricing; government regulations; Medicare and Medicaid; health care reform.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "gis3420c",
+      "interest_id": "health_medicine",
+      "evidence": "health and healthcare issues",
+      "course_name": "GIS Models for Public Health",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/geography/",
+      "catalog_description": "Focuses on the design of GIS-based models to address health and healthcare issues. Topics include a conceptual framework, landscape epidemiology models, disease diffusion models, health accessibility, human health behavior and location-allocation of health services. Laboratory section provides hands-on experience applying these models with GIS tools.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "bsc3307c",
+      "interest_id": "environment_agriculture",
+      "evidence": "Climate change and its impacts",
+      "course_name": "Climate Change Biology",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/biological_sciences/",
+      "catalog_description": "Climate change and its impacts on biological communities, feedbacks from the biosphere to the climate system and human impacts on the carbon cycle. Emphasis on the response of vegetation to climate change and rising atmospheric CO2 concentrations and the role of terrestrial ecosystems in regulating climate via the carbon cycle.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "eco2310",
+      "interest_id": "environment_agriculture",
+      "evidence": "issues of environmental sustainability",
+      "course_name": "Economics of Sustainability",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/economics/",
+      "catalog_description": "Examines issues of environmental sustainability from an economic perspective. Discusses economic treatment of renewable and nonrenewable resources, land constraints, and global climate change. Identifies potential policy solutions grounded in economic theory.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "cgn3510",
+      "interest_id": "environment_agriculture",
+      "evidence": "principles of sustainability",
+      "course_name": "Introduction to Sustainable Engineering",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/civil_and_coastal_engineering/",
+      "catalog_description": "Overview of the principles of sustainability as they relate to civil and environmental engineering issues. Discussions and projects facilitate a basic understanding of the production-consumption model and life cycle assessment.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "amh2631",
+      "interest_id": "environment_agriculture",
+      "evidence": "history of sustainability",
+      "course_name": "History of Sustainability",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/history/",
+      "catalog_description": "Explores the history of sustainability as an idea and practice in the US from the time of European settlement to the near present.",
+      "draft_decision": "recommend_accept"
+    },
+    {
+      "course_id": "ant2402",
+      "interest_id": "environment_agriculture",
+      "evidence": "sustainability concept",
+      "course_name": "Anthropology of Sustainability",
+      "source_url": "https://catalog.ufl.edu/UGRD/courses/anthropology/",
+      "catalog_description": "Application of the sustainability concept to the study of human interactions with the biophysical environment across space and time. Focuses on human perceptions of and interactions with their biotic surroundings and the myriad linkages between biological, cultural and linguistic diversity.",
+      "draft_decision": "recommend_accept"
+    }
+  ]
+}
