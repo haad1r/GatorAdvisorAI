@@ -1,4 +1,5 @@
 import type {
+  AdvisorReply,
   ApiRequest,
   ApiResult,
   ChatMessage,
@@ -87,6 +88,10 @@ export function createApiClient(transport: Transport) {
       call<ChatMessage[]>({ method: "GET", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages` }),
     sendMessage: (conversationId: string, content: string) =>
       call<ChatMessage>({ method: "POST", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages`, body: { content } }),
+
+    /** Saves the question and the advisor's answer to it (#10). */
+    askAdvisor: (conversationId: string, content: string) =>
+      call<AdvisorReply>({ method: "POST", path: `/api/conversations/${encodeURIComponent(conversationId)}/reply`, body: { content } }),
 
     /** #21 /courses. Provisional shape (ours). */
     getCourses: (filters: CourseFilters = {}) =>

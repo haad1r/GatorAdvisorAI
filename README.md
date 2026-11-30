@@ -60,8 +60,8 @@ Deterministic grounding verification with a safe conversational fallback mode.
 - **Backtracking search** for schedule generation, plus **multi-factor ranking** for recommendations
 - **ML recommendation model** that matches interest-survey results to course content and blends in professor ratings
 - **Transcript parser** that extracts completed courses from an uploaded transcript
-- **AI layer** (Gemini, with OpenAI as fallback) that generates natural-language explanations of what the engines already computed
-- **Grounding technique:** A "Fact Pack" of pre-verified data points is injected into the prompt. A post-generation validator then checks every claim in the AI's answer against that data before showing it to the student, to avoid hallucination.
+- **AI layer** (Gemini, with OpenAI as fallback) that picks which of the engines' results answer a student's question
+- **Grounding technique:** A "Fact Pack" of pre-verified data points is injected into the prompt. The model returns only the ids of the facts that answer the question, and the app shows the engines' own text for them, so no model-written academic statement reaches the student.
 - **Stack:** Next.js (full-stack React), Supabase (managed PostgreSQL) with Prisma as the ORM layer, Clerk for authentication, and Python for the ML service
 
 ---
@@ -87,7 +87,7 @@ gatoradvisor-ai/
 ├── lib/
 │   ├── engines/        # Audit, scheduler, ranking
 │   ├── transcript/     # Transcript parser
-│   ├── ai/             # Gemini/OpenAI, Fact Pack, validator
+│   ├── ai/             # Gemini/OpenAI, Fact Pack, fact selection
 │   └── db/             # Prisma client and queries
 ├── prisma/             # Database schema and seed data
 ├── ml/                 # Python recommendation service
@@ -127,13 +127,13 @@ The app is a standard Next.js server (Node runtime).
    - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server only)
    - `NEXT_PUBLIC_API_MOCKS=false`, `NEXT_PUBLIC_API_LIVE=` (empty)
-   - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits
+   - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits, and `GEMINI_API_KEY` for the AI advisor ([docs/advisor/setup.md](docs/advisor/setup.md))
    `NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
 2. **Clerk:** add the deployed URL to the Clerk app's allowed origins and redirect URLs.
 3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied.
 4. **Data files:** the API reads `data/` at run time; `next.config.ts` already includes those files and the PDF worker. The build warns that `lib/engines/catalog/load.ts` makes it trace the whole project, which makes server bundles larger; watch the function size limit.
 
-**Known gaps before a public launch:** sign-up is not yet restricted to `@ufl.edu`, the Recommendations and Advisor screens are not built, and there is no source for class meeting times or a credit limit.
+**Known gaps before a public launch:** sign-up is not yet restricted to `@ufl.edu`, the Recommendations screen is not built, and there is no source for class meeting times or a credit limit.
 
 **Never commit `.env.local`, API keys, or real student transcripts.**
 
