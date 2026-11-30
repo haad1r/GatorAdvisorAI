@@ -1,0 +1,87 @@
+import { expect, test } from "@playwright/test"
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/schedule/build?mock=off")
+})
+
+test("the week calendar links to the builder", async ({ page }) => {
+  await page.goto("/schedule?mock=off")
+  await page.getByRole("link", { name: "Build schedules" }).click()
+  await expect(page.getByRole("heading", { name: "Build and compare schedules" })).toBeVisible()
+})
+
+test("a new schedule gets a class, a meeting time and a blocked time, and saves", async ({ page }) => {
+  await expect(page.getByText("No schedules for Spring 2027 yet")).toBeVisible()
+  await page.getByRole("button", { name: "New schedule" }).click()
+  await expect(page.getByLabel("Schedule name")).toHaveValue("Schedule 1")
+  await expect(page.getByText("Primary: shown on your week calendar")).toBeVisible()
+
+  await page.getByLabel("Course code or title").fill("cop3502")
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
+  await expect(page.getByText("Best-rated first. Ratings come from RateMyProfessors")).toBeVisible()
+  await expect(page.getByRole("list", { name: "COP 3502C sections in Spring 2027" }).getByText(/on RateMyProfessors|No RateMyProfessors match/).first()).toBeVisible()
+  await page.getByRole("button", { name: /Add section 128O/ }).click()
+  const card = page.getByRole("group", { name: "COP 3502C section 128O" })
+  await expect(card).toBeVisible()
+  await expect(card.getByRole("link", { name: /RateMyProfessors for/ }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: /Added: section 128O/ })).toBeDisabled()
+
+  await page.getByRole("button", { name: "Add meeting time for COP 3502C" }).click()
+  await page.locator("#sections\\.0\\.meetings\\.0\\.day").selectOption("MON")
+  await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("11:30")
+  await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:40")
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByRole("link", { name: /COP 3502C lecture 1 end: End after the start time/ })).toBeVisible()
+
+  await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("10:40")
+  await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("11:30")
+  await page.getByRole("button", { name: "Add blocked time" }).click()
+  await page.getByLabel("What").fill("Work")
+  await page.getByLabel("From").fill("13:00")
+  await page.getByLabel("Until").fill("17:00")
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /Schedule 1.*1 class · 4 credits/ })).toBeVisible()
+})
+
+test("duplicating, comparing and changing the primary schedule", async ({ page }) => {
+  await page.getByLabel("Term").selectOption("2268")
+  await expect(page.getByRole("button", { name: /My schedule \(primary\)/ })).toBeVisible()
+  await expect(page.getByRole("group", { name: "PHY 2048 section 2468" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Duplicate" }).click()
+  await expect(page.getByLabel("Schedule name")).toHaveValue("Copy of My schedule")
+  await page.getByRole("button", { name: "Remove PHI 1680" }).click()
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+
+  const compare = page.getByRole("region", { name: "Compare schedules" })
+  await expect(compare.getByRole("row", { name: /Classes only in this one/ })).toContainText("PHI 1680")
+  await expect(compare.getByRole("row", { name: /Instructors \(RateMyProfessors quality\)/ })).toContainText("COT 3100: Alireza Entezari")
+
+  await page.getByRole("button", { name: "Make primary" }).click()
+  await expect(page.getByRole("button", { name: /Copy of My schedule \(primary\)/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^My schedule\b(?!.*primary)/ })).toBeVisible()
+
+  await page.getByRole("button", { name: "Delete" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete schedule" }).click()
+  await expect(page.getByRole("button", { name: /My schedule \(primary\)/ })).toBeVisible()
+  await expect(compare).toBeHidden()
+})
+
+test("switching schedules waits for unsaved changes", async ({ page }) => {
+  await page.getByLabel("Term").selectOption("2268")
+  await page.getByLabel("Schedule name").fill("Renamed")
+  await expect(page.getByText("Save or discard your changes to switch schedules.")).toBeVisible()
+  await expect(page.getByLabel("Term")).toBeDisabled()
+  await page.getByRole("button", { name: "Discard changes" }).click()
+  await expect(page.getByLabel("Term")).toBeEnabled()
+})
+
+test("the builder fits a phone screen", async ({ page }) => {
+  await page.getByLabel("Term").selectOption("2268")
+  await expect(page.getByRole("group", { name: "COT 3100 section 1096" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})

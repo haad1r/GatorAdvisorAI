@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { FileTextIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -27,8 +27,9 @@ import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow, ImportDocu
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { COURSE_CODE, GRADES, mergeImport, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
+import { COURSE_CODE, GRADES, NOT_LISTED, confirmAll, hasSchool, isUpcomingTerm, mergeImport, withSchool, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
+import { todayInGainesville } from "@/lib/schedule"
 
 export const IMPORT_COPY = {
   uploadTitle: "Import your degree audit or transcript",
@@ -95,6 +96,10 @@ export function ImportView() {
   )
 }
 
+function formatSize(bytes: number) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
 function UploadSection({ onImported }: { onImported: (preview: ImportPreview) => MergeSummary }) {
   const api = useApi()
   const [kind, setKind] = React.useState<ImportDocument>("degree_audit")
@@ -103,6 +108,14 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
   const [error, setError] = React.useState<ApiError | null>(null)
   const [result, setResult] = React.useState<{ summary: MergeSummary; warnings: string[] } | null>(null)
   const fileError = error?.fieldErrors?.file?.[0]
+  const inputRef = React.useRef<HTMLInputElement>(null)
+
+  function pick(next: File | null) {
+    setFile(next)
+    setError(null)
+    // Clearing the input lets the same file be picked again after Remove.
+    if (!next && inputRef.current) inputRef.current.value = ""
+  }
 
   async function upload(e: React.FormEvent) {
     e.preventDefault()
@@ -114,6 +127,7 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
     setPending(false)
     if (!response.ok) return setError(response.error)
     setResult({ summary: onImported(response.data), warnings: response.data.warnings })
+    pick(null)
   }
 
   return (
@@ -138,15 +152,37 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
         </fieldset>
         <FormField id="import-file" label="PDF file" description="Up to 5 MB" error={fileError}>
           {(p) => (
-            <Input
-              {...p}
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-                setError(null)
-              }}
-            />
+            /* The browser's own "Choose File" control stays hidden; these buttons open it. */
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                {...p}
+                ref={inputRef}
+                type="file"
+                tabIndex={-1}
+                className="sr-only"
+                accept="application/pdf,.pdf"
+                onChange={(e) => pick(e.target.files?.[0] ?? null)}
+              />
+              {file ? (
+                <>
+                  <span className="flex min-w-0 items-center gap-2 text-sm">
+                    <FileTextIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate font-medium">{file.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatSize(file.size)}</span>
+                  </span>
+                  <Button type="button" variant="outline" className="h-10" aria-describedby={p["aria-describedby"]} onClick={() => inputRef.current?.click()}>
+                    Change file
+                  </Button>
+                  <Button type="button" variant="ghost" className="h-10" onClick={() => pick(null)}>
+                    Remove<span className="sr-only"> {file.name}</span>
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" variant="outline" className="h-10" aria-describedby={p["aria-describedby"]} onClick={() => inputRef.current?.click()}>
+                  Choose PDF
+                </Button>
+              )}
+            </div>
           )}
         </FormField>
         <SubmitButton pending={pending} pendingLabel="Reading…" className="self-start">
@@ -196,7 +232,9 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
   const [pending, setPending] = React.useState(false)
   const [confirming, setConfirming] = React.useState(false)
   const [announce, setAnnounce] = React.useState("")
+  const [filled, setFilled] = React.useState<{ school: string; count: number } | null>(null)
   const addRef = React.useRef<HTMLButtonElement>(null)
+  const [lastSchool, setLastSchool] = React.useState<string | null>(null)
 
   const { rows } = draft
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
@@ -221,6 +259,22 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     clearErrors(Object.keys(patch).map((f) => key(i, f)))
     touch()
   }
+
+  /** Degree audits don't name the school, so the first one typed fills every other non-UF course still missing one. */
+  function fillSchool(i: number) {
+    const school = rows[i].institution?.trim()
+    if (!school || school === NOT_LISTED) return
+    setLastSchool(school)
+    const blanks = rows.flatMap((r, j) => (j !== i && r.source !== "uf" && !hasSchool(r) ? [j] : []))
+    setDraft((d) => ({ ...d, rows: d.rows.map((r, j) => (j === i ? withSchool(r, r.institution ?? school) : blanks.includes(j) ? withSchool(r, school) : r)) }))
+    if (!blanks.length) return
+    clearErrors(blanks.map((j) => key(j, "institution")))
+    setFilled({ school, count: blanks.length })
+    setAnnounce(`Filled in ${school} for ${blanks.length} other ${blanks.length === 1 ? "course" : "courses"}. Change any that came from a different school.`)
+    touch()
+  }
+
+  const knownSchool = lastSchool ?? rows.find((r) => r.source !== "uf" && hasSchool(r))?.institution?.trim() ?? null
 
   function blurCode(i: number) {
     const code = normalizeCourseCode(rows[i].courseCode)
@@ -332,14 +386,38 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     <>
     <UploadSection onImported={imported} />
     <section aria-labelledby="import-courses" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
-          Courses you&apos;ve taken
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "course" : "courses"}
-          {toReview > 0 ? ` · ${toReview} to review` : ""}
-        </p>
+      {/* Pinned under the top bar (h-16, lg:h-20) so saving is always in reach on a long list. */}
+      <div className="sticky top-16 z-30 -mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-2 py-3 backdrop-blur lg:top-20">
+        <div className="flex min-w-0 flex-col">
+          <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
+            Courses you&apos;ve taken
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {rows.length} {rows.length === 1 ? "course" : "courses"}
+            {toReview > 0 ? ` · ${toReview} to review` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm" aria-live="polite">
+            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : ""}
+          </p>
+          {toReview > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setDraft((d) => confirmAll(d))
+                setAnnounce(`Marked ${toReview} as correct. Not saved yet.`)
+                touch()
+              }}
+            >
+              Mark all {toReview} as correct
+            </Button>
+          )}
+          <Button onClick={review} disabled={!dirty || pending}>
+            Review and save
+          </Button>
+        </div>
       </div>
 
       {save.kind === "stale" && (
@@ -360,6 +438,12 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         </div>
       )}
       <FormErrorSummary state={form} labels={labels} />
+      {filled && (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+          Filled in <span className="font-medium">{filled.school}</span> as the school for {filled.count} other{" "}
+          {filled.count === 1 ? "course" : "courses"} that had none. Change any that came from a different school.
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState title="No courses yet" description="Import your degree audit or transcript, or add courses by hand." />
@@ -367,7 +451,16 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         <ul className="flex flex-col gap-3">
           {rows.map((r, i) => (
             <li key={r.id}>
-              <RowEditor row={r} index={i} form={form} onChange={(p) => update(i, p)} onBlurCode={() => blurCode(i)} onRemove={() => remove(i)} />
+              <RowEditor
+                row={r}
+                index={i}
+                form={form}
+                knownSchool={knownSchool}
+                onChange={(p) => update(i, p)}
+                onBlurCode={() => blurCode(i)}
+                onBlurSchool={() => fillSchool(i)}
+                onRemove={() => remove(i)}
+              />
             </li>
           ))}
         </ul>
@@ -412,19 +505,11 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         {announce}
       </p>
 
-      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <Button ref={addRef} variant="outline" onClick={add} className="self-start">
+      <div className="border-t border-border pt-4">
+        <Button ref={addRef} variant="outline" onClick={add}>
           <PlusIcon aria-hidden="true" />
           Add course
         </Button>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm" aria-live="polite">
-            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : ""}
-          </p>
-          <Button onClick={review} disabled={!dirty || pending}>
-            Review and save
-          </Button>
-        </div>
       </div>
 
       <Dialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
@@ -478,19 +563,25 @@ function RowEditor({
   row,
   index: i,
   form,
+  knownSchool,
   onChange,
   onBlurCode,
+  onBlurSchool,
   onRemove,
 }: {
   row: CourseworkRow
   index: number
   form: FormState
+  /** The school already entered on another course, offered when this one becomes non-UF. */
+  knownSchool: string | null
   onChange: (patch: Partial<CourseworkRow>) => void
   onBlurCode: () => void
+  onBlurSchool: () => void
   onRemove: () => void
 }) {
   const review = row.reviewStatus === "needs-review"
   const inProgress = row.status === "in_progress"
+  const upcoming = inProgress && !!row.term && isUpcomingTerm(row.term, todayInGainesville())
   const name = row.courseCode ? formatCourseCode(row.courseCode) : "new course"
   return (
     <fieldset className={review ? "rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-4" : "rounded-xl border border-border bg-card p-4"}>
@@ -504,7 +595,7 @@ function RowEditor({
         {row.originalLabel && <span className="text-xs text-muted-foreground">· listed as “{row.originalLabel}”</span>}
         <div className="ml-auto flex items-center gap-1">
           {review && (
-            <Button variant="ghost" size="sm" onClick={() => onChange({ reviewStatus: "confirmed" })}>
+            <Button variant="ghost" size="sm" onClick={() => onChange({ reviewStatus: "confirmed", reviewNotes: undefined })}>
               Mark as correct<span className="sr-only"> for {name}</span>
             </Button>
           )}
@@ -514,6 +605,13 @@ function RowEditor({
           </Button>
         </div>
       </div>
+      {review && row.reviewNotes && row.reviewNotes.length > 0 && (
+        <ul className="-mt-1 mb-3 list-disc pl-5 text-sm">
+          {row.reviewNotes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <FormField id={key(i, "courseCode")} label={FIELD_LABEL.courseCode} error={fieldError(form, key(i, "courseCode"))} required>
           {(p) => (
@@ -527,7 +625,7 @@ function RowEditor({
               value={row.source}
               onChange={(e) => {
                 const source = e.target.value as CourseworkRow["source"]
-                onChange({ source, institution: source === "uf" ? null : row.institution })
+                onChange({ source, institution: source === "uf" ? null : row.institution || knownSchool })
               }}>
               {(Object.keys(SOURCE_LABEL) as CourseworkRow["source"][]).map((s) => (
                 <option key={s} value={s}>
@@ -539,7 +637,16 @@ function RowEditor({
         </FormField>
         {row.source !== "uf" && (
           <FormField id={key(i, "institution")} label={FIELD_LABEL.institution} error={fieldError(form, key(i, "institution"))} required>
-            {(p) => <Input {...p} value={row.institution ?? ""} placeholder="e.g. Santa Fe College" onChange={(e) => onChange({ institution: e.target.value })} />}
+            {(p) => (
+              /* "Not listed" is only a hint, so typing doesn't mean deleting it first; an empty field keeps it. */
+              <Input
+                {...p}
+                value={row.institution === NOT_LISTED ? "" : (row.institution ?? "")}
+                placeholder={row.institution === NOT_LISTED ? NOT_LISTED : "e.g. Santa Fe College"}
+                onChange={(e) => onChange({ institution: e.target.value || (row.institution === NOT_LISTED || row.enteredVia === "import" ? NOT_LISTED : "") })}
+                onBlur={onBlurSchool}
+              />
+            )}
           </FormField>
         )}
         <FormField
@@ -581,8 +688,10 @@ function RowEditor({
           checked={inProgress}
           onChange={(e) => onChange(e.target.checked ? { status: "in_progress", grade: null } : { status: "completed" })}
         />
-        I&apos;m taking this now (in progress)<span className="sr-only">: {name}</span>
+        {upcoming ? `Registered for ${row.term} (not finished yet)` : "I'm taking this now (in progress)"}
+        <span className="sr-only">: {name}</span>
       </label>
+      {upcoming && <p className="pl-6 text-sm text-muted-foreground">Counts toward your audit once {row.term} starts.</p>}
     </fieldset>
   )
 }

@@ -51,6 +51,10 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       dismissed: await import("../../app/api/recommendations/dismissed/route"),
       conversations: await import("../../app/api/conversations/route"),
       messages: await import("../../app/api/conversations/[id]/messages/route"),
+      schedules: await import("../../app/api/schedules/route"),
+      oneSchedule: await import("../../app/api/schedules/[id]/route"),
+      primary: await import("../../app/api/schedules/[id]/primary/route"),
+      survey: await import("../../app/api/survey/route"),
     }
   }
   let api: Awaited<ReturnType<typeof load>>
@@ -90,8 +94,10 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       api.events.POST(request("/api/recommendations/events", "POST", {})),
       api.dismissed.GET(),
       api.conversations.GET(),
+      api.schedules.GET(request("/api/schedules")),
+      api.survey.GET(),
     ])
-    expect(responses.map((r) => r.status)).toEqual(Array(12).fill(401))
+    expect(responses.map((r) => r.status)).toEqual(Array(14).fill(401))
   })
 
   it("shows student B nothing of student A's", async () => {
@@ -154,6 +160,65 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect(await (await api.messages.GET(request("/api/x"), thread(conversationId))).json()).toHaveLength(1)
     expect(await (await api.dismissed.GET()).json()).toEqual({ courseCodes: ["STA2023"] })
     expect((await (await api.eligibility.GET(request("/api/x"), thread("cop3502c"))).json()).taken).toBe("passed")
+  }, 60_000)
+
+  it("keeps A's built schedules from B", async () => {
+    const offered = await api.db().schema("catalog").from("sections").select("class_number, course_id").eq("term", "2271").limit(1).single()
+    expect(offered.error).toBeNull()
+    as(A)
+    const mine = (await (await api.schedules.GET(request("/api/schedules?term=2271"))).json()).schedules[0]
+    const save = {
+      version: mine.version,
+      name: "Plan A",
+      sections: [{ classNumber: offered.data!.class_number, meetings: [{ kind: "lecture", day: "MON", start: "10:40", end: "11:30", examDate: null, location: null, online: false }] }],
+      blocks: [{ label: "Work", day: "TUE", start: "13:00", end: "17:00" }],
+    }
+    const saved = await api.oneSchedule.PUT(request("/api/x", "PUT", save), thread(mine.id))
+    expect(saved.status).toBe(200)
+
+    as(B)
+    expect((await (await api.schedules.GET(request("/api/schedules?term=2271"))).json()).schedules).toEqual([])
+    expect((await api.oneSchedule.PUT(request("/api/x", "PUT", { ...save, version: mine.version + 1 }), thread(mine.id))).status).toBe(404)
+    expect((await api.oneSchedule.DELETE(request("/api/x", "DELETE"), thread(mine.id))).status).toBe(404)
+    expect((await api.primary.POST(request("/api/x", "POST"), thread(mine.id))).status).toBe(404)
+    expect((await api.schedules.POST(request("/api/schedules", "POST", { term: "2271", name: "Copy", copyFrom: mine.id }))).status).toBe(404)
+    const own = await api.schedules.POST(request("/api/schedules", "POST", { term: "2271", name: "B's" }))
+    expect(own.status).toBe(201)
+    expect((await own.json()).isPrimary).toBe(true)
+
+    as(A)
+    const after = (await (await api.schedules.GET(request("/api/schedules?term=2271"))).json()).schedules
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ name: "Plan A", isPrimary: true, version: mine.version + 1, blocks: [{ label: "Work" }] })
+    expect(after[0].sections[0].courseCode).toBe(offered.data!.course_id.toUpperCase())
+    expect((await api.oneSchedule.PUT(request("/api/x", "PUT", save), thread(mine.id))).status).toBe(409)
+    const week = await (await api.schedule.GET(request("/api/schedule?week=2027-02-15"))).json()
+    expect(week.meetings).toHaveLength(1)
+  }, 60_000)
+
+  it("keeps A's survey answers from B", async () => {
+    const survey = {
+      surveyVersion: "survey_v1",
+      interestListVersion: "interests_v1",
+      submittedAt: "1999-01-01T00:00:00.000Z",
+      answers: [
+        { questionId: "interests", status: "answered", value: ["ai"] },
+        { questionId: "lower_interest_topics", status: "skipped", value: null },
+        { questionId: "major_scope", status: "answered", value: "mostly_major" },
+        { questionId: "course_level", status: "skipped", value: null },
+        { questionId: "requirement_progress", status: "skipped", value: null },
+        { questionId: "exploration_mode", status: "hidden", value: null },
+      ],
+    }
+    as(A)
+    const saved = await api.survey.POST(request("/api/survey", "POST", survey))
+    expect(saved.status).toBe(201)
+    // The server's clock, never the browser's.
+    expect((await saved.json()).submittedAt).not.toBe(survey.submittedAt)
+    as(B)
+    expect(await (await api.survey.GET()).json()).toBeNull()
+    as(A)
+    expect((await (await api.survey.GET()).json()).answers[0]).toEqual({ questionId: "interests", status: "answered", value: ["ai"] })
   }, 60_000)
 
   it("deletes only the student who asked, and nothing can bring the data back", async () => {

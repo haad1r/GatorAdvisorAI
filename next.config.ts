@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The signed-in e2e server builds into its own folder, so its live-API build never mixes with the mocked one.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Dev-only "N" button; bottom-left covered the sidebar's account button.
   devIndicators: { position: "bottom-right" },
   // pdfjs loads its worker file at run time, so it must stay an ordinary Node package.

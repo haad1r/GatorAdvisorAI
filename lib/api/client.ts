@@ -22,6 +22,10 @@ import type {
   WeekSchedule,
   Profile,
   ProgramList,
+  SavedSchedule,
+  ScheduleCreate,
+  ScheduleList,
+  ScheduleSave,
   SurveySubmission,
   TrackingResult,
   Transport,
@@ -106,6 +110,16 @@ export function createApiClient(transport: Transport) {
     /** weekStart is the Monday, "YYYY-MM-DD". */
     getSchedule: (weekStart: string) =>
       call<WeekSchedule>({ method: "GET", path: `/api/schedule?week=${encodeURIComponent(weekStart)}` }),
+
+    /** Saved schedules for a term ("2271"); without one, the latest open term. */
+    getSchedules: (term?: string) => call<ScheduleList>({ method: "GET", path: `/api/schedules${toQuery({ term })}` }),
+    createSchedule: (create: ScheduleCreate) => call<SavedSchedule>({ method: "POST", path: "/api/schedules", body: create }),
+    /** Replaces the whole schedule; a stale `version` comes back as STALE_WRITE. */
+    saveSchedule: (id: string, save: ScheduleSave) =>
+      call<SavedSchedule>({ method: "PUT", path: `/api/schedules/${encodeURIComponent(id)}`, body: save }),
+    deleteSchedule: (id: string) => call<ScheduleList>({ method: "DELETE", path: `/api/schedules/${encodeURIComponent(id)}` }),
+    makePrimarySchedule: (id: string) =>
+      call<ScheduleList>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/primary` }),
   }
 }
 

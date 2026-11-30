@@ -8,7 +8,7 @@ export async function requireUser(): Promise<{ userId: string } | { response: Re
   return userId ? { userId } : { response: fail("UNAUTHENTICATED", "Sign in to continue.") }
 }
 
-type DbError = { code?: string; message?: string } | null | undefined
+export type DbError = { code?: string; message?: string } | null | undefined
 
 /**
  * A Postgres error as the API error the client understands. P0409 is raised by

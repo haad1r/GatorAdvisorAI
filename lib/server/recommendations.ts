@@ -1,6 +1,5 @@
 import "server-only"
 import { randomUUID } from "node:crypto"
-import { db } from "@/lib/server/db"
 import { getEngine } from "@/lib/server/engine"
 import { prepareRecord, type RecordInput } from "@/lib/server/academic-record"
 import { termName } from "@/lib/server/audit-view"
@@ -8,6 +7,7 @@ import { loadRecordInput } from "@/lib/server/record"
 import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
+import { latestSurvey } from "@/lib/server/survey"
 import { surveyForScoring } from "@/lib/engines/recommendations/inputs"
 import { recommendCourses } from "@/lib/engines/recommendations/pipeline"
 import { SCORING_VERSION, type Survey, type Tag } from "@/lib/engines/recommendations/scoring"
@@ -31,28 +31,15 @@ const COURSE_TAGS: Readonly<Record<string, Tag[]>> = {}
 const TAG_VERSION: string | null = null
 
 type Answers = { status: RecommendationList["survey"]; survey: Survey }
-type SurveyRow = { survey_version: string; interest_list_version: string; answers: unknown; submitted_at: string }
 
 /** The newest saved answers. Answers that fail validation are ignored, and said to be. */
-async function latestSurvey(userId: string): Promise<Answers | { response: Response }> {
-  const { data, error } = await db()
-    .from("survey_submissions")
-    .select("survey_version, interest_list_version, answers, submitted_at")
-    .eq("user_id", userId)
-    .order("submitted_at", { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) return { response: dbError(error, "We couldn't load your interest survey.") }
-  if (!data) return { status: "none", survey: {} }
-  const row = data as SurveyRow
+async function savedAnswers(userId: string): Promise<Answers | { response: Response }> {
+  const result = await latestSurvey(userId)
+  if ("error" in result) return { response: dbError(result.error, "We couldn't load your interest survey.") }
+  if (!result.survey) return { status: "none", survey: {} }
   try {
-    const survey = surveyForScoring({
-      surveyVersion: row.survey_version,
-      interestListVersion: row.interest_list_version,
-      submittedAt: row.submitted_at,
-      answers: row.answers,
-    })
-    return { status: "used", survey }
+    // /api/survey only checks the shape, so an option that doesn't exist can be stored.
+    return { status: "used", survey: surveyForScoring(result.survey) }
   } catch {
     return { status: "unreadable", survey: {} }
   }
@@ -61,7 +48,7 @@ async function latestSurvey(userId: string): Promise<Answers | { response: Respo
 export async function recommendationsResponse(userId: string): Promise<{ data: RecommendationList } | { response: Response }> {
   const loaded = await loadRecordInput(userId)
   if ("response" in loaded) return loaded
-  const answers = await latestSurvey(userId)
+  const answers = await savedAnswers(userId)
   if ("response" in answers) return answers
   // A failed read must not bring dismissed courses back.
   const dismissed = await dismissedCourses(userId)
