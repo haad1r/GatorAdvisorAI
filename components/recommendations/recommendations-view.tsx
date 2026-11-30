@@ -300,12 +300,15 @@ function Card({
         <Button
           variant="outline"
           className="h-10"
-          aria-label={`Add ${code} to your plan for ${list.targetTerm}`}
           disabled={planned?.kind === "adding" || planned?.kind === "added"}
           onClick={addToPlan}
         >
           <PlusIcon aria-hidden="true" />
           {planned?.kind === "added" ? "In your plan" : planned?.kind === "adding" ? "Adding…" : "Add to plan"}
+          <span className="sr-only">
+            {" "}
+            {code} for {list.targetTerm}
+          </span>
         </Button>
       </div>
       <p role="status" className="text-sm empty:hidden">
