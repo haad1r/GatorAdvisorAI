@@ -30,6 +30,7 @@ import { errorState, fieldError, hasErrors, initialFormState, type FormState } f
 import { COURSE_CODE, GRADES, NOT_LISTED, confirmAll, hasSchool, isUpcomingTerm, mergeImport, withSchool, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 import { todayInGainesville } from "@/lib/schedule"
+import { MAX_BYTES, TOO_BIG } from "@/lib/pdf-limit"
 
 export const IMPORT_COPY = {
   uploadTitle: "Import your degree audit or transcript",
@@ -121,6 +122,8 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
     e.preventDefault()
     setResult(null)
     if (!file) return setError({ code: "VALIDATION_ERROR", message: "Choose a PDF to upload.", fieldErrors: { file: ["Choose a PDF to upload."] } })
+    // Checked here too: the host refuses a much bigger request before the app can explain.
+    if (file.size > MAX_BYTES) return setError({ code: "VALIDATION_ERROR", message: TOO_BIG, fieldErrors: { file: [TOO_BIG] } })
     setError(null)
     setPending(true)
     const response = await api.parseImport(file, kind)
@@ -150,7 +153,7 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
             </label>
           ))}
         </fieldset>
-        <FormField id="import-file" label="PDF file" description="Up to 5 MB" error={fileError}>
+        <FormField id="import-file" label="PDF file" description="Up to 4 MB" error={fileError}>
           {(p) => (
             /* The browser's own "Choose File" control stays hidden; these buttons open it. */
             <div className="flex flex-wrap items-center gap-2">

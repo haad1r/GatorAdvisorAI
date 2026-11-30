@@ -48,7 +48,7 @@ describe("pdfLines limits and cleanup", () => {
 
   it("never starts the reader for a file that isn't a PDF or is too big", async () => {
     await expect(pdfLines(new TextEncoder().encode("hello"))).rejects.toThrow("isn't a PDF")
-    await expect(pdfLines(new Uint8Array(5 * 1024 * 1024 + 1))).rejects.toThrow("too big")
+    await expect(pdfLines(new Uint8Array(4 * 1024 * 1024 + 1))).rejects.toThrow("too big")
     expect(reader.destroy).not.toHaveBeenCalled()
   })
 })

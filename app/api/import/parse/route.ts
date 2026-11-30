@@ -1,3 +1,4 @@
+import { TOO_BIG } from "@/lib/pdf-limit"
 import { MAX_BYTES, pdfLines, PdfRejected } from "@/lib/server/pdf"
 import { parseDocument, UnreadableDocument } from "@/lib/transcript"
 import { fail, ok } from "@/lib/server/responses"
@@ -19,13 +20,13 @@ export async function POST(request: Request) {
   if ("response" in user) return user.response
 
   // Refuse an oversized upload before reading it (the margin covers the form's own bytes).
-  if (Number(request.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return invalid("That file is too big. The limit is 5 MB.")
+  if (Number(request.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return invalid(TOO_BIG)
   const form = await request.formData().catch(() => null)
   const file = form?.get("file")
   const kind = form?.get("document")
   if (!(file instanceof File)) return invalid("Choose a PDF to upload.")
   if (kind !== "degree_audit" && kind !== "transcript") return invalid("Choose whether this is a degree audit or a transcript.")
-  if (file.size > MAX_BYTES) return invalid("That file is too big. The limit is 5 MB.")
+  if (file.size > MAX_BYTES) return invalid(TOO_BIG)
 
   try {
     const preview = parseDocument(kind, await pdfLines(new Uint8Array(await file.arrayBuffer())))

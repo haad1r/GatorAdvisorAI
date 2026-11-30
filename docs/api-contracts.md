@@ -374,7 +374,7 @@ Response: the saved record, with the new version and new row ids.
 
 ### POST /api/import/parse (multipart: file, document=degree_audit|transcript)
 
-Reads a PDF (5 MB, 60 pages) in memory and saves nothing. A row is `needs-review` only when something is in doubt, and `reviewNotes` says what: no grade or term on a UF course, a status the reader doesn't recognize, an unnamed school, a course not in the current catalog, or UF credits that don't fit it. `reviewNotes` is never saved.
+Reads a PDF (4 MB, 60 pages; Vercel refuses request bodies over 4.5 MB) in memory and saves nothing. A row is `needs-review` only when something is in doubt, and `reviewNotes` says what: no grade or term on a UF course, a status the reader doesn't recognize, an unnamed school, a course not in the current catalog, or UF credits that don't fit it. `reviewNotes` is never saved.
 Errors: 401, 500, 400 (fieldErrors.file).
 
 Response:

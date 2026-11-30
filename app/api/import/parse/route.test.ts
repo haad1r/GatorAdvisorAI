@@ -70,7 +70,7 @@ describe("POST /api/import/parse", () => {
     ["a damaged PDF", "%PDF-1.4 broken", "degree_audit", /couldn't open/],
     ["no document type", audit, "other", /degree audit or a transcript/],
     ["the wrong document", audit, "transcript", /looks like a degree audit/],
-    ["a PDF over 5 MB", `%PDF-${"x".repeat(5 * 1024 * 1024)}`, "degree_audit", /too big/],
+    ["a PDF over 4 MB", `%PDF-${"x".repeat(4 * 1024 * 1024)}`, "degree_audit", /too big. The limit is 4 MB/],
   ])("explains %s", async (_name, content, kind, message) => {
     const res = await upload(content, kind)
     expect(res.status).toBe(400)
