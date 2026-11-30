@@ -15,6 +15,16 @@ function under(req: NextRequest, prefix: string) {
 const allMocked = process.env.NEXT_PUBLIC_API_MOCKS === "true" && !process.env.NEXT_PUBLIC_API_LIVE?.trim();
 
 /*
+ * In production, accept only sessions made for this site: the domain is shared with
+ * other sites, whose cookies could otherwise be replayed here. Preview and local
+ * runs have their own addresses, so they are not restricted.
+ */
+const options =
+  process.env.VERCEL_ENV === "production"
+    ? { authorizedParties: ["https://gatoradvisorai.haadirattansi.dev"] }
+    : {};
+
+/*
  * A first gate only, and deny by default: any page not listed above needs a
  * session with a verified @ufl.edu primary email. Each API route still checks the user itself, because data is only
  * reachable through the API and Next.js doesn't treat proxy as authorization.
@@ -37,7 +47,7 @@ export default clerkMiddleware(async (auth, req) => {
   if (userId && (await uflAccess(userId, sessionClaims)) === "blocked") {
     return NextResponse.redirect(new URL("/ufl-only", req.url));
   }
-});
+}, options);
 
 export const config = {
     matcher: [
