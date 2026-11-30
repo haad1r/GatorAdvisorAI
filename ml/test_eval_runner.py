@@ -197,6 +197,22 @@ class EvalRunnerTests(unittest.TestCase):
         for reason in ("Counts toward a requirement", "Matches your interest in ai_data", "Great professor"):
             self.assertFalse(eval_runner.reason_is_aligned(reason, {}, item, {"diversity_penalty": 0}))
 
+    def test_model_similarity_is_replayed_versioned_and_never_mixed(self):
+        item = {**course("SYN1000"), "similarity": {"interest": "ai_data", "value": 0.5}}
+        reason = "Model-based match (not reviewed) to your interest in ai_data"
+        self.assertTrue(eval_runner.reason_is_aligned(reason, {"interests": ["ai_data"]}, item, {}))
+        self.assertFalse(eval_runner.reason_is_aligned(reason, {"interests": ["ai_data"]}, course("SYN1000"), {}))
+        request = {"survey": {"interests": ["ai_data"]}, "candidates": [
+            item, {**course("SYN1001"), "similarity": {"interest": "ai_data", "value": 0}}]}
+        version, rankings = eval_runner.baseline_rankings([request])
+        self.assertEqual(version, "scoring_v3")
+        self.assertEqual(rankings[0][0]["code"], "SYN1000")
+        self.assertIn(reason, rankings[0][0]["reasons"])
+        data = {"test_requests": [], "train_rows": [{"label": 0}, {"label": 1}],
+                "interest_feature_versions": ["features_v1", "features_v2"]}
+        data["test_requests"] = [{"labels": {"SYN1000": 1}}]
+        self.assertIn("features_v1 and features_v2", eval_runner.evaluate(data, CONFIG)["not_evaluable"])
+
     def test_command_line_writes_reports_and_signals_blocked(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)

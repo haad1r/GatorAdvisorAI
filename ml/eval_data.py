@@ -89,16 +89,19 @@ def inputs_from_events(events: list[dict]) -> dict | None:
     flags = {"yes": True, "no": False, "unknown": None}
     requests, tag_versions = [], set()
     for (student, request_id), courses in sorted(grouped.items()):
-        shared = {json.dumps([s.get(n) for n in ("version", "feature_version", "tag_version", "survey")], sort_keys=True)
-                  for s in courses.values()}
+        names = ("version", "feature_version", "tag_version", "vector_version", "survey")
+        shared = {json.dumps([s.get(n) for n in names], sort_keys=True) for s in courses.values()}
         if len(shared) != 1:
             continue
         first = next(iter(courses.values()))
         tag_versions.add(first["tag_version"])
-        requests.append({"student": student, "request_id": request_id, "survey": first["survey"], "courses": [
+        requests.append({"student": student, "request_id": request_id, "survey": first["survey"],
+                         "feature_version": first["feature_version"], "vector_version": first.get("vector_version"),
+                         "courses": [
             {"course_code": code, "level": s["level"], "tags": s["tags"],
              "fills_requirement": flags[s["fills_requirement"]], "fills_major_slot": flags[s["fills_major_slot"]],
-             "eligibility": s["eligibility"], "features": s["features"]}
+             "eligibility": s["eligibility"], "features": s["features"],
+             **({"similarity": s["similarity"]} if s.get("similarity") else {})}
             for code, s in sorted(courses.items())]})
     if not requests:
         return None
@@ -131,6 +134,11 @@ def valid_snapshot(request: dict) -> bool:
             if course["level"] not in ("intro", "advanced") or course["eligibility"] not in ELIGIBILITY:
                 return False
             if any(course[name] not in (True, False, None) for name in ("fills_major_slot", "fills_requirement")):
+                return False
+            similarity = course.get("similarity")
+            if similarity is not None and not (
+                    set(similarity) == {"interest", "value"} and isinstance(similarity["interest"], str)
+                    and type(similarity["value"]) in (int, float) and 0 <= similarity["value"] <= 1):
                 return False
             interests = [tag["interest"] for tag in course["tags"]]
             if len(interests) != len(set(interests)):
@@ -362,6 +370,10 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
             "public_id": hashlib.sha256(json.dumps([student, request_id]).encode()).hexdigest()[:12],
             "student": student, "at": at, "partition": split_user(student), "survey": survey,
             "candidates": candidates, "labels": item_labels,
+            # features_v1 and v2 differ only in what interest_overlap means, so only picks matter.
+            "interest_feature_version": None if not survey.get("interests") else
+                "features_v2" if any(c.get("similarity") for c in pool.values()) else "features_v1",
+            "vector_version": snapshot.get("vector_version"),
             "served": [{"course_code": code, "position": row["position"],
                         "eligibility": pool[code]["eligibility"], "dismissed": code in dismissed}
                        for code, row in sorted(impressions.items())],
@@ -376,5 +388,7 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
         "train_rows": [row for row in rows if row["partition"] == "train"],
         "test_rows": [row for row in rows if row["partition"] == "test"],
         "test_requests": [r for r in requests if r["partition"] == "test" and r["at"] >= cutoff],
+        "interest_feature_versions": sorted({r["interest_feature_version"] for r in requests} - {None}),
+        "vector_versions": sorted({r["vector_version"] for r in requests} - {None}),
         "excluded": dict(sorted((key, value) for key, value in excluded.items() if value)),
     }
