@@ -1,16 +1,23 @@
 {
-  "config_version": "eval_config_v1",
+  "config_version": "eval_config_v2",
   "k": [5, 10],
   "seed": 42,
   "labels": {
-    "positive": ["liked"],
-    "negative": ["disliked", "not_interested"],
-    "excluded": ["added_to_plan"]
+    "positive": ["liked", "added_to_plan"],
+    "negative": ["disliked", "not_interested"]
   },
-  "gate_draft_thresholds": {
+  "gate_thresholds": {
     "min_span_days": 14,
     "min_users_with_impression": 50,
     "min_users_with_feedback": 30
+  },
+  "promotion": {
+    "k": 5,
+    "min_held_out_users": 20,
+    "min_requests": 50,
+    "min_lift": 0.05,
+    "confidence": 0.95,
+    "bootstrap_samples": 2000
   },
   "failure_examples_per_ranker": 5
 }

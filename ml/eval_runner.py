@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -23,10 +24,10 @@ import sklearn
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eval_data
 from eval_synthetic import SYNTHETIC_CUTOFF, SYNTHETIC_DATASET_VERSION, generate
-from synthetic_metrics import compare_synthetic_rankings
+from synthetic_metrics import compare_synthetic_rankings, ranking_metrics
 from synthetic_training import FEATURES, build_model
 
-RUNNER_VERSION = "eval_runner_v1"
+RUNNER_VERSION = "eval_runner_v2"
 CANDIDATE_VERSION = "candidate_logistic_v1"
 RANKERS = ("baseline", "candidate")
 NO_REASONS = "baseline emitted no reason"
@@ -192,6 +193,58 @@ def failure_examples(requests: list[dict], orders: dict, details: dict, limit: i
     return result
 
 
+def primary_metric(requests: list[dict], orders: dict, settings: dict, seed: int) -> dict:
+    """The one go/no-go ranking number: NDCG@k on requests with both a positive and a
+    negative label (no other request can tell two orders apart), averaged per student
+    and then over students, with a bootstrap interval that resamples students.
+    """
+    k = settings["k"]
+    per_user: dict[str, list[dict]] = {}
+    for index, request in enumerate(requests):
+        if set(request["labels"].values()) != {0, 1}:
+            continue
+        values = {}
+        for name in RANKERS:
+            rows = [{"course_id": code, "label": request["labels"][code], "score": -position}
+                    for position, code in enumerate(orders[name][index]) if code in request["labels"]]
+            values[name] = ranking_metrics(rows, k)["ndcg"]
+        per_user.setdefault(request["student"], []).append(values)
+    users = {name: [mean([v[name] for v in per_user[u]]) for u in sorted(per_user)] for name in RANKERS}
+    lifts = [c - b for b, c in zip(users["baseline"], users["candidate"])]
+    interval = None
+    if lifts:
+        rng, samples = random.Random(seed), settings["bootstrap_samples"]
+        means = sorted(mean(rng.choices(lifts, k=len(lifts))) for _ in range(samples))
+        tail = (1 - settings["confidence"]) / 2
+        interval = [means[math.floor(tail * samples)], means[math.ceil((1 - tail) * samples) - 1]]
+    return {"metric": f"mean per-student NDCG@{k} on requests with both labels",
+            "requests": sum(len(v) for v in per_user.values()), "users": len(per_user),
+            "baseline": mean(users["baseline"]), "candidate": mean(users["candidate"]),
+            "lift": mean(lifts), "confidence": settings["confidence"], "interval": interval}
+
+
+def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, settings: dict) -> dict:
+    """Which promotion criteria hold. It never decides deployment; a person does."""
+    def not_lower(pairs: list[tuple]) -> bool:
+        return all(base is not None and new is not None and new >= base for base, new in pairs)
+
+    lists = [block["lists"] for block in metrics.values()]
+    surfaced = [block["requirement_course_in_top_k"] for block in cold["no_survey_and_no_history"]["metrics"].values()]
+    criteria = {
+        "enough_held_out_users": primary["users"] >= settings["min_held_out_users"],
+        "enough_requests": primary["requests"] >= settings["min_requests"],
+        "lift_at_least_minimum": primary["lift"] is not None and primary["lift"] >= settings["min_lift"],
+        "interval_above_zero": primary["interval"] is not None and primary["interval"][0] > 0,
+        "no_hard_constraint_violations": violations == 0,
+        "eligibility_precision_not_lower": not_lower(
+            [(b["baseline"]["eligibility_precision"], b["candidate"]["eligibility_precision"]) for b in lists]),
+        "cold_start_not_worse": not_lower([(s["baseline"], s["candidate"]) for s in surfaced]),
+        # The logistic candidate emits no reasons, so it cannot be served as it is.
+        "candidate_reasons_match_inputs": False,
+    }
+    return {"applies": True, "criteria": criteria, "all_met": all(criteria.values())}
+
+
 def evaluate(data: dict, config: dict) -> dict:
     requests, train = data["test_requests"], data["train_rows"]
     if {row["label"] for row in train} != {0, 1}:
@@ -232,6 +285,17 @@ def evaluate(data: dict, config: dict) -> dict:
             if item["position"] is not None and item["course_code"] in request["labels"]:
                 by_position.setdefault(item["position"], []).append(request["labels"][item["course_code"]])
 
+    by_event: dict[str, int] = {}
+    for request in requests:
+        for name in request["label_events"].values():
+            by_event[name] = by_event.get(name, 0) + 1
+    violations = {name: sum(len(set(order) - {c["course_code"] for c in r["candidates"]})
+                            for r, order in zip(requests, orders[name])) for name in RANKERS}
+    metrics = {f"@{k}": {"ranking": ranking_block(requests, orders, k),
+                         "lists": list_metrics(requests, orders, k)} for k in config["k"]}
+    cold = cold_start(requests, orders, config["k"])
+    primary = primary_metric(requests, orders, config["promotion"], config["seed"])
+
     estimator = model.named_steps["logisticregression"]
     return {
         "replayed_scoring_version": scoring_version,
@@ -241,24 +305,24 @@ def evaluate(data: dict, config: dict) -> dict:
         "held_out": {"requests": len(requests), "users": len({r["student"] for r in requests}),
                      "labeled_requests": sum(bool(r["labels"]) for r in requests),
                      "labeled_rows": sum(len(r["labels"]) for r in requests)},
+        "primary": primary,
+        "promotion_check": promotion_check(primary, violations["candidate"], metrics, cold, config["promotion"]),
         "safety": {
             "served_eligibility_precision": served_precision,
             "served_dismissed_course_impressions": sum(item["dismissed"] for item in served),
             "served_ineligible_or_unknown_impressions": sum(
                 item["eligibility"] not in eval_data.CANDIDATE_ELIGIBILITY for item in served),
-            "ranker_hard_constraint_violations": {
-                name: sum(len(set(order) - {c["course_code"] for c in r["candidates"]})
-                          for r, order in zip(requests, orders[name])) for name in RANKERS},
+            "ranker_hard_constraint_violations": violations,
             "q2_mode": "penalty_only",
             "explanation_alignment": {"baseline": {"reasons": reasons_total, "unaligned": unaligned},
                                       "candidate": "not measurable: the candidate emits no reasons"},
         },
-        "metrics": {f"@{k}": {"ranking": ranking_block(requests, orders, k),
-                              "lists": list_metrics(requests, orders, k)} for k in config["k"]},
-        "cold_start": cold_start(requests, orders, config["k"]),
+        "metrics": metrics,
+        "cold_start": cold,
         "failure_examples": failure_examples(requests, orders, details, config["failure_examples_per_ranker"]),
         "appendix": {"positive_rate_by_served_position": {
-            str(p): {"rate": mean(v), "labels": len(v)} for p, v in sorted(by_position.items())}},
+            str(p): {"rate": mean(v), "labels": len(v)} for p, v in sorted(by_position.items())},
+            "held_out_labels_by_final_event": dict(sorted(by_event.items()))},
     }
 
 
@@ -274,7 +338,10 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
     synthetic, any_synthetic = eval_data.synthetic_status(events or [], inputs)
     measured = eval_data.measure(events, config) if events is not None else None
     decision = eval_data.parse_gate_decision(decision_text) if decision_text is not None else None
-    gate = eval_data.evaluate_gate(measured, inputs, decision, dataset_version, config, any_synthetic)
+    gate = eval_data.evaluate_gate(
+        measured, inputs, decision, dataset_version, config, any_synthetic, cutoff=cutoff,
+        events_sha256=None if events_text is None else sha256(events_text),
+        inputs_file_sha256=None if inputs_text is None else sha256(inputs_text))
     scorer = (eval_data.ROOT / "lib/engines/recommendations/scoring.ts").read_text(encoding="utf-8")
     report = {
         "runner_version": RUNNER_VERSION,
@@ -282,7 +349,8 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         "real_data_evaluation": "BLOCKED",
         "gate": gate,
         "configuration": {**config, "cutoff": cutoff, "candidate_model_version": CANDIDATE_VERSION},
-        "versions": {"dataset_version": dataset_version, "export_fields": fields, "scorer_inputs_source": source,
+        "versions": {"dataset_version": dataset_version, "export_schema_version": eval_data.EXPORT_SCHEMA_VERSION,
+                     "export_fields": fields, "scorer_inputs_source": source,
                      "scikit_learn": sklearn.__version__, "scorer_sha256": sha256(scorer)},
         "inputs_sha256": {name: None if text is None else sha256(text) for name, text in
                           (("events", events_text), ("scorer_inputs", inputs_text), ("gate_decision", decision_text))},
@@ -315,7 +383,7 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
         "No exposure-bias correction (no IPS); only shown courses can have labels.",
         "NDCG, hit rate and MRR use labeled items only; unlabeled impressions are not negatives.",
         "The candidate sees three features and ignores Q2, Q3, Q5 and Q6.",
-        "Q2 is penalty-only, so it is tracked and never counted as a hard violation.",
+        "Q2 never filters, so it is tracked and never counted as a hard violation.",
         "Eligibility comes from the supplied inputs; the runner does not call the academic engine.",
         "Explanation alignment is an automated string check, not a human review.",
     ]
@@ -324,15 +392,23 @@ def run(*, config: dict, events_text: str | None, inputs_text: str | None, decis
             "The candidate pool is only the courses shown, not everything that was ranked: coverage, entropy, "
             "eligibility precision and cold-start lists describe re-orderings of shown courses.")
     problem = report["evaluation"].get("not_evaluable")
+    if not problem:
+        replayed = report["evaluation"]["replayed_scoring_version"]
+        if set(report["versions"]["served_scoring_versions"]) - {replayed}:
+            report["limitations"].append(
+                f"Some lists were served by another scorer than the replayed {replayed}: their positions and "
+                "labels were produced under that order.")
     if synthetic:
+        if not problem:
+            report["evaluation"]["promotion_check"] = {"applies": False, "reason": "synthetic data"}
         report["claim"] = ("SYNTHETIC mechanics check only. These numbers are not evidence of recommendation quality. "
                            "Real-data evaluation is BLOCKED.")
         return report
     if problem:
         return blocked(problem)
     report["real_data_evaluation"] = "COMPARED"
-    report["claim"] = ("Real-data comparison for Ryan's review. No deploy decision is made here: "
-                       "numeric promotion thresholds are TBD.")
+    report["claim"] = ("Real-data comparison for the model review. No deploy decision is made here: the "
+                       "promotion check lists which criteria hold, and a person decides.")
     return report
 
 
@@ -364,6 +440,8 @@ def render(report: dict) -> str:
         lines += ["", "## Held-out set and candidate", ""]
         lines += block_of({name: result[name] for name in ("replayed_scoring_version", "held_out", "candidate")})
         lines += ["", "## Safety (read before ranking metrics)", ""] + block_of(result["safety"])
+        lines += ["", "## Primary metric and promotion check", ""]
+        lines += block_of({name: result[name] for name in ("primary", "promotion_check")})
         lines += ["", "## Metrics (same held-out requests)", "", "| Metric | Baseline | Candidate |", "|---|---|---|"]
         for k, block in result["metrics"].items():
             ranking, lists = block["ranking"], block["lists"]
@@ -409,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--events", type=Path, help="JSONL from scripts/export-events.mjs")
     parser.add_argument("--inputs", type=Path,
                         help="per-request scorer inputs; default: the snapshots in the export")
-    parser.add_argument("--gate-decision", type=Path, help="Ryan's decision block (data-sufficiency.md)")
+    parser.add_argument("--gate-decision", type=Path, help="the gate decision block (data-sufficiency.md)")
     parser.add_argument("--dataset-version")
     parser.add_argument("--cutoff", help="time cutoff T, ISO 8601 with offset")
     parser.add_argument("--config", type=Path, default=eval_data.ML / "eval_config.json")

@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,11 +9,16 @@ import eval_runner
 from eval_synthetic import SYNTHETIC_CUTOFF, SYNTHETIC_DATASET_VERSION, generate
 
 CONFIG = json.loads((eval_data.ML / "eval_config.json").read_text(encoding="utf-8"))
-PASS_BLOCK = """Gate decision: PASS
+def pass_block(events, inputs=None, cutoff=SYNTHETIC_CUTOFF):
+    pins = f"Events SHA-256: {eval_runner.sha256(events)}\n"
+    if inputs is not None:
+        pins += f"Inputs SHA-256: {eval_runner.sha256(inputs)}\n"
+    return f"""Gate decision: PASS
 Date: 2026-01-30
-Export schema version: test
+Export schema version: {eval_data.EXPORT_SCHEMA_VERSION}
 Dataset version: unit_test_v1
-Ryan: test fixture, not a real decision
+Cutoff: {cutoff}
+{pins}Ryan: test fixture, not a real decision
 Notes: none
 """
 
@@ -30,7 +36,7 @@ def as_real(events, inputs):
 
 
 def event(course, kind, request_id, at, student="s", position=1):
-    return {"student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v3",
+    return {"export_schema_version": eval_data.EXPORT_SCHEMA_VERSION, "student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v3",
             "survey_version": None, "interest_list_version": None, "record_version": 1,
             "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None}
 
@@ -98,33 +104,74 @@ class EvalRunnerTests(unittest.TestCase):
     def test_recorded_pass_does_not_override_short_data(self):
         events, inputs = as_real(self.events, self.inputs)
         short = "\n".join(events.splitlines()[:40])
-        report = run(short, inputs, PASS_BLOCK)
+        report = run(short, inputs, pass_block(short, inputs))
         self.assertEqual(report["gate"]["status"], "FAIL")
         self.assert_no_quality_output(report)
 
     def test_other_decisions_and_dataset_versions_stay_blocked(self):
         events, inputs = as_real(self.events, self.inputs)
-        for decision, version in ((PASS_BLOCK.replace("PASS", "FAIL"), "unit_test_v1"),
-                                  (PASS_BLOCK.replace("PASS", "PASS | FAIL | BLOCKED (access)"), "unit_test_v1"),
-                                  (PASS_BLOCK, "another_dataset"),
-                                  (PASS_BLOCK.replace("Ryan: test fixture, not a real decision", "Ryan:"),
+        good = pass_block(events, inputs)
+        for decision, version in ((good.replace("PASS", "FAIL"), "unit_test_v1"),
+                                  (good.replace("PASS", "PASS | FAIL | BLOCKED (access)"), "unit_test_v1"),
+                                  (good, "another_dataset"),
+                                  (good.replace("Ryan: test fixture, not a real decision", "Ryan:"),
                                    "unit_test_v1")):
             self.assert_no_quality_output(run(events, inputs, decision, version))
-        self.assert_no_quality_output(run(events, inputs, PASS_BLOCK, cutoff=None))
-        self.assert_no_quality_output(run(None, None, PASS_BLOCK))
+        self.assert_no_quality_output(run(events, inputs, good, cutoff=None))
+        self.assert_no_quality_output(run(None, None, good))
+
+    def test_decision_pins_the_export_format_files_and_cutoff(self):
+        events, inputs = as_real(self.events, self.inputs)
+        good = pass_block(events, inputs)
+        for changed, reason in (
+                (good.replace(eval_data.EXPORT_SCHEMA_VERSION, "events_export_v0"), "export schema version"),
+                (pass_block(events + "\n", inputs).replace(eval_runner.sha256(events + "\n"), "0" * 64), "events file"),
+                (pass_block(events, inputs + " "), "inputs file"),
+                (pass_block(events), "missing inputs_sha256"),
+                (pass_block(events, inputs, "2026-01-16T00:00:00Z"), "different cutoff")):
+            report = run(events, inputs, changed)
+            self.assert_no_quality_output(report)
+            self.assertTrue(any(reason in text for text in report["gate"]["reasons"]), reason)
+        row = json.loads(events.splitlines()[0])
+        with self.assertRaises(ValueError):
+            eval_data.read_events(json.dumps({**row, "export_schema_version": "events_export_v0"}),
+                                  eval_data.export_fields())
 
     def test_relabeling_cannot_bypass_the_gate(self):
         events, inputs = as_real(self.events, self.inputs)
         relabeled = json.dumps({**json.loads(inputs), "data": "synthetic"})
-        self.assert_no_quality_output(run(events, relabeled, PASS_BLOCK))
-        self.assert_no_quality_output(run(self.events, self.inputs.replace('"data": "synthetic"', '"data": "real"'),
-                                          PASS_BLOCK))
+        self.assert_no_quality_output(run(events, relabeled, pass_block(events, relabeled)))
+        real = self.inputs.replace('"data": "synthetic"', '"data": "real"')
+        self.assert_no_quality_output(run(self.events, real, pass_block(self.events, real)))
 
     def test_passed_gate_compares_without_deciding_deployment(self):
-        report = run(*as_real(self.events, self.inputs), PASS_BLOCK)
+        events, inputs = as_real(self.events, self.inputs)
+        report = run(events, inputs, pass_block(events, inputs))
         self.assertEqual(report["gate"]["status"], "PASS")
         self.assertEqual(report["real_data_evaluation"], "COMPARED")
         self.assertIn("No deploy decision", report["claim"])
+        check = report["evaluation"]["promotion_check"]
+        self.assertFalse(check["criteria"]["candidate_reasons_match_inputs"])
+        self.assertFalse(check["all_met"])
+        self.assertIn("Primary metric", eval_runner.render(report))
+        # Synthetic numbers are never checked against the promotion criteria.
+        self.assertEqual(self.report["evaluation"]["promotion_check"], {"applies": False, "reason": "synthetic data"})
+
+    def test_primary_metric_counts_only_requests_that_can_differ_and_weights_students_equally(self):
+        settings = {"k": 5, "confidence": 0.95, "bootstrap_samples": 200}
+        requests = [{"student": "a", "labels": {"X": 1, "Y": 0}}, {"student": "a", "labels": {"X": 1, "Y": 0}},
+                    {"student": "b", "labels": {"X": 1, "Y": 0}}, {"student": "c", "labels": {"X": 1}}]
+        orders = {"baseline": [["Y", "X"], ["Y", "X"], ["X", "Y"], ["X"]],
+                  "candidate": [["X", "Y"], ["X", "Y"], ["X", "Y"], ["X"]]}
+        result = eval_runner.primary_metric(requests, orders, settings, 1)
+        second = 1 / math.log2(3)
+        self.assertEqual((result["requests"], result["users"]), (3, 2))
+        self.assertAlmostEqual(result["baseline"], (second + 1) / 2)
+        self.assertAlmostEqual(result["candidate"], 1.0)
+        self.assertEqual(result["interval"][0], 0)
+        self.assertAlmostEqual(result["interval"][1], 1 - second)
+        empty = eval_runner.primary_metric(requests[3:], {n: o[3:] for n, o in orders.items()}, settings, 1)
+        self.assertEqual((empty["users"], empty["lift"], empty["interval"]), (0, None, None))
 
     def test_filters_labels_and_history(self):
         events = [
@@ -133,6 +180,7 @@ class EvalRunnerTests(unittest.TestCase):
             event("SYN1001", "liked", "r1", "2026-01-20T00:01:00Z"),
             event("SYN1001", "disliked", "r1", "2026-01-20T00:02:00Z"),
             event("SYN1002", "added_to_plan", "r1", "2026-01-20T00:01:00Z"),
+            event("SYN1000", "liked", "r1", "2026-01-20T00:01:00Z"),
             event("SYN1003", "liked", "other-request", "2026-01-20T00:01:00Z"),
             event("SYN1003", "shown", None, "2026-01-20T00:01:00Z"),
         ]
@@ -142,8 +190,8 @@ class EvalRunnerTests(unittest.TestCase):
                 course("SYN1004", "unknown"), course("SYN1005", "ineligible")]}]}
         data = eval_data.build_dataset(events, inputs, CONFIG, eval_data.parse_time("2030-01-01T00:00:00Z"))
         self.assertEqual(data["excluded"], {
-            "conflicting_labels": 1, "event_without_request_id": 1, "feedback_without_matching_impression": 2,
-            "pool_course_dismissed": 1, "pool_course_not_eligible": 2})
+            "event_without_request_id": 1, "feedback_without_matching_impression": 2, "label_on_filtered_course": 1,
+            "label_superseded_by_later_feedback": 1, "pool_course_dismissed": 1, "pool_course_not_eligible": 2})
         # Place the cutoff so the request is held out whichever side the user hashes to.
         eval_data_split, eval_data.split_user = eval_data.split_user, lambda _: "test"
         try:
@@ -152,7 +200,8 @@ class EvalRunnerTests(unittest.TestCase):
             eval_data.split_user = eval_data_split
         request = data["test_requests"][0]
         self.assertEqual([c["course_code"] for c in request["candidates"]], ["SYN1001", "SYN1002", "SYN1003"])
-        self.assertEqual(request["labels"], {})
+        # The later word wins, and adding to the plan counts as liking.
+        self.assertEqual(request["labels"], {"SYN1001": 0, "SYN1002": 1})
         self.assertTrue(request["no_survey"])
         self.assertFalse(request["no_history"])
         self.assertTrue(next(i for i in request["served"] if i["course_code"] == "SYN1000")["dismissed"])
@@ -183,6 +232,15 @@ class EvalRunnerTests(unittest.TestCase):
             eval_data.split_user = split
         self.assertEqual(data["test_requests"][0]["labels"], {"SYN1000": 1})
         self.assertEqual(data["excluded"], {})
+
+    def test_opposite_feedback_at_one_instant_gives_no_label(self):
+        at = "2026-01-20T00:01:00Z"
+        rows = [event("SYN1000", "shown", "r1", "2026-01-20T00:00:00Z"),
+                event("SYN1000", "liked", "r1", at), event("SYN1000", "disliked", "r1", at)]
+        inputs = {"schema": eval_data.INPUTS_SCHEMA, "data": "synthetic", "tag_version": "t", "requests": [
+            {"student": "s", "request_id": "r1", "survey": {}, "courses": [course("SYN1000")]}]}
+        data = eval_data.build_dataset(rows, inputs, CONFIG, eval_data.parse_time(SYNTHETIC_CUTOFF))
+        self.assertEqual(data["excluded"], {"conflicting_labels": 1})
 
     def test_requests_whose_rows_disagree_get_no_inputs(self):
         rows = [json.loads(line) for line in self.events.splitlines()]
