@@ -1,18 +1,18 @@
 import "server-only"
 import { studentRecord } from "@/lib/server/academic"
-import { consumeUsage } from "@/lib/server/ai-usage"
+import { consumeUsage, recordOverrun } from "@/lib/server/ai-usage"
 import { MAX_CONTENT } from "@/lib/server/conversations"
 import { db } from "@/lib/server/db"
 import type { AdvisorFact, AdvisorMeta, AdvisorNotice, SourceReference } from "@/lib/api/types"
 import { geminiClient, ProviderError, type Gemini, type GeminiRequest, type GeminiResult } from "./gemini"
 import { allowedCalls, routeQuestion, runTools, TOOL_DECLARATIONS, type ToolCall } from "./tools"
-import { STATUSES, validateAnswer } from "./validate"
+import { SELECTION_SCHEMA, selectFacts } from "./select"
 
 /*
  * One question, at most two model calls:
  *   1. the model picks tools from the allow-list (it sees only the question);
- *   2. the server runs them, and the model words an answer from the Fact Pack.
- * The whole answer is checked before it is returned (nothing is streamed).
+ *   2. the server runs them, and the model picks which facts answer the question.
+ * The student only ever reads the engines' own text; no model prose is shown.
  * Anything that goes wrong returns the engines' own text instead.
  */
 
@@ -32,27 +32,11 @@ const SAFETY =
 
 const CHOOSE = `You pick which read-only tools are needed to answer a UF student's academic question. ${SAFETY} If no tool fits (for example a university policy question or small talk), call none.`
 
-const EXPLAIN =
-  `You explain academic engine results to a UF student in short, plain sentences. ${SAFETY} ` +
-  "Use only the facts given. Each answer item cites the ids of the facts it rests on; all facts cited by one item must have the same status, which is the item's status. " +
-  "Keep course codes, numbers, terms and status wording exactly as the facts have them. Do not add advice, policy, predictions or anything the facts don't say. " +
-  "If the facts don't answer the question, set cannotAnswer to true and return no items."
-
-const ANSWER_SCHEMA = {
-  type: "object",
-  properties: {
-    cannotAnswer: { type: "boolean" },
-    answer: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: { text: { type: "string" }, factIds: { type: "array", items: { type: "string" } }, status: { type: "string", enum: [...STATUSES] } },
-        required: ["text", "factIds", "status"],
-      },
-    },
-  },
-  required: ["cannotAnswer", "answer"],
-}
+const PICK =
+  `You choose which academic engine results answer a UF student's question. ${SAFETY} ` +
+  "Reply only with the ids of the facts that answer it, most important first. Do not write any text of your own: the student is shown the facts themselves. " +
+  "Include facts that say something is not met, not eligible or unknown when they bear on the question. " +
+  "If the facts don't answer the question, set cannotAnswer to true and return no ids."
 
 /** Removes what a student might type about themselves before it leaves the server. */
 export function redactQuestion(text: string, identity: string[] = []) {
@@ -96,8 +80,9 @@ async function metered(gemini: Gemini, userId: string, request: GeminiRequest, r
   }
   if (!usage.allowed) throw new Stop("quota")
   const result = await gemini(request)
-  // Count any overrun. At the cap this is refused, which is fine: the next call is refused too.
-  if (result.totalTokens > reserved) await consumeUsage(userId, { requests: 0, tokens: result.totalTokens - reserved }).catch(() => {})
+  // The tokens are already spent, so an overrun is counted even past the caps.
+  if (result.totalTokens > reserved)
+    await recordOverrun(userId, result.totalTokens - reserved).catch(() => console.warn("advisor: couldn't count a token overrun"))
   return result
 }
 
@@ -107,7 +92,7 @@ const unique = (sources: SourceReference[]) => [...new Map(sources.map((s) => [`
 
 const unknownAnswer = (notice: AdvisorNotice | null = null): AdvisorAnswer => ({
   content: UNKNOWN_ANSWER,
-  meta: { version: 1, kind: "unknown", notice, facts: [], sources: [], recordVersion: null },
+  meta: { version: 1, kind: "unknown", notice, sources: [], recordVersion: null },
 })
 
 type Pack = { facts: AdvisorFact[]; recordVersion: number | null }
@@ -117,7 +102,23 @@ async function factPack(userId: string, calls: ToolCall[]): Promise<Pack> {
   return { facts: facts.map((f, i) => ({ id: `f${i + 1}`, status: f.status, text: f.text, sources: f.sources ?? [] })), recordVersion }
 }
 
-/** The engines' own words. Each tool gets a share of the lines, so one long result can't hide another. */
+/** An answer made only of the engines' own text, whole lines up to the stored limit. */
+function factsAnswer(kind: "ai" | "engine", notice: AdvisorNotice | null, facts: AdvisorFact[], recordVersion: number | null, more = 0): AdvisorAnswer {
+  const lines: string[] = []
+  let length = 0
+  for (const f of facts) {
+    const line = `- ${f.text}`
+    if (length + line.length > MAX_CONTENT - 100) break
+    lines.push(line)
+    length += line.length + 1
+  }
+  const shown = facts.slice(0, lines.length)
+  const left = more + facts.length - shown.length
+  if (left > 0) lines.push(`${left} more items are on the Audit and Plan pages.`)
+  return { content: lines.join("\n"), meta: { version: 1, kind, notice, sources: unique(shown.flatMap((f) => f.sources)), recordVersion } }
+}
+
+/** Without the model: each tool gets a share of the lines, so one long result can't hide another. */
 async function engineAnswer(userId: string, calls: ToolCall[], notice: AdvisorNotice): Promise<AdvisorAnswer> {
   if (!calls.length) return unknownAnswer(notice)
   const packs: Pack[] = []
@@ -125,18 +126,7 @@ async function engineAnswer(userId: string, calls: ToolCall[], notice: AdvisorNo
   const share = Math.floor(FALLBACK_LINES / calls.length)
   const shown = packs.flatMap((p) => p.facts.slice(0, share))
   const left = packs.reduce((n, p) => n + p.facts.length, 0) - shown.length
-  const content = [...shown.map((f) => `- ${f.text}`), ...(left > 0 ? [`${left} more items are on the Audit and Plan pages.`] : [])].join("\n")
-  return {
-    content: content.slice(0, MAX_CONTENT),
-    meta: {
-      version: 1,
-      kind: "engine",
-      notice,
-      facts: [],
-      sources: unique(shown.flatMap((f) => f.sources)),
-      recordVersion: packs.find((p) => p.recordVersion !== null)?.recordVersion ?? null,
-    },
-  }
+  return factsAnswer("engine", notice, shown, packs.find((p) => p.recordVersion !== null)?.recordVersion ?? null, left)
 }
 
 /** Whether the student's courses were saved again while the model was writing. */
@@ -182,32 +172,22 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       gemini,
       userId,
       {
-        system_instruction: EXPLAIN,
+        system_instruction: PICK,
         input: userInput(`${asked}\n\nFact data (JSON):\n${JSON.stringify(pack.facts.map(({ id, status, text }) => ({ id, status, text })))}`),
-        response_format: { type: "text", mime_type: "application/json", schema: ANSWER_SCHEMA },
+        response_format: { type: "text", mime_type: "application/json", schema: SELECTION_SCHEMA },
         generation_config: { max_output_tokens: 2048, thinking_level: "low" },
       },
       0
     )
     if (result.status !== "completed") throw new ProviderError("provider_error")
     if (await changed(userId, pack.recordVersion)) throw new Stop("stale")
-    const verdict = validateAnswer(result.text, pack.facts)
-    if (!verdict.ok) {
-      console.warn(`advisor: answer rejected (${verdict.reason})`)
+    const selected = selectFacts(result.text, pack.facts)
+    if (!selected.ok) {
+      console.warn(`advisor: selection rejected (${selected.reason})`)
       throw new Stop("validation")
     }
-    if (verdict.unknown) return unknownAnswer()
-    return {
-      content: verdict.text.slice(0, MAX_CONTENT),
-      meta: {
-        version: 1,
-        kind: "ai",
-        notice: null,
-        facts: verdict.cited.map(({ id, text }) => ({ id, text })),
-        sources: unique(verdict.cited.flatMap((f) => f.sources)),
-        recordVersion: pack.recordVersion,
-      },
-    }
+    if (!selected.facts.length) return unknownAnswer()
+    return factsAnswer("ai", null, selected.facts, pack.recordVersion)
   } catch (error) {
     if (error instanceof Stop) return engineAnswer(userId, calls, error.notice)
     if (error instanceof ProviderError) return engineAnswer(userId, calls, error.kind)

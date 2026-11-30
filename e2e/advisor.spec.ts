@@ -5,8 +5,8 @@ test("ask a question: an engine answer with its notice and source, then an unkno
   await page.goto("/advisor")
   await page.getByRole("button", { name: "Am I on track with Critical Tracking?" }).click()
   const log = page.getByRole("log", { name: "Conversation" })
-  await expect(log.getByText("From the academic engine, not written by AI")).toBeVisible()
-  await expect(log.getByText("AI explanations are off")).toBeVisible()
+  await expect(log.getByText("Engine results, no AI used")).toBeVisible()
+  await expect(log.getByText("AI is off")).toBeVisible()
   await expect(log.getByRole("link", { name: /UF Catalog/ })).toBeVisible()
 
   const box = page.getByRole("textbox", { name: "Your question" })

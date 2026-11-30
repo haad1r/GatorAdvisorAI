@@ -207,7 +207,6 @@ export const routes: Record<string, Handler> = {
       version: 1,
       kind: unknown ? "unknown" : "engine",
       notice: unknown ? null : "no_key",
-      facts: [],
       sources: unknown ? [] : (next?.sources ?? []),
       recordVersion: unknown ? null : store.coursework.version,
     }

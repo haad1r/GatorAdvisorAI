@@ -21,20 +21,20 @@ const MAX_QUESTION = 1000
 const EXAMPLES = ["What requirements do I have left?", "Am I on track with Critical Tracking?", "Can I take COP3530 next term?", "What is in my plan next semester?"]
 
 const KIND = {
-  ai: "AI explanation, checked against your records",
-  engine: "From the academic engine, not written by AI",
+  ai: "Engine results, picked by AI",
+  engine: "Engine results, no AI used",
   unknown: "Unknown",
 }
 
 const NOTICE: Record<AdvisorNotice, { title: string; description: string }> = {
-  no_key: { title: "AI explanations are off", description: "The AI service isn't set up, so this is the engine's own result." },
-  quota: { title: "Daily AI limit reached", description: "AI explanations come back tomorrow. The engine's results still work." },
+  no_key: { title: "AI is off", description: "The AI service isn't set up. These are the engine's results for your question." },
+  quota: { title: "Daily AI limit reached", description: "The AI is available again tomorrow. The engine's results still work." },
   usage_check: { title: "AI paused", description: "We couldn't check the usage limit, so the AI wasn't used." },
-  timeout: { title: "The AI took too long", description: "This is the engine's own result instead." },
-  provider_quota: { title: "The AI service is at capacity", description: "This is the engine's own result instead." },
-  provider_error: { title: "The AI service didn't respond", description: "This is the engine's own result instead." },
-  validation: { title: "AI answer withheld", description: "It didn't match your records, so this is the engine's own result." },
-  stale: { title: "Your courses changed while answering", description: "This is the engine's result for your latest record." },
+  timeout: { title: "The AI took too long", description: "These are the engine's results without it." },
+  provider_quota: { title: "The AI service is at capacity", description: "These are the engine's results without it." },
+  provider_error: { title: "The AI service didn't respond", description: "These are the engine's results without it." },
+  validation: { title: "The AI's choice couldn't be used", description: "These are the engine's results without it." },
+  stale: { title: "Your courses changed while answering", description: "These are the engine's results for your latest record." },
 }
 
 function metaOf(message: ChatMessage): AdvisorMeta | null {
@@ -42,7 +42,7 @@ function metaOf(message: ChatMessage): AdvisorMeta | null {
   return meta?.version === 1 ? meta : null
 }
 
-/* /advisor (#10). The server checks every AI answer before it gets here; this screen only shows it, as plain text. */
+/* /advisor (#10). Answers are the engines' own text, shown as plain text. The AI at most picks and orders them. */
 export function AdvisorChat() {
   const api = useApi()
   const fetcher = React.useCallback(() => api.getConversations(), [api])
@@ -247,7 +247,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
 function Message({ message, recordVersion }: { message: ChatMessage; recordVersion: number | null }) {
   const mine = message.role === "user"
   const meta = mine ? null : metaOf(message)
-  // An unknown answer isn't "the engine's own result", so only the limit notice makes sense on one.
+  // An unknown answer shows no engine results, so only the limit notice makes sense on one.
   const notice = meta?.notice && (meta.kind === "engine" || meta.notice === "quota") ? NOTICE[meta.notice] : null
   const stale = meta?.recordVersion != null && recordVersion !== null && meta.recordVersion < recordVersion
 
@@ -269,15 +269,8 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
       )}
       <p className="text-[15px] break-words whitespace-pre-wrap">{message.content}</p>
       {stale && <p className="text-sm font-medium">Your courses have changed since this answer. Ask again for a current one.</p>}
-      {meta && meta.facts.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Engine facts this rests on ({meta.facts.length})</summary>
-          <ul className="mt-2 list-disc space-y-1 pl-5 break-words text-muted-foreground">
-            {meta.facts.map((f) => (
-              <li key={f.id}>{f.text}</li>
-            ))}
-          </ul>
-        </details>
+      {meta?.kind === "ai" && (
+        <p className="text-sm text-muted-foreground">The AI chose which results to show, so some may be missing. The Audit and Plan pages have everything.</p>
       )}
       {meta && meta.sources.length > 0 && (
         <div className="text-sm">

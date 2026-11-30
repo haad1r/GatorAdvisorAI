@@ -18,11 +18,14 @@ const { routeQuestion, allowedCalls } = await import("@/lib/ai/advisor/tools")
 const ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 let usage: { allowed: boolean; reason: string | null }[] = []
 let version = 1
+/* Questions in the last minute, as the first and second count see it. */
+let asked: number[] = []
 
 function respond(q: Query): Result {
   if (q.rpc) return { data: { ...(usage.shift() ?? { allowed: true, reason: null }), requests: 1, tokens: 1 } }
   if (q.table === "chat_conversations") return { data: argsOf(q, "update") ? null : { id: ID } }
   if (q.table === "chat_messages") {
+    if (q.calls.some(([m]) => m === "gte")) return { count: asked.shift() ?? 0 }
     const insert = argsOf(q, "insert")?.[0] as Record<string, unknown> | undefined
     return { data: insert ? { id: `m-${insert.role}`, created_at: "2026-11-29T00:00:00Z", ...insert } : [] }
   }
@@ -42,10 +45,10 @@ const interaction = (steps: object[], status = "completed") => () => Response.js
 const choose = (...calls: [string, object?][]) =>
   interaction(calls.map(([name, args], i) => ({ type: "function_call", id: `c${i}`, name, arguments: args ?? {} })), "requires_action")
 const say = (value: unknown) => interaction([{ type: "thought" }, { type: "model_output", content: [{ type: "text", text: JSON.stringify(value) }] }])
-/** Answers with the first fact it was given, word for word. */
-const quoteFirstFact = (body: Body) => {
-  const facts = JSON.parse(body.input[0].content[0].text.split("Fact data (JSON):\n")[1]) as { id: string; status: string; text: string }[]
-  return say({ cannotAnswer: false, answer: [{ text: facts[0].text.slice(0, 500), factIds: [facts[0].id], status: facts[0].status }] })()
+/** Picks the first fact it was given. */
+const pickFirst = (body: Body) => {
+  const facts = JSON.parse(body.input[0].content[0].text.split("Fact data (JSON):\n")[1]) as { id: string }[]
+  return say({ cannotAnswer: false, factIds: [facts[0].id] })()
 }
 
 async function ask(content: string, id = ID) {
@@ -63,6 +66,7 @@ beforeEach(() => {
   replies = []
   usage = []
   version = 1
+  asked = []
   vi.stubEnv("GEMINI_API_KEY", "test-key-not-real")
   vi.spyOn(console, "warn").mockImplementation(() => {})
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -95,12 +99,12 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(database.queries.some((q) => argsOf(q, "insert"))).toBe(false)
   })
 
-  it("answers with checked AI wording, saves both messages and meters before each call", async () => {
-    replies = [choose(["get_critical_tracking"]), quoteFirstFact]
+  it("shows the engine facts the AI picked, saves both messages and meters before each call", async () => {
+    replies = [choose(["get_critical_tracking"]), pickFirst]
     const r = await ask("Am I on track?")
     expect(r.status).toBe(201)
     expect(meta(r)).toMatchObject({ kind: "ai", notice: null, recordVersion: 1 })
-    expect(meta(r).facts).toHaveLength(1)
+    expect(r.body.answer.content).toMatch(/^- Next Critical Tracking deadline, semester /)
     expect(meta(r).sources[0].url).toMatch(/^https:\/\//)
     expect(r.body.question).toMatchObject({ role: "user", content: "Am I on track?" })
     expect(r.body.answer.role).toBe("assistant")
@@ -115,7 +119,7 @@ describe("POST /api/conversations/:id/reply", () => {
   })
 
   it("never sends a name, email, account id or row id to the provider", async () => {
-    replies = [choose(["get_degree_audit"]), quoteFirstFact]
+    replies = [choose(["get_degree_audit"]), pickFirst]
     await ask("I'm Zelda Quimby (zq@ufl.edu, UFID 1234-5678). What is left?")
     expect(sent).toHaveLength(2)
     for (const { raw } of sent) expect(raw).not.toMatch(/zelda|quimby|zq@ufl|1234-5678|user_secretclerkid|attempt-secret/i)
@@ -134,10 +138,10 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(allowedCalls([{ name: "check_course_eligibility", args: { courseCode: "x'; drop" } }])).toEqual([])
   })
 
-  it("falls back to the engine when the answer fails the check", async () => {
-    replies = [choose(["check_course_eligibility", { courseCode: "COP3503C" }]), say({ cannotAnswer: false, answer: [{ text: "You are guaranteed a seat.", factIds: ["f1"], status: "eligible" }] })]
+  it("never shows model prose: a reply with any falls back to the engine", async () => {
+    replies = [choose(["check_course_eligibility", { courseCode: "COP3503C" }]), say({ cannotAnswer: false, factIds: ["f1"], answer: "You are guaranteed a seat." })]
     const r = await ask("Can I take COP3503C?")
-    expect(meta(r)).toMatchObject({ kind: "engine", notice: "validation", facts: [] })
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "validation" })
     expect(r.body.answer.content).toContain("COP 3503C for Spring 2027:")
     expect(r.body.answer.content).not.toContain("guaranteed")
   })
@@ -180,6 +184,28 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it("counts an overrun even when it passes the cap", async () => {
+    replies = [() => Response.json({ status: "completed", steps: [], usage: { total_tokens: 500_000 } })]
+    await ask("hello")
+    const overrun = metered()[1].rpc!.args as Record<string, number>
+    expect(overrun.p_requests).toBe(0)
+    expect(overrun.p_tokens).toBeGreaterThan(490_000)
+    expect(overrun.p_user_token_cap).toBe(Number.MAX_SAFE_INTEGER)
+    expect(overrun.p_global_token_cap).toBe(Number.MAX_SAFE_INTEGER)
+  })
+
+  it.each([["no key", ""], ["a key", "test-key-not-real"]])("limits questions per minute with %s", async (_name, key) => {
+    vi.stubEnv("GEMINI_API_KEY", key)
+    asked = [10]
+    expect((await ask("Am I on track?")).status).toBe(429)
+    expect(database.queries.some((q) => argsOf(q, "insert"))).toBe(false)
+    // Sent at the same moment: both saw room before saving, and the recount refuses.
+    asked = [9, 11]
+    expect((await ask("Am I on track?")).status).toBe(429)
+    expect(sent).toHaveLength(0)
+    expect(metered()).toHaveLength(0)
+  })
+
   it("says unknown, with no sources, for a policy question", async () => {
     replies = [interaction([{ type: "model_output", content: [{ type: "text", text: "Sure, the policy is..." }] }])]
     const r = await ask("What is the grade forgiveness policy?")
@@ -190,7 +216,7 @@ describe("POST /api/conversations/:id/reply", () => {
 
   it("drops an answer written for a record that changed meanwhile", async () => {
     // The student saves their courses while the model is writing.
-    replies = [choose(["get_critical_tracking"]), (body) => ((version = 2), quoteFirstFact(body))]
+    replies = [choose(["get_critical_tracking"]), (body) => ((version = 2), pickFirst(body))]
     const r = await ask("Am I on track?")
     expect(meta(r)).toMatchObject({ kind: "engine", notice: "stale", recordVersion: 2 })
   })

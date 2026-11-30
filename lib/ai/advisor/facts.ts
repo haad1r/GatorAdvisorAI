@@ -2,7 +2,7 @@ import type { AdvisorStatus, CourseEligibility, DegreeAudit, PlanView, SourceRef
 
 /*
  * The Fact Pack: what the engines said, as short sentences with one status
- * each. It is all the model is given and all an answer is checked against.
+ * each. The model picks from these by id, and the student reads this text as it is.
  * Grades, GPA values, names and record ids are left out.
  */
 

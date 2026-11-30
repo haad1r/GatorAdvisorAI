@@ -299,11 +299,9 @@ export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "pr
 
 export type AdvisorMeta = {
   version: 1
-  /** ai: AI wording that passed the checks. engine: the engine's own text. unknown: no answer from the records. */
+  /** ai: engine facts the AI picked and ordered. engine: engine facts without the AI. unknown: no answer. The text is always the engine's. */
   kind: "ai" | "engine" | "unknown"
   notice: AdvisorNotice | null
-  /** The facts an AI answer cites; empty otherwise. */
-  facts: { id: string; text: string }[]
   sources: SourceReference[]
   /** The coursework version the answer was based on, or null when no record was read. */
   recordVersion: number | null

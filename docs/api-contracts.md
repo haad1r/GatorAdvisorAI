@@ -1124,9 +1124,11 @@ Response: the saved message (201).
 ### POST /api/conversations/:id/reply
 
 Saves the question (1 to 1000 characters) and the advisor's answer to it, and returns both (201). Setup and limits: [advisor/setup.md](advisor/setup.md).
-Errors: 401, 500, 400 (fieldErrors.content), 404.
+Errors: 401, 500, 400 (fieldErrors.content), 404, 429.
 
-A reached usage limit or an AI failure is not an error: the answer is the engines' own text and `sources.notice` says why (`no_key`, `quota`, `usage_check`, `timeout`, `provider_quota`, `provider_error`, `validation`, `stale`). `sources.kind` is `ai` (checked AI wording), `engine` or `unknown`.
+A reached usage limit or an AI failure is not an error: the answer is the engines' own text and `sources.notice` says why (`no_key`, `quota`, `usage_check`, `timeout`, `provider_quota`, `provider_error`, `validation`, `stale`). `content` is always the engines' own text. `sources.kind` is `ai` (the AI picked and ordered the facts), `engine` (no AI) or `unknown`.
+
+More than 10 questions a minute from one student returns 429 QUOTA_EXCEEDED, with or without AI.
 
 Request:
 
@@ -1155,7 +1157,6 @@ Response:
       "version": 1,
       "kind": "engine",
       "notice": "no_key",
-      "facts": [],
       "sources": [
         {
           "label": "UF Catalog: Computer Science (B.S.)",
