@@ -11,6 +11,10 @@ import { database, loadTestUser } from "./test-user"
 test("a new student sets up, imports, plans, builds a schedule and deletes their account", async ({ page, request }) => {
   const user = loadTestUser()
   if (!user) throw new Error("No test user: global setup didn't run.")
+  // DEMO_SHOTS=<folder> saves a screenshot per step for docs/demo.md.
+  const shot = async (name: string) => {
+    if (process.env.DEMO_SHOTS) await page.screenshot({ path: `${process.env.DEMO_SHOTS}/${name}.png`, fullPage: true })
+  }
 
   await test.step("signed out, the API and pages refuse", async () => {
     expect((await request.get("/api/profile")).status()).toBe(401)
@@ -38,6 +42,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("button", { name: "Finish setup" }).click()
     await expect(page.getByText("You're all set, E2E Student.")).toBeVisible()
+    await shot("01-onboarding")
   })
 
   await test.step("settings declares a real major", async () => {
@@ -45,6 +50,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByLabel("Major").selectOption("ugeng-cps_bscs")
     await page.getByRole("button", { name: "Save profile" }).click()
     await expect(page.getByText("Profile saved.")).toBeVisible()
+    await shot("02-settings")
   })
 
   await test.step("import reads a degree audit and saves the courses", async () => {
@@ -54,6 +60,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(page.getByText("3 added, 0 updated, 0 already listed. Check them, then save.")).toBeVisible()
     const transfer = page.locator("li > fieldset").filter({ hasText: "ENC 1101" })
     await expect(transfer.getByText("The document doesn't name the school.")).toBeVisible()
+    await shot("03-import-review")
     await transfer.getByLabel("School").fill("Santa Fe College")
     await transfer.getByLabel("School").blur()
     await expect(page.getByText("Needs review", { exact: true })).toHaveCount(0)
@@ -67,6 +74,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(page.getByRole("heading", { name: /Computer Science/ })).toBeVisible()
     // Counted courses sit inside the collapsed requirement cards.
     await expect(page.getByText("COP 3502C")).not.toHaveCount(0)
+    await shot("04-audit")
   })
 
   await test.step("a plan builds and saves", async () => {
@@ -76,6 +84,14 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     // A made-up student with two courses usually gets "No workable plan"; it still saves.
     await page.getByRole("button", { name: "Save plan" }).click()
     await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+    await shot("05-plan")
+  })
+
+  await test.step("the dashboard agrees with the audit", async () => {
+    await page.goto("/dashboard")
+    await expect(page.getByText(/\d+ of \d+ requirement credits done/)).toBeVisible()
+    await expect(page.getByRole("region", { name: "Continue planning" }).getByRole("link", { name: "Open plan" })).toBeVisible()
+    await shot("06-dashboard")
   })
 
   await test.step("the schedule builder saves a class", async () => {
@@ -95,6 +111,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(check.getByText(/Some things couldn't be checked|Problems found/)).toBeVisible()
     await expect(check.getByText("Overlaps can't be ruled out: some meeting times are missing.")).toBeVisible()
     await expect(check.getByRole("row", { name: /COP 3503C/ })).toBeVisible()
+    await shot("07-schedule-check")
   })
 
   await test.step("deleting the account removes everything", async () => {
@@ -104,6 +121,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByRole("dialog").getByRole("button", { name: "Delete account" }).click()
     await expect(page).toHaveURL(/\/account-deleted/, { timeout: 30_000 })
     await expect(page.getByRole("heading", { name: "Your account was deleted" })).toBeVisible()
+    await shot("08-deleted")
     const db = database()
     for (const table of ["profiles", "coursework", "schedules", "plans"]) {
       const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).eq("user_id", user.id)
