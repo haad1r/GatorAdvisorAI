@@ -143,20 +143,35 @@ the artifact in `versions.vectors`. Everything else stays `scoring_v2` and
 - **Not reviewed.** The interest list asks for model-made matches to be reviewed
   before they reach students, so the switch stays off until someone has.
 
+**Model:** [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
+(MIT, 384 dimensions), the ONNX copy `Xenova/bge-small-en-v1.5` at a pinned
+revision, run on the builder's CPU. No key, no cost, nothing sent anywhere. As
+the model asks, interest labels carry its query instruction and course texts
+("title. description") carry none. The vectors are committed, so the app, CI and
+deployment never load the model; its runtime (`@huggingface/transformers`, about
+480 MB installed) lives in its own package, `tools/embed`, outside the app's
+dependencies.
+
 Build and review it (from the repo root, Node 22.20 or newer):
 
 ```bash
-node scripts/build-course-vectors.ts --dry-run
-node --env-file=.env.local scripts/build-course-vectors.ts
-node scripts/review-course-vectors.ts --top 15
+npm ci --prefix tools/embed                      # once
+node scripts/build-course-vectors.ts             # about a minute; first run downloads ~130 MB
 node scripts/build-course-vectors.ts --check
+node scripts/review-course-vectors.ts --top 15
 ```
 
-The build sends only catalog titles and descriptions and the 22 interest labels
-to Gemini. The defaults (90 texts and 25,000 tokens a minute) suit a small
-quota; raise them with `--texts-per-minute` and `--tokens-per-minute` to your
-project's limits, or cap a day's work with `--max-texts`. A stopped run resumes.
-Commit the artifact. Rebuild it after a catalog refresh or a reworded interest.
+Commit the artifact. Rebuild it after a catalog refresh or a reworded interest
+(a test fails until you do). Changing the model means changing `COURSE_MODEL` in
+`lib/engines/recommendations/vectors.ts` and judging the matches again.
+
+**First look at the matches** (not a human review of the 22 lists): across the
+catalog a cosine's median is about 0.52, the 90th percentile 0.55 to 0.63 and
+the 99th 0.64 to 0.72, so the percentile mapping has room to work. Each interest
+has about 50 courses at the full value of 1, so ties among the best matches are
+still broken by course code. Weak spots seen: `health_medicine` favours
+humanities courses about health, `languages_global` puts every "Overseas
+Studies" listing on top, and `history_culture_philosophy` leans to religion.
 
 ## Live service
 
