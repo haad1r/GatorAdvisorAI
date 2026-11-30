@@ -8,8 +8,8 @@ const clerk = vi.hoisted(() => ({
   fail: false,
 }))
 vi.mock("@clerk/nextjs/server", () => ({
-  // The handler itself, so a test can call it with a fake auth().
-  clerkMiddleware: (handler: unknown) => handler,
+  // The handler itself, so a test can call it with a fake auth(), plus the options it was given.
+  clerkMiddleware: (handler: object, options: unknown) => Object.assign(handler, { options }),
   clerkClient: async () => ({
     users: {
       getUser: async () => {
@@ -106,6 +106,54 @@ describe("proxy with real APIs", () => {
     expect(res?.status).toBe(500)
     expect((await res!.json()).error.message).toMatch(/UF email/)
     expect(await run("/dashboard")).toBeUndefined()
+  })
+})
+
+describe("proxy's authorized parties", () => {
+  const SITE = "https://gatoradvisorai.haadirattansi.dev"
+
+  /* proxy.ts reads these when it loads. */
+  async function options(env: Record<string, string>) {
+    vi.resetModules()
+    const all = { VERCEL_URL: "", VERCEL_BRANCH_URL: "", VERCEL_PROJECT_PRODUCTION_URL: "", ...env }
+    for (const [name, value] of Object.entries(all)) vi.stubEnv(name, value)
+    return ((await import("../../proxy")).default as unknown as { options: unknown }).options
+  }
+  const live = { VERCEL_ENV: "production", CLERK_SECRET_KEY: "sk_live_x" }
+
+  it("restricts the live site to its domain and the deployment's own Vercel addresses", async () => {
+    expect(
+      await options({
+        ...live,
+        VERCEL_URL: "app-abc123-team.vercel.app",
+        VERCEL_BRANCH_URL: "app-git-main-team.vercel.app",
+        VERCEL_PROJECT_PRODUCTION_URL: "app.vercel.app",
+      }),
+    ).toEqual({
+      authorizedParties: [
+        SITE,
+        "https://app-abc123-team.vercel.app",
+        "https://app-git-main-team.vercel.app",
+        "https://app.vercel.app",
+      ],
+    })
+  })
+
+  it("leaves out unset Vercel variables and repeats", async () => {
+    expect(await options(live)).toEqual({ authorizedParties: [SITE] })
+    expect(await options({ ...live, VERCEL_PROJECT_PRODUCTION_URL: "gatoradvisorai.haadirattansi.dev" })).toEqual({
+      authorizedParties: [SITE],
+    })
+  })
+
+  it("does not restrict production without a live key", async () => {
+    expect(await options({ VERCEL_ENV: "production", CLERK_SECRET_KEY: "sk_test_x" })).toEqual({})
+    expect(await options({ VERCEL_ENV: "production", CLERK_SECRET_KEY: "" })).toEqual({})
+  })
+
+  it("does not restrict previews or local runs", async () => {
+    expect(await options({ ...live, VERCEL_ENV: "preview" })).toEqual({})
+    expect(await options({ ...live, VERCEL_ENV: "" })).toEqual({})
   })
 })
 
