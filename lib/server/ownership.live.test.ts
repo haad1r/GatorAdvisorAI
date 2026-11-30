@@ -9,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
  */
 const session = vi.hoisted(() => ({ userId: null as string | null }))
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: async () => ({ userId: session.userId }),
-  currentUser: async () => ({ primaryEmailAddress: { emailAddress: `${session.userId}@example.test` } }),
+  auth: async () => ({ userId: session.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }),
+  currentUser: async () => ({ primaryEmailAddress: { emailAddress: `${session.userId}@ufl.edu` } }),
   clerkClient: async () => ({ users: { deleteUser: async () => {} } }),
 }))
 

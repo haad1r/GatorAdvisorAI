@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { syntheticPdf } from "@/lib/server/__tests__/pdf-fixture"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 // A parse never touches the database; importing it would fail this test.
 vi.mock("@/lib/server/db", () => ({
   db: () => {

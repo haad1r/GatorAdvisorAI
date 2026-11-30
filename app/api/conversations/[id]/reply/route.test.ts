@@ -5,7 +5,7 @@ import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tes
 
 const clerk = vi.hoisted(() => ({ userId: "user_secretclerkid" as string | null }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 // The loader has its own tests. null (the default) is the advisor without retrieval.
 const retrieval = vi.hoisted(() => ({
   index: null as import("@/lib/ai/advisor/passage-index").PassageIndex | null,

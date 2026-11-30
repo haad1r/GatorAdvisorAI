@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 
 const { GET } = await import("./route")
 

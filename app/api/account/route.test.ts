@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 
-const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null, deleted: [] as string[], fail: null as null | { status: number; message: string } }))
+const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null, email: "a@ufl.edu", deleted: [] as string[], fail: null as null | { status: number; message: string } }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: async () => ({ userId: clerk.userId }),
+  auth: async () => ({ userId: clerk.userId, sessionClaims: { email: clerk.email, email_verified: true } }),
   clerkClient: async () => ({
     users: {
       deleteUser: async (id: string) => {
@@ -23,6 +23,7 @@ const profileDelete = () => database.queries.find((q) => q.table === "profiles" 
 
 beforeEach(() => {
   clerk.userId = "user_a"
+  clerk.email = "a@ufl.edu"
   clerk.deleted = []
   clerk.fail = null
   database.respond = () => ({ data: null })
@@ -45,6 +46,12 @@ describe("DELETE /api/account", () => {
     expect(wrote("database_done_at")).toBe(true)
     expect(wrote("clerk_done_at")).toBe(true)
     for (const q of database.queries.filter((q) => argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
+  })
+
+  it("still works for a blocked (non-UF) account", async () => {
+    clerk.email = "a@gmail.com"
+    expect((await DELETE()).status).toBe(200)
+    expect(clerk.deleted).toEqual(["user_a"])
   })
 
   it("keeps the Clerk account when the database delete fails", async () => {

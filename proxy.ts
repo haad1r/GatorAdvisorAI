@@ -1,7 +1,10 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { NOT_UFL_MESSAGE, UFL_CHECK_FAILED_MESSAGE } from "@/lib/auth/ufl";
+import { fail } from "@/lib/server/responses";
+import { uflAccess } from "@/lib/server/ufl-access";
 
-const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/preview", "/account-deleted"];
+const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/preview", "/account-deleted", "/ufl-only"];
 
 function under(req: NextRequest, prefix: string) {
   const path = req.nextUrl.pathname;
@@ -13,22 +16,27 @@ const allMocked = process.env.NEXT_PUBLIC_API_MOCKS === "true" && !process.env.N
 
 /*
  * A first gate only, and deny by default: any page not listed above needs a
- * session. Each API route still checks the user itself, because data is only
+ * session with a verified @ufl.edu primary email. Each API route still checks the user itself, because data is only
  * reachable through the API and Next.js doesn't treat proxy as authorization.
  */
 export default clerkMiddleware(async (auth, req) => {
   if (under(req, "/api")) {
-    const { userId } = await auth();
-    if (!userId) {
-      return Response.json(
-        { error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } },
-        { status: 401 }
-      );
-    }
+    const { userId, sessionClaims } = await auth();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    // Deleting your own account is the one thing a blocked account may still do.
+    if (req.method === "DELETE" && req.nextUrl.pathname === "/api/account") return;
+    const access = await uflAccess(userId, sessionClaims);
+    if (access === "blocked") return fail("FORBIDDEN", NOT_UFL_MESSAGE);
+    if (access === "unknown") return fail("SERVER", UFL_CHECK_FAILED_MESSAGE);
     return;
   }
   if (PUBLIC_PAGES.some((p) => under(req, p)) || allMocked) return;
   await auth.protect();
+  const { userId, sessionClaims } = await auth();
+  // A failed lookup lets the page through: pages hold no data, and the API refuses until it succeeds.
+  if (userId && (await uflAccess(userId, sessionClaims)) === "blocked") {
+    return NextResponse.redirect(new URL("/ufl-only", req.url));
+  }
 });
 
 export const config = {

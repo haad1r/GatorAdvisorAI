@@ -11,7 +11,7 @@ import type { RecommendationList } from "@/lib/api/types"
 
 type Row = { user_id: string; answers: unknown; submitted_at: string }
 const stored = vi.hoisted(() => ({ surveys: [] as Record<string, unknown>[], programId: "uglas-psy_bs01" }))
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: "user_a" }) }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: "user_a", sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 vi.mock("@/lib/server/record", () => ({
   loadRecordInput: async (userId: string) => ({
     input: {
