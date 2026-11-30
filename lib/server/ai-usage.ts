@@ -46,3 +46,20 @@ export async function consumeUsage(userId: string, { requests = 1, tokens = 0 }:
   if (error || !data) throw new Error("We couldn't check the usage limit.")
   return data as Usage
 }
+
+/**
+ * Adds tokens that were already spent beyond their reservation. consume_ai_usage()
+ * counts nothing when it refuses, so this passes caps that can't refuse; the next
+ * consumeUsage() then sees the true total.
+ */
+export async function recordOverrun(userId: string, tokens: number): Promise<void> {
+  const { error } = await db().rpc("consume_ai_usage", {
+    p_user_id: userId,
+    p_requests: 0,
+    p_tokens: tokens,
+    p_user_request_cap: 2_147_483_647,
+    p_user_token_cap: Number.MAX_SAFE_INTEGER,
+    p_global_token_cap: Number.MAX_SAFE_INTEGER,
+  })
+  if (error) throw new Error("We couldn't count the usage.")
+}
