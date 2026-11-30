@@ -163,6 +163,18 @@ Known costs of `scoring_v3`: unknown flags now tie with "no" (the card still say
 unknown), and untagged courses (military science, program labels) sink to the
 bottom for a student who picked interests unless they fill a requirement.
 
+Checked on the committed catalog with two synthetic fixture students (002, 004)
+and three surveys each, comparing the top 20 of `scoring_v2` and `scoring_v3`:
+the only changes were untagged courses leaving the top 20 when interests were
+picked. With no survey the two were identical.
+
+Not changed, found in the signed-in demo ([demo.md](../demo.md)) and visible in
+the same check: individual study, practical work and co-op courses (for example
+CIS 4905, CIS 4940, CIS 4949) can lead a list. They do fill requirements and
+carry their subject's default tag, so they tie with ordinary courses and win on
+course code. Demoting them needs a reviewed list or a catalog attribute, not a
+guess from titles.
+
 Seen with the real catalog and a synthetic student under `scoring_v2`: with one
 interest picked and `settled`, many courses tie at the top and are listed by
 course code. At a cold start the course picked for each topic is simply the
