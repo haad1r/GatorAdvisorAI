@@ -52,7 +52,7 @@ function clamp(n: number) {
 
 export function Stat({ term, value, note }: { term: string; value: string; note?: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex max-w-64 flex-col gap-0.5">
       <dt className="text-sm text-muted-foreground">{term}</dt>
       <dd className="text-2xl font-semibold tracking-tight">{value}</dd>
       {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}

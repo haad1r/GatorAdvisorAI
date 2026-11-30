@@ -252,7 +252,12 @@ export const auditFixture: DegreeAudit = {
   gpa: [
     { kind: "overall", value: 3.35 },
     { kind: "major", value: 3.5 },
-    { kind: "upper_division", value: null, note: "No 3000-level or higher courses graded yet." },
+    // The engine's own wording, which is long; the summary layout has to hold it.
+    {
+      kind: "upper_division",
+      value: null,
+      note: 'Not computed: no catalog policy in the data defines the upper-division GPA, and program pages that use it don\'t agree (one says "all courses taken after the student earned 60 credits"; most give no definition).',
+    },
   ],
   requirements,
   sharedCourses: [

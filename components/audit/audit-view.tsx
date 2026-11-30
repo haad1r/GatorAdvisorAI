@@ -178,7 +178,8 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
         )}
       </div>
 
-      <dl className="flex flex-wrap gap-x-10 gap-y-4">
+      {/* Capped so long GPA notes from real records can't squeeze the summary column. */}
+      <dl className="flex flex-wrap gap-x-10 gap-y-4 lg:max-w-md">
         {audit.gpa.map((g) => (
           <Stat key={g.kind} term={GPA_LABEL[g.kind]} value={g.value != null ? g.value.toFixed(2) : "—"} note={g.note} />
         ))}
