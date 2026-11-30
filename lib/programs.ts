@@ -15,6 +15,17 @@ export function programLabel(p: ProgramOption) {
   return details.length ? `${p.name} (${details.join(", ")})` : p.name
 }
 
+/** The major dropdown's options: the real programs, then "Undeclared". */
+export function majorOptions(list: ProgramList) {
+  return [
+    ...list.programs.map((p) => ({
+      value: p.id,
+      label: p.status === "needs_review" ? `${programLabel(p)}: not verified yet` : programLabel(p),
+    })),
+    { value: UNDECLARED, label: "Undeclared / exploring" },
+  ]
+}
+
 /** The short name for the top bar: "Computer Science", or the id when it isn't in the list. */
 export function programName(id: string, list: ProgramList | null) {
   if (id === UNDECLARED) return "Undeclared"

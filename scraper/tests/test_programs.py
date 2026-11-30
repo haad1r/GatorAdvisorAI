@@ -523,3 +523,60 @@ def test_min_grade(text, grade):
 ])
 def test_gpa_rules(text, rules):
     assert programs._gpa_rules(text) == rules
+
+
+# --- whole-page repairs ----------------------------------------------------------
+
+def _group(key, credits, ids_=(), count=1, section="major", **logic):
+    return RequirementGroupRow(key, key, "choose_credits", {"from": list(ids_), "credits": credits, **logic},
+                               list(ids_), credits, count, 0, section, "")
+
+
+def _choice(*options):
+    return [programs.PlanRow(2, 0, course, None, None, False, alt_group=1, alt_option=n)
+            for n, option in enumerate(options, 1) for course in option]
+
+
+def test_lecture_and_lab_pairs_in_the_plan_become_options():
+    pool = ["phy2048", "phy2048l", "phy2053", "phy2053l"]
+    parsed = ParsedProgram(ProgramRecord("x", "x"), groups=[_group("select-one", 4.0, pool)],
+                           plan=_choice(["phy2048", "phy2048l"], ["phy2053", "phy2053l"]))
+    programs.bundle_plan_options(parsed)
+    assert parsed.groups[0].logic == {
+        "options": [["phy2048", "phy2048l"], ["phy2053", "phy2053l"]],
+        "option_labels": ["Option 1", "Option 2"], "credits": 4.0}
+
+
+def test_a_pool_the_plan_does_not_match_stays_a_pool():
+    pool = ["phy2048", "phy2048l", "phy2053", "phy2053l", "phy2020"]
+    parsed = ParsedProgram(ProgramRecord("x", "x"), groups=[_group("select-one", 4.0, pool)],
+                           plan=_choice(["phy2048", "phy2048l"], ["phy2053", "phy2053l"]))
+    programs.bundle_plan_options(parsed)
+    assert parsed.groups[0].logic["from"] == pool
+
+
+def test_a_header_that_sums_its_phases_is_not_counted_twice():
+    text = "Students must complete the minimum number of required credits in all four phases, see requirement details below."
+    header = _group("career", 6.0, open_electives=True, placeholders=[text])
+    phases = [_group(k, c, ["geb2030"]) for k, c in (("explore", 1.0), ("enrich", 2.0), ("apply", 1.0), ("advance", 2.0))]
+    parsed = ParsedProgram(ProgramRecord("x", "x"), groups=[header, *phases])
+    programs.mark_rollup_headers(parsed)
+    assert [g.section for g in parsed.groups] == ["options", "major", "major", "major", "major"]
+
+
+def test_a_header_parsed_as_a_prose_row_is_recognised_too():
+    # Marketing's page: the same header, read as a required_list placeholder
+    text = "complete the credits in all four phases, see requirement details below. 6"
+    header = RequirementGroupRow("career", "career", "required_list", {"placeholders": [text]}, [], 6.0, 0, 0,
+                                 "major", "")
+    phases = [_group(k, c, ["geb2030"]) for k, c in (("explore", 1.0), ("enrich", 2.0), ("apply", 1.0), ("advance", 2.0))]
+    programs.mark_rollup_headers(ParsedProgram(ProgramRecord("x", "x"), groups=[header, *phases]))
+    assert header.section == "options"
+
+
+def test_a_header_its_phases_do_not_add_up_to_stays_required():
+    header = _group("career", 9.0, open_electives=True, placeholders=["all four phases, see details below"])
+    phases = [_group(str(i), 1.0, ["geb2030"]) for i in range(4)]
+    parsed = ParsedProgram(ProgramRecord("x", "x"), groups=[header, *phases])
+    programs.mark_rollup_headers(parsed)
+    assert header.section == "major"

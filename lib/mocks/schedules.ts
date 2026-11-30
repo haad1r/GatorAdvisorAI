@@ -1,6 +1,7 @@
-import type { ApiResult, MeetingEntry, SavedSchedule, ScheduleCreate, ScheduleList, ScheduleSave, ScheduleTerm } from "@/lib/api/types"
+import type { ApiResult, MeetingEntry, SavedSchedule, ScheduleCheck, ScheduleCreate, ScheduleList, ScheduleSave, ScheduleTerm } from "@/lib/api/types"
+import { compareSections, compareWithBlocked, timesKnown } from "@/lib/engines/schedule/conflicts"
 import { hasErrors } from "@/lib/forms"
-import { MAX_SCHEDULES, scheduleNameError, validateScheduleSave } from "@/lib/schedules"
+import { MAX_SCHEDULES, scheduleNameError, toEngineBlocked, toEngineSections, validateScheduleSave } from "@/lib/schedules"
 import { findSection } from "./courses"
 import { examFixture, weeklyMeetingsFixture } from "./fixtures"
 
@@ -145,4 +146,49 @@ export function mockMakePrimary(all: SavedSchedule[], id: string): ApiResult<Sch
   if (!target) return missing
   for (const s of all) if (s.term === target.term) s.isPrimary = s.id === id
   return { ok: true, data: structuredClone(listFor(all, target.term)) }
+}
+
+/**
+ * The real check needs the catalog and the student's record, which the browser
+ * doesn't have, so the mock runs only the engine's time comparisons. It never
+ * judges eligibility, offering or credits.
+ */
+export function mockCheck(all: SavedSchedule[], id: string): ApiResult<ScheduleCheck> {
+  const s = all.find((x) => x.id === id)
+  if (!s) return missing
+  if (!s.sections.length) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Add a class and save before checking." } }
+  const sections = toEngineSections(s)
+  const blocked = toEngineBlocked(s)
+  const issues: ScheduleCheck["issues"] = []
+  sections.forEach((a, i) => {
+    sections.slice(i + 1).forEach((b) => {
+      const c = compareSections(a, b)
+      if (c.status === "conflict") issues.push({ severity: "error", code: "time_conflict", message: `${a.courseId.toUpperCase()} and ${b.courseId.toUpperCase()} meet at the same time.` })
+    })
+    if (compareWithBlocked(a, blocked).status === "conflict")
+      issues.push({ severity: "error", code: "blocked_time", message: `${a.courseId.toUpperCase()} meets during a blocked time.` })
+    if (timesKnown(a) === "unknown")
+      issues.push({ severity: "unknown", code: "meeting_time_unknown", message: `${a.courseId.toUpperCase()} has a meeting with no time, so conflicts with it can't be ruled out.` })
+  })
+  issues.push({ severity: "unknown", code: "eligibility_unknown", message: "Preview data: eligibility isn't checked here." })
+  const has = (sev: string) => issues.some((x) => x.severity === sev)
+  const conflict = issues.some((x) => x.code === "time_conflict" || x.code === "blocked_time")
+  return {
+    ok: true,
+    data: {
+      scheduleId: s.id,
+      version: s.version,
+      status: has("error") ? "fail" : has("unknown") ? "unknown" : "pass",
+      timeStatus: conflict ? "conflict" : sections.some((x) => timesKnown(x) === "unknown") ? "unknown" : "no_conflict",
+      credits: s.credits,
+      courses: s.sections.map((x, i) => ({ courseCode: x.courseCode, classNumber: x.classNumber, section: x.section, eligibility: null, times: timesKnown(sections[i]) })),
+      issues,
+      caveats: [
+        "Seats aren't checked: a section can be full.",
+        "Holds and registration restrictions aren't checked.",
+        "Meeting times are the ones you entered; they aren't verified with UF.",
+        "No credit limit was given, so total credits aren't checked against one.",
+      ],
+    },
+  }
 }

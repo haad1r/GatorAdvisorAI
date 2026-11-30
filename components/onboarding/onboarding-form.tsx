@@ -20,10 +20,8 @@ import {
 import {
   CLASS_STANDING_OPTIONS,
   ONBOARDING_STEPS,
-  PLACEHOLDER_CATALOG_YEARS,
   PLACEHOLDER_ENTRY_TERMS,
   PLACEHOLDER_GRAD_TERMS,
-  PLACEHOLDER_MAJOR_OPTIONS,
   PROFILE_LABELS,
   emptyProfile,
   errorsAfterChange,
@@ -32,7 +30,17 @@ import {
   type Option,
 } from "../../lib/onboarding"
 import { useApi } from "../../lib/api/use-api"
+import { useLoad } from "@/lib/api/use-load"
+import type { ProgramList } from "@/lib/api/types"
+import { majorOptions, profileErrors } from "@/lib/programs"
+import { LoadFailed } from "@/components/feedback/load-failed"
+import { LoadingBlock } from "@/components/feedback/loading-block"
 import { toFormState } from "../../lib/api/errors"
+import { SurveyForm } from "./survey-form"
+
+const INTERESTS_STEP = ONBOARDING_STEPS.findIndex((s) => s.id === "interests")
+/** The steps that collect profile fields, shown on the review step. */
+const PROFILE_STEPS = ONBOARDING_STEPS.filter((s) => s.fields.length > 0)
 
 /** Matches the raised, frosted card Clerk uses for sign-in and sign-up. */
 const clerkCardClass =
@@ -56,10 +64,14 @@ export function OnboardingForm({
       ? { status: "success", message: "Profile saved." }
       : toFormState(result.error)
   }
+  const programsFetcher = React.useCallback(() => api.getPrograms(), [api])
+  const programs = useLoad(programsFetcher)
+  const programList = programs.state.kind === "ok" ? programs.state.data : null
   const [step, setStep] = React.useState(0)
   const [profile, setProfile] = React.useState<OnboardingProfile>(emptyProfile)
   const [state, setState] = React.useState<FormState>(initialFormState)
   const [pending, setPending] = React.useState(false)
+  const [done, setDone] = React.useState<null | { surveySaved: boolean }>(null)
   const headingRef = React.useRef<HTMLHeadingElement>(null)
 
   const current = ONBOARDING_STEPS[step]
@@ -78,19 +90,34 @@ export function OnboardingForm({
     requestAnimationFrame(() => headingRef.current?.focus())
   }
 
+  /** validateProfile, with the major and catalog year checked against the real catalog. */
+  function check(fields: readonly (keyof OnboardingProfile)[]) {
+    const errors = validateProfile(profile, fields.filter((f) => f !== "major" && f !== "catalogYear"))
+    const real = programList ? profileErrors(profile, programList) : null
+    for (const field of ["major", "catalogYear"] as const) {
+      if (!fields.includes(field)) continue
+      const found = real ? real[field] : ["The list of majors hasn't loaded yet."]
+      if (found) errors[field] = found
+    }
+    return errors
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!isReview) {
-      const errors = validateProfile(profile, current.fields)
+      const errors = check(current.fields)
       if (hasErrors(errors)) return setState(errorState(errors))
       return goTo(step + 1)
     }
 
-    const errors = validateProfile(profile)
+    const errors = check(Object.keys(PROFILE_LABELS) as (keyof OnboardingProfile)[])
     if (hasErrors(errors)) return setState(errorState(errors))
     setPending(true)
     try {
-      setState(await (onSubmit ?? saveProfile)(profile))
+      const saved = await (onSubmit ?? saveProfile)(profile)
+      // Profile saved: move on to the optional interest survey.
+      if (saved.status === "success") goTo(INTERESTS_STEP)
+      else setState(saved)
     } catch {
       setState({
         status: "error",
@@ -102,8 +129,32 @@ export function OnboardingForm({
     }
   }
 
-  if (state.status === "success") {
-    return <Done name={profile.preferredName} />
+  if (done) {
+    return <Done name={profile.preferredName} surveySaved={done.surveySaved} />
+  }
+
+  if (current.id === "interests") {
+    return (
+      <div className={cn(clerkCardClass, "flex flex-col gap-6")} style={clerkCardStyle}>
+        <StepIndicator current={step} />
+        <SurveyForm
+          major={profile.major}
+          last={null}
+          header={
+            <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+              {current.title}
+            </h2>
+          }
+          secondaryAction={
+            <Button type="button" variant="outline" onClick={() => setDone({ surveySaved: false })}>
+              Skip for now
+            </Button>
+          }
+          submitLabel="Save and finish"
+          onSaved={() => setDone({ surveySaved: true })}
+        />
+      </div>
+    )
   }
 
   return (
@@ -152,9 +203,11 @@ export function OnboardingForm({
 
         {current.id === "program" ? (
           <>
+            {programs.state.kind === "loading" && <LoadingBlock />}
+            {programs.state.kind === "error" && <LoadFailed error={programs.state.error} onRetry={programs.retry} />}
             <SelectField
               field="major"
-              options={PLACEHOLDER_MAJOR_OPTIONS}
+              options={programList ? majorOptions(programList) : []}
               profile={profile}
               state={state}
               update={update}
@@ -162,7 +215,7 @@ export function OnboardingForm({
             <SelectField
               field="catalogYear"
               description="Usually the year you started at UF. It decides which requirements apply to you."
-              options={PLACEHOLDER_CATALOG_YEARS}
+              options={(programList?.catalogYears ?? []).map((y) => ({ value: y, label: y }))}
               profile={profile}
               state={state}
               update={update}
@@ -185,7 +238,7 @@ export function OnboardingForm({
           </>
         ) : null}
 
-        {isReview ? <Review profile={profile} onEdit={goTo} /> : null}
+        {isReview ? <Review profile={profile} programs={programList} onEdit={goTo} /> : null}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           {step > 0 ? (
@@ -201,7 +254,7 @@ export function OnboardingForm({
             <span />
           )}
           <SubmitButton pending={pending} pendingLabel="Saving…">
-            {isReview ? "Finish setup" : "Continue"}
+            {isReview ? "Save and continue" : "Continue"}
           </SubmitButton>
         </div>
       </form>
@@ -288,24 +341,26 @@ function StepIndicator({ current }: { current: number }) {
   )
 }
 
-function labelFor(field: keyof OnboardingProfile, value: string) {
+function labelFor(field: keyof OnboardingProfile, value: string, programs: ProgramList | null) {
   const lists: Partial<Record<keyof OnboardingProfile, Option[]>> = {
     classStanding: CLASS_STANDING_OPTIONS,
-    major: PLACEHOLDER_MAJOR_OPTIONS,
+    major: programs ? majorOptions(programs) : [],
   }
   return lists[field]?.find((o) => o.value === value)?.label ?? value
 }
 
 function Review({
   profile,
+  programs,
   onEdit,
 }: {
   profile: OnboardingProfile
+  programs: ProgramList | null
   onEdit: (step: number) => void
 }) {
   return (
     <div className="flex flex-col gap-4">
-      {ONBOARDING_STEPS.slice(0, -1).map((s, i) => (
+      {PROFILE_STEPS.map((s) => (
         <section key={s.id} className="rounded-lg border border-border p-3">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-medium">{s.title}</h3>
@@ -313,7 +368,7 @@ function Review({
               type="button"
               variant="link"
               size="sm"
-              onClick={() => onEdit(i)}
+              onClick={() => onEdit(ONBOARDING_STEPS.indexOf(s))}
               aria-label={`Edit ${s.title}`}
             >
               Edit
@@ -324,7 +379,7 @@ function Review({
               <React.Fragment key={f}>
                 <dt className="text-muted-foreground">{PROFILE_LABELS[f]}</dt>
                 <dd className="break-words">
-                  {labelFor(f, profile[f]) || "—"}
+                  {labelFor(f, profile[f], programs) || "—"}
                 </dd>
               </React.Fragment>
             ))}
@@ -335,7 +390,7 @@ function Review({
   )
 }
 
-function Done({ name }: { name: string }) {
+function Done({ name, surveySaved }: { name: string; surveySaved: boolean }) {
   return (
     <div
       className={cn(clerkCardClass, "flex flex-col gap-5")}
@@ -349,6 +404,9 @@ function Done({ name }: { name: string }) {
         <h2 className="text-lg font-semibold">You&apos;re all set, {name.trim()}.</h2>
       </div>
       <p className="text-sm text-muted-foreground">
+        {surveySaved
+          ? "Your interests are saved, and recommendations will follow them. "
+          : "You can take the interest survey any time from Settings. "}
         Next, import your transcript so we can mark the courses you&apos;ve
         already completed. You can also do this later.
       </p>

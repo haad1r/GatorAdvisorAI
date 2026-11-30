@@ -1,5 +1,7 @@
 import type { FieldErrors } from "@/lib/forms"
 import type { MeetingEntry, SavedSchedule, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
+import type { BlockedTime as EngineBlocked, Meeting, Section } from "@/lib/engines/schedule/schemas"
+import { parseCourseId, type Term } from "@/lib/engines/schemas/common"
 import { toMinutes } from "@/lib/schedule"
 
 /*
@@ -160,4 +162,49 @@ export function scheduleFacts(s: Pick<SavedSchedule, "sections" | "blocks">): Sc
     untimed: meetings.length - timed.length,
     blocks: s.blocks.length,
   }
+}
+
+const SEASON = { "1": "spring", "5": "summer", "8": "fall" } as const
+
+/** "2271" -> { season: "spring", year: 2027 }. */
+export function termOfCode(code: string): Term {
+  return { season: SEASON[code[3] as keyof typeof SEASON], year: 2000 + Number(code.slice(1, 3)) }
+}
+
+/* The schedule engine's inputs (lib/engines/schedule, Haadi's). */
+
+/** A meeting as the student entered it, in the engine's shape. An exam's day is its date's. */
+export function toEngineMeeting(m: MeetingEntry): Meeting {
+  const day = m.kind === "exam" ? (m.examDate ? weekdayOf(m.examDate) : null) : m.day
+  return {
+    kind: m.kind,
+    time: day && m.start && m.end ? { day, start: m.start, end: m.end } : null,
+    location: m.location,
+    online: m.online,
+    ...(m.kind === "exam" && { examDate: m.examDate }),
+  }
+}
+
+export function toEngineSections(s: SavedSchedule): Section[] {
+  return s.sections.flatMap((x) => {
+    const courseId = parseCourseId(x.courseCode)
+    if (!courseId) return []
+    return [
+      {
+        term: s.term,
+        classNumber: x.classNumber || null,
+        courseId,
+        section: x.section || null,
+        creditsMin: x.credits?.min ?? null,
+        creditsMax: x.credits?.max ?? null,
+        delivery: x.delivery,
+        instructors: x.instructors.map((i) => i.name),
+        meetings: x.meetings.map(toEngineMeeting),
+      },
+    ]
+  })
+}
+
+export function toEngineBlocked(s: Pick<SavedSchedule, "blocks">): EngineBlocked[] {
+  return s.blocks.map((b) => ({ day: b.day, start: b.start, end: b.end, ...(b.label && { label: b.label }) }))
 }

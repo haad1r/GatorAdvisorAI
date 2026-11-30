@@ -1,0 +1,47 @@
+{
+  "record": "student-006.record.json",
+  "summary": "Finance BSBA in semester 3: a repeated course (ACG 2021, C- then B+), AP credit, in-progress work, a course shared by a major row and a gen ed row, prose requirements. Worked by hand in README-004-009.md.",
+  "audit": {
+    "ugbus-fin_bsba": {
+      "overallStatus": "not_satisfied",
+      "totals": {"required": null, "completed": 7, "inProgress": 15, "remaining": 71},
+      "requirements": {
+        "core-courses": {"status": "not_satisfied", "applied": [], "pending": ["man3025", "mar3023"], "remainingTotal": 6},
+        "major-courses": {"status": "not_satisfied", "applied": [], "pending": [], "remainingTotal": 5},
+        "restricted-elective-courses": {"status": "unknown", "applied": [], "pending": []},
+        "professional-communication-course": {"status": "in_progress", "applied": [], "pending": ["geb2216"]},
+        "career-readiness-requirement": {"status": "unknown", "applied": [], "pending": []},
+        "explore": {"status": "in_progress", "applied": [], "pending": ["geb2030"]},
+        "enrich": {"status": "not_satisfied", "applied": [], "pending": []},
+        "apply": {"status": "not_satisfied", "applied": [], "pending": []},
+        "advance": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-composition": {"status": "in_progress", "applied": ["enc1101"], "pending": ["geb2216"]},
+        "gened-humanities": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-natural_science": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-social": {"status": "satisfied", "applied": ["eco2013"], "pending": []},
+        "gened-quest1": {"status": "not_satisfied", "applied": [], "pending": []},
+        "gened-quest2": {"status": "not_satisfied", "applied": [], "pending": []}
+      },
+      "unapplied": ["acg2021", "cgs2531", "eco2023", "mac2311", "psy2012", "sta2023"]
+    }
+  },
+  "student": {"credits": {"earned": 28, "inProgress": 16}, "gpa": {"uf_cumulative": 2.93, "gradePoints": 41, "gpaHours": 14}, "sharedCourses": ["geb2216"], "unknownKeys": ["restricted-elective-courses"]},
+  "tracking": {
+    "ugbus-fin_bsba": {
+      "currentSemester": 3,
+      "status": "unknown",
+      "milestones": {"0": "met", "1": "unknown", "2": "met", "3": "met", "4": "unknown", "5": "met", "6": "met", "7": "met", "8": "unknown", "9": "met", "10": "upcoming", "11": "upcoming", "12": "upcoming", "13": "upcoming", "14": "upcoming"},
+      "nextDeadline": {"semester": 3, "term": {"season": "fall", "year": 2026}, "milestones": [8]}
+    }
+  },
+  "eligibility": [
+    {"course": "FIN 3403", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
+    {"course": "GEB 3373", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
+    {"course": "QMB 3250", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "ENC 3312", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "not_scheduled"},
+    {"course": "MAC 2234", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "FIN 4504", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "MAN 4504", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"}
+  ],
+  "plans": []
+}

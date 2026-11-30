@@ -85,3 +85,23 @@ test("the builder fits a phone screen", async ({ page }) => {
   await expect(page.getByRole("group", { name: "COT 3100 section 1096" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+test("the registration check finds an overlap the student entered, and needs a save first", async ({ page }) => {
+  await page.getByLabel("Term").selectOption("2268")
+  const check = page.getByRole("region", { name: "Registration check" })
+  await check.getByRole("button", { name: "Check this schedule" }).click()
+  await expect(check.getByText("Some things couldn't be checked")).toBeVisible()
+  await expect(check.getByText("Overlaps can't be ruled out: some meeting times are missing.")).toBeVisible()
+  await expect(check.getByRole("heading", { name: "Never checked" })).toBeVisible()
+
+  // Move COT 3100's Monday lecture onto PHY 2048's.
+  await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("09:35")
+  await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:25")
+  await expect(check.getByText("Save your changes first: the check uses the saved schedule.")).toBeVisible()
+  await expect(check.getByRole("button", { name: /Check/ })).toBeDisabled()
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+  await check.getByRole("button", { name: "Check this schedule" }).click()
+  await expect(check.getByText("Problems found")).toBeVisible()
+  await expect(check.getByText("COT3100 and PHY2048 meet at the same time.")).toBeVisible()
+})

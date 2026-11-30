@@ -10,13 +10,12 @@ import type {
   SavedSchedule,
   ScheduleCreate,
   ScheduleSave,
-  SurveyAnswer,
-  SurveyQuestionId,
   SurveySubmission,
   WhatIfRequest,
 } from "@/lib/api/types"
 import { hasErrors, type FieldErrors } from "@/lib/forms"
 import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
+import { validateSurvey } from "@/lib/survey"
 import { profileErrors } from "@/lib/programs"
 import { emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
@@ -37,7 +36,7 @@ import { recommendationsFixture } from "./recommendation-fixtures"
 import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
-import { mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
+import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
 
 type Store = {
   profile: Profile
@@ -91,43 +90,6 @@ function invalid(fieldErrors: FieldErrors): ApiResult<never> {
 
 
 
-const QUESTION_IDS: SurveyQuestionId[] = [
-  "interests",
-  "lower_interest_topics",
-  "major_scope",
-  "course_level",
-  "requirement_progress",
-  "exploration_mode",
-]
-
-function isEmpty(value: SurveyAnswer["value"]) {
-  return value === null || value === "" || (Array.isArray(value) && value.length === 0)
-}
-
-function validateSurvey(body: SurveySubmission): FieldErrors {
-  const errors: FieldErrors = {}
-  const add = (id: string, msg: string) => (errors[id] ??= []).push(msg)
-
-  for (const answer of body.answers) {
-    if (!QUESTION_IDS.includes(answer.questionId)) {
-      add(answer.questionId, "Unknown question.")
-    } else if (answer.status === "answered" && isEmpty(answer.value)) {
-      add(answer.questionId, "Pick an answer or skip this question.")
-    } else if (answer.status !== "answered" && answer.value !== null) {
-      add(answer.questionId, "Skipped and hidden answers can't have a value.")
-    }
-  }
-
-  const liked = body.answers.find((a) => a.questionId === "interests")?.value
-  const disliked = body.answers.find((a) => a.questionId === "lower_interest_topics")?.value
-  if (Array.isArray(liked) && Array.isArray(disliked)) {
-    if (disliked.some((id) => liked.includes(id)))
-      add("lower_interest_topics", "An interest can't be in both lists.")
-  }
-
-  return errors
-}
-
 /** Path params (":id") arrive in query. Handlers may be async (e.g. lazy-loaded fixtures). */
 type Handler = (body: unknown, query: URLSearchParams) => ApiResult<unknown> | Promise<ApiResult<unknown>>
 
@@ -152,6 +114,7 @@ export const routes: Record<string, Handler> = {
   "PUT /api/schedules/:id": async (body, query) => mockSave(await schedules(), query.get("id") ?? "", body as ScheduleSave),
   "DELETE /api/schedules/:id": async (_body, query) => mockDelete(await schedules(), query.get("id") ?? ""),
   "POST /api/schedules/:id/primary": async (_body, query) => mockMakePrimary(await schedules(), query.get("id") ?? ""),
+  "POST /api/schedules/:id/check": async (_body, query) => mockCheck(await schedules(), query.get("id") ?? ""),
 
   "GET /api/courses": (_body, query) => searchCourses(query),
   "GET /api/courses/:id": (_body, query) => getCourse(query.get("id") ?? ""),
@@ -179,10 +142,10 @@ export const routes: Record<string, Handler> = {
   "GET /api/survey": () => ok(store.survey),
 
   "POST /api/survey": (body) => {
-    const submission = body as SurveySubmission
-    const errors = validateSurvey(submission)
+    // Same check the real endpoint will run (lib/survey.ts).
+    const errors = validateSurvey(body)
     if (hasErrors(errors)) return invalid(errors)
-    store.survey = structuredClone(submission)
+    store.survey = structuredClone(body as SurveySubmission)
     return ok(store.survey)
   },
 

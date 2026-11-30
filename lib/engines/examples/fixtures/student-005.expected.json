@@ -1,0 +1,43 @@
+{
+  "record": "student-005.record.json",
+  "summary": "Computer Science BS nearly done: only STA 3032 is missing. Florida AA, transfer credit, critical-tracking GPA rules the engine can't check. Worked by hand in README-004-009.md.",
+  "audit": {
+    "uglas-csc_bs": {
+      "overallStatus": "not_satisfied",
+      "totals": {"required": 114, "completed": 61, "inProgress": 9, "remaining": 3},
+      "requirements": {
+        "required-foundational-coursework": {"status": "satisfied", "applied": ["enc2210"], "pending": []},
+        "required-foundational-coursework-2": {"status": "satisfied", "applied": ["mac2311", "mac2312", "mac2313", "mas3114"], "pending": []},
+        "select-one": {"status": "satisfied", "applied": ["phy2048", "phy2048l"], "pending": []},
+        "select-one-2": {"status": "satisfied", "applied": ["phy2049", "phy2049l"], "pending": []},
+        "required-foundational-coursework-3": {"status": "not_satisfied", "applied": [], "pending": [], "remainingTotal": 1},
+        "required-computing-core-coursework": {"status": "satisfied", "applied": ["cop3502c", "cop3503c", "cot3100", "cop3530"], "pending": []},
+        "required-major-core-coursework": {"status": "in_progress", "applied": ["cda3101", "cis4301", "cop4020", "cop4533"], "pending": ["cen3031", "cis4914", "cop4600"]},
+        "required-major-electives": {"status": "satisfied", "applied": ["eel3701c", "eel4744c", "cis4905"], "pending": []},
+        "gened-composition": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-humanities": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-natural_science": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-social": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-quest1": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "gened-quest2": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]},
+        "clas-foreign-language": {"status": "satisfied", "applied": [], "pending": [], "reasonCodes": ["waived"]}
+      },
+      "unapplied": []
+    }
+  },
+  "student": {"credits": {"earned": 98, "inProgress": 9}, "gpa": {"uf_cumulative": 3.22, "gradePoints": 122.33, "gpaHours": 38}, "sharedCourses": [], "unknownKeys": []},
+  "tracking": {
+    "uglas-csc_bs": {
+      "currentSemester": 7,
+      "status": "unknown",
+      "milestones": {"0": "met", "1": "met", "2": "met", "3": "met", "4": "met", "5": "met", "6": "met", "7": "unknown", "8": "met", "9": "met", "10": "unknown", "11": "met", "12": "met", "13": "met", "14": "met", "15": "met", "16": "upcoming", "17": "upcoming"},
+      "nextDeadline": {"semester": 8, "term": {"season": "spring", "year": 2027}, "milestones": [16, 17]}
+    }
+  },
+  "eligibility": [
+    {"course": "STA 3032", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "EGN 4952", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
+    {"course": "ENC 3246", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"}
+  ],
+  "plans": []
+}

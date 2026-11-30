@@ -40,7 +40,7 @@ import {
   type Option,
 } from "@/lib/onboarding"
 import { announceProfile } from "@/lib/profile-events"
-import { profileErrors, programLabel, UNDECLARED } from "@/lib/programs"
+import { majorOptions, profileErrors } from "@/lib/programs"
 import { reviewCount } from "@/lib/coursework"
 
 /* Settings (#21): profile and program, survey, courses, theme, delete account. */
@@ -194,16 +194,6 @@ function ProfileForm({ initial, programs }: { initial: Profile; programs: Progra
   )
 }
 
-function majorOptions(list: ProgramList): Option[] {
-  return [
-    ...list.programs.map((p) => ({
-      value: p.id,
-      label: p.status === "needs_review" ? `${programLabel(p)}: not verified yet` : programLabel(p),
-    })),
-    { value: UNDECLARED, label: "Undeclared / exploring" },
-  ]
-}
-
 /* ---------- survey ---------- */
 
 const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" })
@@ -222,9 +212,9 @@ function SurveySection() {
           <p className="text-sm">
             {state.data ? `Last taken ${DATE.format(new Date(state.data.submittedAt))}.` : "You haven't taken the survey yet."}
           </p>
-          {/* The survey screen is #19 (Zain). Link it here once it has a route. */}
-          <Button variant="outline" disabled>
-            {state.data ? "Retake survey" : "Take survey"} (coming soon)
+          {/* The survey screen is #19 (Zain): components/onboarding/survey-retake.tsx. */}
+          <Button variant="outline" render={<Link href="/settings/survey" />} nativeButton={false}>
+            {state.data ? "Retake survey" : "Take survey"}
           </Button>
         </div>
       )}
