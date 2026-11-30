@@ -16,10 +16,6 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 | 409 | STALE_WRITE | Someone saved in between; reload |
 | 500 | SERVER | Our failure; nothing is half-reported as done |
 
-## Not built yet
-
-- Recommendations ranking (#11) belongs to the AI team.
-
 ## Server functions for the AI team
 
 - `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
