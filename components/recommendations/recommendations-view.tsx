@@ -196,7 +196,7 @@ function Card({
     <li ref={ref} aria-labelledby={titleId} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <div>
         <h3 id={titleId} className="text-base font-semibold">
-          <Link href={`/courses/${item.courseCode.toLowerCase()}`} className="text-brand-blue underline-offset-4 hover:underline">
+          <Link href={`/courses/${item.courseCode.toLowerCase()}`} className="text-brand-blue underline underline-offset-4">
             {code}
           </Link>{" "}
           <span className="font-normal">{item.title}</span>
