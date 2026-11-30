@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { MeetingEntry, SavedSection, ScheduleSave } from "@/lib/api/types"
-import { emptyMeeting, scheduleFacts, validateScheduleSave, weekdayOf, weeklyMeetings } from "./schedules"
+import { emptyMeeting, scheduleFacts, termOfCode, toEngineMeeting, validateScheduleSave, weekdayOf, weeklyMeetings } from "./schedules"
 
 const meeting = (patch: Partial<MeetingEntry>): MeetingEntry => ({ ...emptyMeeting(), ...patch })
 const save = (patch: Partial<ScheduleSave> = {}): ScheduleSave => ({ version: 1, name: "Plan A", sections: [], blocks: [], ...patch })
@@ -88,5 +88,21 @@ describe("display helpers", () => {
     const week = weeklyMeetings(s)
     expect(week.map((m) => m.time)).toEqual([{ day: "MON", start: "10:40", end: "11:30" }, null])
     expect(scheduleFacts(s)).toEqual({ classes: 1, days: ["MON"], earliest: "10:40", latest: "11:30", minutes: 50, untimed: 1, blocks: 0 })
+  })
+})
+
+describe("engine inputs", () => {
+  it("reads term codes", () => {
+    expect(termOfCode("2271")).toEqual({ season: "spring", year: 2027 })
+    expect(termOfCode("2265")).toEqual({ season: "summer", year: 2026 })
+    expect(termOfCode("2268")).toEqual({ season: "fall", year: 2026 })
+  })
+  it("gives an exam its date's weekday, and leaves a TBA meeting without a time", () => {
+    expect(toEngineMeeting(meeting({ kind: "exam", examDate: "2027-02-17", start: "20:20", end: "22:10" }))).toMatchObject({
+      time: { day: "WED", start: "20:20", end: "22:10" },
+      examDate: "2027-02-17",
+    })
+    expect(toEngineMeeting(meeting({ online: true })).time).toBeNull()
+    expect(toEngineMeeting(meeting({ day: "MON", start: "10:40", end: "11:30" }))).not.toHaveProperty("examDate")
   })
 })

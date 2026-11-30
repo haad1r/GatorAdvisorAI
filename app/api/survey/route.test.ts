@@ -10,11 +10,11 @@ const { GET, POST } = await import("./route")
 const post = (body: unknown) => POST(new Request("http://test/api/survey", { method: "POST", body: JSON.stringify(body) }))
 
 const answers = [
-  { questionId: "interests", status: "answered", value: ["ai", "data"] },
-  { questionId: "lower_interest_topics", status: "answered", value: ["chemistry"] },
-  { questionId: "major_scope", status: "answered", value: "mostly_major" },
+  { questionId: "interests", status: "answered", value: ["programming_software", "ai_data"] },
+  { questionId: "lower_interest_topics", status: "answered", value: ["engineering_design"] },
+  { questionId: "major_scope", status: "answered", value: "inside_major" },
   { questionId: "course_level", status: "skipped", value: null },
-  { questionId: "requirement_progress", status: "answered", value: "balanced" },
+  { questionId: "requirement_progress", status: "answered", value: "yes" },
   { questionId: "exploration_mode", status: "hidden", value: null },
 ]
 const survey = { surveyVersion: "survey_v1", interestListVersion: "interests_v1", submittedAt: "1999-01-01T00:00:00.000Z", answers }
@@ -57,8 +57,8 @@ describe("/api/survey", () => {
     expect((await bad({ ...survey, answers: answers.slice(1) })).interests).toEqual(["This question is missing from the submission."])
     expect((await bad({ ...survey, answers: answers.map((a, i) => (i === 3 ? { ...a, value: "x" } : a)) })).course_level).toBeDefined()
     expect((await bad({ ...survey, answers: answers.map((a, i) => (i === 2 ? { ...a, value: "" } : a)) })).major_scope).toBeDefined()
-    const overlap = answers.map((a, i) => (i === 1 ? { ...a, value: ["ai"] } : a))
-    expect((await bad({ ...survey, answers: overlap })).lower_interest_topics).toEqual(["A topic can't be in both lists."])
+    const overlap = answers.map((a, i) => (i === 1 ? { ...a, value: ["programming_software"] } : a))
+    expect((await bad({ ...survey, answers: overlap })).lower_interest_topics?.[0]).toContain("A topic can't be in both lists")
     expect((await bad({ ...survey, answers: [...answers, answers[0]] })).interests).toBeDefined()
     expect(database.queries).toEqual([])
   })

@@ -80,7 +80,7 @@ export const mockTransport: Transport = async ({ method, path, body }) => {
   let handler: (typeof routes)[string] | undefined = routes[`${method} ${pathname}`]
   if (!handler) {
     // "/api/courses/cop3530/eligibility" -> route "/api/courses/:id/eligibility".
-    const nested = /^(\/api\/(?:courses|conversations|schedules))\/([^/]+)\/(eligibility|messages|reply|primary)$/.exec(pathname)
+    const nested = /^(\/api\/(?:courses|conversations|schedules))\/([^/]+)\/(eligibility|messages|reply|primary|check)$/.exec(pathname)
     if (nested) {
       handler = routes[`${method} ${nested[1]}/:id/${nested[3]}`]
       query.set("id", decodeURIComponent(nested[2]))

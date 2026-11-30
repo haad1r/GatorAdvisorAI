@@ -1,0 +1,40 @@
+{
+  "contractVersion": "0.2.0",
+  "recordId": "synthetic-student-005",
+  "recordVersion": "1",
+  "catalogYear": "2026-2027",
+  "currentTerm": {"season": "fall", "year": 2026},
+  "firstTerm": {"season": "fall", "year": 2023},
+  "programs": [{"programId": "uglas-csc_bs"}],
+  "attempts": [
+    {"attemptId": "t01", "courseId": "mac2311", "status": "completed", "grade": "B", "credits": 4, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t02", "courseId": "mac2312", "status": "completed", "grade": "B", "credits": 4, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t03", "courseId": "mac2313", "status": "completed", "grade": "B", "credits": 4, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t04", "courseId": "phy2048", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t05", "courseId": "phy2048l", "status": "completed", "grade": "A", "credits": 1, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t06", "courseId": "phy2049", "status": "completed", "grade": "B", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t07", "courseId": "phy2049l", "status": "completed", "grade": "A", "credits": 1, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "t08", "courseId": "enc2210", "status": "completed", "grade": "A", "credits": 3, "source": "transfer", "institution": "Santa Fe College"},
+    {"attemptId": "a01", "courseId": "cop3502c", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2024}},
+    {"attemptId": "a02", "courseId": "mas3114", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2024}},
+    {"attemptId": "a03", "courseId": "cop3503c", "status": "completed", "grade": "B+", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2025}},
+    {"attemptId": "a04", "courseId": "cot3100", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2025}},
+    {"attemptId": "a05", "courseId": "cop3530", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a06", "courseId": "cda3101", "status": "completed", "grade": "A-", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a07", "courseId": "eel3701c", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a08", "courseId": "cis4301", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a09", "courseId": "cop4533", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a10", "courseId": "cop4020", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a11", "courseId": "eel4744c", "status": "completed", "grade": "A", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a12", "courseId": "cis4905", "status": "completed", "grade": "A", "credits": 1, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a13", "courseId": "cop4600", "status": "in_progress", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2026}},
+    {"attemptId": "a14", "courseId": "cen3031", "status": "in_progress", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2026}},
+    {"attemptId": "a15", "courseId": "cis4914", "status": "in_progress", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2026}}
+  ],
+  "examCredits": [],
+  "electiveCredits": [
+    {"entryId": "x01", "label": "AA elective credit, no UF course equivalent (Santa Fe College)", "credits": 37, "source": "transfer", "institution": "Santa Fe College"}
+  ],
+  "exceptions": [],
+  "facts": {"hasFloridaAA": true, "languageProficiency": true}
+}

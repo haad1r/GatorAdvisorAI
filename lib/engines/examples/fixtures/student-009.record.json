@@ -1,0 +1,26 @@
+{
+  "contractVersion": "0.2.0",
+  "recordId": "synthetic-student-009",
+  "recordVersion": "1",
+  "catalogYear": "2026-2027",
+  "currentTerm": {"season": "fall", "year": 2026},
+  "firstTerm": {"season": "fall", "year": 2024},
+  "programs": [{"programId": "uglas-sta_umn"}],
+  "attempts": [
+    {"attemptId": "d01", "courseId": "sta2023", "status": "completed", "grade": "A", "credits": 3, "source": "dual_enrollment", "institution": "Santa Fe College"},
+    {"attemptId": "a01", "courseId": "mac2311", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2024}},
+    {"attemptId": "a02", "courseId": "sta3024", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2024}},
+    {"attemptId": "a03", "courseId": "mac2312", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "spring", "year": 2025}},
+    {"attemptId": "a04", "courseId": "sta3100", "status": "completed", "grade": "B+", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2025}},
+    {"attemptId": "a05", "courseId": "mac2313", "status": "completed", "grade": "B", "credits": 4, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a06", "courseId": "sta4210", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a07", "courseId": "sta4321", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2025}},
+    {"attemptId": "a08", "courseId": "sta4322", "status": "completed", "grade": "B", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a09", "courseId": "sta4504", "status": "completed", "grade": "A", "credits": 3, "source": "uf", "term": {"season": "spring", "year": 2026}},
+    {"attemptId": "a10", "courseId": "sta4502", "status": "in_progress", "credits": 3, "source": "uf", "term": {"season": "fall", "year": 2026}}
+  ],
+  "examCredits": [],
+  "electiveCredits": [],
+  "exceptions": [],
+  "facts": {}
+}
