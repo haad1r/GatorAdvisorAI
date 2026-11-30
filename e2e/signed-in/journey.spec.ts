@@ -89,6 +89,13 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByRole("button", { name: "Save schedule" }).click()
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: /Schedule 1.*1 class/ })).toBeVisible()
+
+    // The real schedule engine on the saved schedule and the student's record. No times entered, so it can't pass.
+    const check = page.getByRole("region", { name: "Registration check" })
+    await check.getByRole("button", { name: "Check this schedule" }).click()
+    await expect(check.getByText(/Some things couldn't be checked|Problems found/)).toBeVisible()
+    await expect(check.getByText("Overlaps can't be ruled out: some meeting times are missing.")).toBeVisible()
+    await expect(check.getByRole("row", { name: /COP 3503C/ })).toBeVisible()
   })
 
   await test.step("deleting the account removes everything", async () => {
