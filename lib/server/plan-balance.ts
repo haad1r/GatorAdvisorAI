@@ -11,6 +11,8 @@ import type { AcademicRecord } from "@/lib/engines/schemas/record"
  * out even, and summers stay light: about 6 credits, never more than 12.
  */
 
+/** Fall and spring terms aim for at least this many credits (UF's full-time load), unless the student's own load is lower. */
+export const FULL_TIME = 12
 export const LIGHT_SUMMER = 6
 export const SUMMER_STEPS = [6, 9, 12] as const
 export const MIN_LOAD = 6
@@ -27,6 +29,8 @@ export type Shape = {
   locks: { course: string; term: Term }[]
   prefer: string[]
   programIds?: string[]
+  /** Hours described in words that another program's courses already fill (a minor's courses as interdisciplinary electives). */
+  covered?: { slotIds: string[]; credits: number }
 }
 
 export type Suggestions = { earliestTerm: Term | null; loadForTarget: number | null; summer: boolean }
@@ -70,12 +74,19 @@ const statusOf = (p: Pick<Plan, "blockers" | "unplacedCourses" | "unplacedSlots"
  * fit them. Here they're taken out and spread in 3-credit pieces over the terms
  * with the most room, which is also what a student would do.
  */
-export function spreadHours(plan: Plan): Plan {
+export function spreadHours(plan: Plan, filled?: Shape["covered"]): Plan {
   const blocks = [
     ...plan.terms.flatMap((t) => t.courses.filter((c) => c.why === "placeholder").map((c) => ({ label: c.label, slotIds: c.slotIds, credits: c.credits, notes: c.notes }))),
     ...plan.unplacedCourses.filter((u) => u.courseId === null).map((u) => ({ label: u.label, slotIds: u.slotIds, credits: u.credits, notes: [] })),
   ]
   if (!blocks.length) return plan
+  let shared = filled?.credits ?? 0
+  for (const b of blocks)
+    if (shared > 0 && b.slotIds.some((id) => filled!.slotIds.includes(id))) {
+      const take = Math.min(b.credits, shared)
+      b.credits -= take
+      shared -= take
+    }
   const terms = plan.terms.map((t) => {
     const courses = t.courses.filter((c) => c.why !== "placeholder")
     return { ...t, courses, credits: sum(courses) }
@@ -162,7 +173,7 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
         prefer: shape.prefer,
         ...(shape.programIds && { programIds: shape.programIds }),
       })
-      plan = recheckLocks(spreadHours(raw))
+      plan = recheckLocks(spreadHours(raw, shape.covered))
       memo.set(id, plan)
     }
     return plan
@@ -219,7 +230,8 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     let left = sum(regular)
     for (let i = 0; i < regular.length - 1; i++) {
       const t = regular[i].term
-      const share = Math.ceil(left / (regular.length - i))
+      // An even share of what's left, but not under a full-time load: later terms come out lighter instead.
+      const share = Math.max(Math.ceil(left / (regular.length - i)), Math.min(FULL_TIME, shape.load))
       for (let cap = share; cap < caps.fallSpring; cap++) {
         const tried = run(shape, target, { ...caps, overrides: new Map([...overrides, [key(t), cap]]) })
         if (fits(tried)) {
@@ -246,8 +258,9 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const regular = terms.filter((t) => t.season !== "summer").length
     const summers = terms.length - regular
     for (const s of summerSteps) {
-      const lowest = Math.ceil(Math.max(0, front.totals.planned - s * summers) / Math.max(1, regular))
-      for (let c = Math.min(Math.max(lowest, 1), shape.load); c <= shape.load; c++) {
+      const evenShare = Math.ceil(Math.max(0, front.totals.planned - s * summers) / Math.max(1, regular))
+      const lowest = Math.max(evenShare, Math.min(FULL_TIME, shape.load), 1)
+      for (let c = Math.min(lowest, shape.load); c <= shape.load; c++) {
         const caps = { fallSpring: c, summer: s }
         const p = run(shape, target, caps)
         if (fits(p)) return even ? smooth(shape, target, p, caps) : p

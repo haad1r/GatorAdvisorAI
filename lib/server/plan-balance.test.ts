@@ -58,11 +58,19 @@ describe("balanced plans", () => {
     for (const t of summers(tight.plan)) expect(t.credits).toBeLessThanOrEqual(12)
   })
 
-  it("lighten every term when the chosen graduation is later than needed", () => {
+  it("lighten terms toward full time when the chosen graduation is later than needed, but not below 12", () => {
     const later = plan(shape(), "chosen", { season: "spring", year: 2031 })
     expect(later.plan.status).toBe("feasible")
-    expect(Math.max(...loads(later.plan))).toBeLessThan(Math.max(...loads(at15.plan)))
-    expect(Math.min(...loads(later.plan))).toBeGreaterThan(3)
+    expect(Math.max(...loads(later.plan))).toBeLessThanOrEqual(Math.max(...loads(at15.plan)))
+    // Under 12 only at the end, where what's left is a prerequisite chain that can't go sooner.
+    const all = loads(later.plan)
+    const firstLight = all.findIndex((n) => n < 12)
+    expect(firstLight).toBeGreaterThan(all.length / 2)
+    for (const n of all.slice(firstLight)) expect(n).toBeLessThan(12)
+  })
+
+  it("keep fall and spring at 12 or more except the last term", () => {
+    for (const n of loads(at15.plan).slice(0, -1)) expect(n).toBeGreaterThanOrEqual(12)
   })
 
   it("say how to fit a graduation term that's too soon", () => {

@@ -168,6 +168,20 @@ describe("plan routes", () => {
     expect((await send(whatIf.POST, { ...request, programId: "ugeng-cps_bscs", mode: "add" })).status).toBe(400)
   })
 
+  it("counts a minor's own courses toward CS's interdisciplinary electives instead of planning both", async () => {
+    const view = (await (await send(whatIf.POST, { ...request, targetMode: "earliest", programId: "uglas-mat_umn", mode: "add" })).json()) as WhatIfView
+    expect(view.currentPlan.shared).toBeNull()
+    expect(view.scenarioPlan.shared).toMatchObject({ requirement: "Interdisciplinary Electives", needsApproval: false })
+    expect(view.scenarioPlan.shared!.credits).toBeGreaterThan(0)
+    const hours = (p: PlanView) => p.terms.flatMap((t) => t.courses).filter((c) => c.why === "placeholder" && /Interdisciplinary/.test(c.label)).reduce((n, c) => n + c.credits, 0)
+    expect(hours(view.scenarioPlan)).toBeLessThanOrEqual(hours(view.currentPlan) - view.scenarioPlan.shared!.credits)
+  })
+
+  it("lets a second major's 3000-level courses fill them too, with an advisor's approval", async () => {
+    const view = (await (await send(whatIf.POST, { ...request, targetMode: "earliest", programId: "uglas-sta_bs", mode: "add" })).json()) as WhatIfView
+    expect(view.scenarioPlan.shared).toMatchObject({ requirement: "Interdisciplinary Electives", needsApproval: true })
+  })
+
   it("lists where a course can move, with why a term is refused and what a move delays", async () => {
     const res = await send(move.POST, { ...request, targetMode: "earliest", courseCode: "COP3530" })
     expect(res.status).toBe(200)

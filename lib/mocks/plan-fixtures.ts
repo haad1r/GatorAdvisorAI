@@ -135,6 +135,9 @@ type Attempt = {
   missed: MockCourse[]
 }
 
+/** A minor's courses fill the interdisciplinary hours, as the CS catalog allows. */
+const sharedFor = (extra: MockCourse[]) => Math.min(HOURS.credits, extra.reduce((n, c) => n + c.credits, 0))
+
 function attempt(request: PlanRequest, target: string, fallSpring: number, summerCap: number, extra: MockCourse[]): Attempt {
   const courses = coursesFor(request, extra)
   const pins = new Map(request.locks.map((l) => [l.courseCode, l.term]))
@@ -163,7 +166,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       credits.set(t, credits.get(t)! + need)
     }
   }
-  let hoursLeft = HOURS.credits
+  let hoursLeft = HOURS.credits - sharedFor(extra)
   const hoursIn = new Map<string, number>()
   while (hoursLeft > 0) {
     const piece = Math.min(3, hoursLeft)
@@ -244,7 +247,7 @@ function balanced(request: PlanRequest, target: string, steps: number[], extra: 
   const summers = front.terms.length - regular
   const total = sum(front.terms)
   for (const s of steps)
-    for (let c = Math.max(1, Math.ceil((total - s * summers) / regular)); c <= request.creditCap; c++) {
+    for (let c = Math.max(Math.min(12, request.creditCap), Math.ceil((total - s * summers) / regular)); c <= request.creditCap; c++) {
       const a = attempt(request, target, c, s, extra)
       if (fits(a)) return a
     }
@@ -258,7 +261,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     ...a.unplaced.map((c): PlanCheckItem => ({ code: "credit_cap", severity: "error", message: `${label(c.code)} has no room left under the credit caps by ${target}.`, term: null, courseCodes: [c.code] })),
     ...(a.hoursLeft ? [{ code: "credit_cap", severity: "error" as const, message: `No room left for ${a.hoursLeft} credits of "${HOURS.label}" by ${target}.`, term: null, courseCodes: [] }] : []),
     { code: "prerequisite_chain", severity: "warning", message: "CIS 4301 in Fall 2028: Whether the prerequisite's minimum grade is met can't be checked from the catalog.", term: "Fall 2028", courseCodes: ["CIS4301"] },
-    { code: "placeholder", severity: "info", message: `${HOURS.credits - a.hoursLeft} credits: ${HOURS.label}`, term: null, courseCodes: [] },
+    { code: "placeholder", severity: "info", message: `${HOURS.credits - sharedFor(extra) - a.hoursLeft} credits: ${HOURS.label}`, term: null, courseCodes: [] },
     { code: "in_progress_pending", severity: "info", message: "Every current and planned course is assumed passed, with the grade later courses require.", term: null, courseCodes: [] },
     { code: "offering_unconfirmed", severity: "info", message: "Courses in terms whose schedules aren't published are planned from past semesters, not confirmed.", term: null, courseCodes: [] },
     { code: "program_rules_not_captured", severity: "info", message: "The plan covers the listed requirements only: a degree's minimum total credits, free electives and residency rules aren't planned.", term: null, courseCodes: [] },
@@ -286,6 +289,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     suggestions,
     room: a.terms.filter((t) => !t.summer).reduce((n, t) => n + Math.max(0, request.creditCap - t.credits), 0),
     checks,
+    shared: extra.length ? { credits: sharedFor(extra), requirement: "Interdisciplinary electives", needsApproval: false } : null,
   }
 }
 
@@ -366,7 +370,7 @@ export function mockWhatIf(request: WhatIfRequest): WhatIfView {
     fit: {
       programName: name,
       kind: minor ? "minor" : "major",
-      extraCredits: mode === "add" ? MINOR_COURSES.reduce((n, c) => n + c.credits, 0) : -3,
+      extraCredits: mode === "add" ? MINOR_COURSES.reduce((n, c) => n + c.credits, 0) - sharedFor(MINOR_COURSES) : -3,
       room: current.room,
       fits: scenario.status === "feasible",
       by: current.targetTerm,

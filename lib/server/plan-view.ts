@@ -42,6 +42,7 @@ export type PlanContext = {
   held: Set<string>
   /** Blocker messages no choice can fix, reported as "tracking_missed". */
   standing?: string[]
+  shared?: PlanView["shared"]
 }
 
 const POOL_OPTIONS = 25
@@ -169,6 +170,7 @@ export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog
     },
     room,
     checks: checksOf(plan, check, new Set(context.standing ?? [])),
+    shared: context.shared ?? null,
   }
 }
 

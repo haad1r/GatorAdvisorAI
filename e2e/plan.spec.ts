@@ -125,6 +125,7 @@ test("a minor's fit is checked against this plan's load and graduation term", as
   const result = page.getByRole("status").filter({ hasText: "Mathematics minor" })
   await expect(result).toContainText(/A Mathematics minor (fits|doesn't fit) by (Spring|Fall) \d{4}\./)
   await expect(result).toContainText(/It adds \d+ credits to your plan, and you have room for \d+ at 15 a term\./)
+  await expect(result).toContainText(/\d+ of its credits also count as your interdisciplinary electives, so they aren't planned twice\./)
 })
 
 test("the plan's primary button keeps its contrast on hover in dark mode", async ({ page, isMobile }) => {

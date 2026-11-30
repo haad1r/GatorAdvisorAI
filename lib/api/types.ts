@@ -236,6 +236,13 @@ export type PlanView = {
   room: number
   /** Everything worth checking, with codes, for grouping. Includes the blockers, issues and assumptions above. */
   checks: PlanCheckItem[]
+  /**
+   * Credits of hours the major describes in words (CS's interdisciplinary
+   * electives) that a minor's or second major's own courses fill instead, so
+   * they aren't planned twice. needsApproval: only with an advisor's OK (a
+   * second major used as the "concentration" route).
+   */
+  shared: { credits: number; requirement: string; needsApproval: boolean } | null
 }
 
 /** One place a course could move to, and what that would change. */

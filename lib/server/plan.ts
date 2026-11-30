@@ -12,6 +12,7 @@ import { hasErrors } from "@/lib/forms"
 import { nextRegularTerm } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan } from "@/lib/engines/schemas/plan"
+import type { Catalog } from "@/lib/engines/schemas/catalog"
 import type { PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
 
 /* A saved plan is the student's choices (load, graduation, summers, locks, swaps) plus the courses they produced. */
@@ -59,6 +60,47 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
   return null
 }
 
+const slotProgram = (slotId: string) => slotId.split("/")[0]
+const slotGroup = (catalog: Catalog, slotId: string) => {
+  const [programId, rest] = slotId.split("/")
+  return catalog.programs[programId]?.requirements.find((g) => g.key === rest.split("#")[0])
+}
+
+/**
+ * Hours a program describes in words that a second program's courses can
+ * fill, as its catalog page says: CS's interdisciplinary electives are
+ * "courses toward a formal minor", or "a 3000+ concentration outside CISE,
+ * prearranged with a CISE advisor". The second program's own courses (those
+ * filling nothing in the first) count toward those hours, so a minor isn't
+ * planned on top of them.
+ */
+export function sharedHours(record: AcademicRecord, plan: Plan, catalog: Catalog): PlanView["shared"] & { slotIds: string[] } | null {
+  const [primary, ...others] = record.programs.map((p) => p.programId)
+  if (!others.length) return null
+  const kinds = new Set(others.map((id) => catalog.programs[id]?.kind))
+  const hours = [
+    ...plan.terms.flatMap((t) => t.courses.filter((c) => c.why === "placeholder")),
+    ...plan.unplacedCourses.filter((u) => u.courseId === null),
+  ].filter((h) => h.slotIds.some((id) => slotProgram(id) === primary))
+  for (const h of hours) {
+    const group = slotGroup(catalog, h.slotIds[0])
+    const words = (group?.logic.placeholders ?? []).join(" ")
+    if (!group || !/formal minor/i.test(words)) continue
+    const byMinor = kinds.has("minor")
+    // A second major only counts as the "concentration" route, at 3000 level and up, with an advisor's approval.
+    if (!byMinor && !(kinds.has("major") && /concentration/i.test(words))) continue
+    const own = [...plan.terms.flatMap((t) => t.courses), ...plan.unplacedCourses].filter(
+      (c) => c.courseId && c.slotIds.length > 0 && c.slotIds.every((id) => others.includes(slotProgram(id))) && (byMinor || Number(c.courseId[3]) >= 3)
+    )
+    const slotIds = [...new Set(hours.filter((x) => slotGroup(catalog, x.slotIds[0])?.key === group.key).flatMap((x) => x.slotIds))]
+    const available = hours.filter((x) => slotIds.includes(x.slotIds[0])).reduce((n, x) => n + x.credits, 0)
+    const credits = Math.min(available, own.reduce((n, c) => n + c.credits, 0))
+    if (credits <= 0) return null
+    return { credits, requirement: group.name, needsApproval: !byMinor, slotIds }
+  }
+  return null
+}
+
 /** The balanced plan for these choices. With programIds, plans those programs instead (a what-if). */
 export function buildPlan(record: AcademicRecord, request: PlanRequest, programIds?: string[]): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
@@ -66,7 +108,12 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, programI
   const engine = getEngine()
   try {
     const mode = request.targetMode ?? "chosen"
-    const result = createBalancer(engine, record).plan(shapeOf(request, programIds), mode, parseTermName(request.targetTerm))
+    const balancer = createBalancer(engine, record)
+    const shape = shapeOf(request, programIds)
+    let result = balancer.plan(shape, mode, parseTermName(request.targetTerm))
+    // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
+    const shared = sharedHours(record, result.plan, engine.catalog)
+    if (shared) result = balancer.plan({ ...shape, covered: { slotIds: shared.slotIds, credits: shared.credits } }, mode, parseTermName(request.targetTerm))
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
       mode,
       load: request.creditCap,
@@ -74,6 +121,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, programI
       suggestions: result.suggestions,
       held: held(record),
       standing: result.standing,
+      shared: shared && { credits: shared.credits, requirement: shared.requirement, needsApproval: shared.needsApproval },
     })
     return { plan: result.plan, view }
   } catch {

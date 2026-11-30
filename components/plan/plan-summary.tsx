@@ -29,7 +29,10 @@ export function PlanSummary({
   const regular = plan.terms.filter((t) => !t.summer && t.credits > 0)
   const summers = plan.terms.filter((t) => t.summer && t.credits > 0)
   const average = regular.length ? Math.round(regular.reduce((n, t) => n + t.credits, 0) / regular.length) : 0
-  const sooner = plan.targetMode === "chosen" && plan.earliestTerm && plan.earliestTerm !== plan.targetTerm ? plan.earliestTerm : null
+  const lastBusy = [...plan.terms].reverse().find((t) => t.credits > 0)?.term ?? null
+  // Terms stay near full time, so a far-off graduation term can leave the last terms empty.
+  const doneEarly = plan.targetMode === "chosen" && lastBusy && lastBusy !== plan.targetTerm ? lastBusy : null
+  const sooner = !doneEarly && plan.targetMode === "chosen" && plan.earliestTerm && plan.earliestTerm !== plan.targetTerm ? plan.earliestTerm : null
   const save = SAVE_LABEL[status]
   const s = plan.suggestions
 
@@ -65,6 +68,7 @@ export function PlanSummary({
             <>Every term is full at {plan.load} credits.</>
           )}
           {sooner && <> You could finish as early as {sooner} at this load.</>}
+          {doneEarly && <> At a full-time load your courses are done by {doneEarly}, so the terms after it are free.</>}
         </p>
       ) : (
         <div className="flex flex-col items-start gap-3">

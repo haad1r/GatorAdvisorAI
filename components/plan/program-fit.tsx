@@ -137,6 +137,7 @@ function FitResult({ result, request, onChange }: { result: WhatIfView; request:
         : `Your plan would need ${credits} fewer credits.`
   const s = f.suggestions
   const Icon = f.fits ? CheckIcon : XIcon
+  const shared = result.scenarioPlan.shared
 
   return (
     <div role="status" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4">
@@ -144,6 +145,12 @@ function FitResult({ result, request, onChange }: { result: WhatIfView; request:
         <Icon aria-hidden="true" className={cn("mt-1 size-4 shrink-0", f.fits ? "text-event-lab" : "text-destructive")} />
         {f.fits ? `${name} fits by ${f.by}.` : `${name} doesn't fit by ${f.by}.`}
       </p>
+      {shared && (
+        <p className="max-w-[62ch] text-sm">
+          {shared.credits} of its credits also count as your {shared.requirement.toLowerCase()}
+          {shared.needsApproval ? ", if your advisor approves it as your concentration outside the major" : ""}, so they aren&apos;t planned twice.
+        </p>
+      )}
       <p className="max-w-[62ch] text-sm text-muted-foreground">
         {adds}
         {!f.fits && result.mode === "add" && credits <= f.room && " There's room overall, but its prerequisites or the terms it's offered don't line up by then."}
