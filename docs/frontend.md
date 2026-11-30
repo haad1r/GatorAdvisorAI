@@ -210,7 +210,7 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times. No conflict or registration checks. | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
 | `/api/recommendations`, `/api/conversations` | No screen yet (#11, #10) | Storage only |
-| `/api/survey` | Survey (#39) | Not yet |
+| `/api/survey` | Survey (#39, Zain) | Yes. Until #39 merges it checks the shape only, not each answer against the option lists. |
 
 Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
 

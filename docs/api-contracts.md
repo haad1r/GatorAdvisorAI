@@ -18,7 +18,6 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 
 ## Not built yet
 
-- `GET`/`POST /api/survey`: waits for the survey screen (#39) to merge. Still mocked.
 - Recommendations ranking (#11) and the advisor (#10) belong to the AI team.
 
 ## Server functions for the AI team
@@ -649,6 +648,33 @@ Errors: 401, 404, 500.
 
 Makes it the term's primary schedule (the one `GET /api/schedule` shows). Returns the term's list.
 Errors: 401, 404, 500.
+
+### GET /api/survey
+
+The student's newest survey submission, or `null` if they haven't taken it. Older submissions are kept as history.
+Errors: 401, 500.
+
+### POST /api/survey
+
+Body: a `SurveySubmission` (see `lib/api/types.ts`): `surveyVersion: "survey_v1"`, `interestListVersion: "interests_v1"`, and one answer for each of the six questions (`status` answered, skipped or hidden; `value` null unless answered). A retake adds a new submission. The server sets `submittedAt`; the one sent is ignored. Returns the saved submission (201).
+
+```json
+{
+  "surveyVersion": "survey_v1",
+  "interestListVersion": "interests_v1",
+  "submittedAt": "2026-11-29T20:00:00.000Z",
+  "answers": [
+    { "questionId": "interests", "status": "answered", "value": ["ai", "data"] },
+    { "questionId": "lower_interest_topics", "status": "skipped", "value": null },
+    { "questionId": "major_scope", "status": "answered", "value": "mostly_major" },
+    { "questionId": "course_level", "status": "skipped", "value": null },
+    { "questionId": "requirement_progress", "status": "answered", "value": "balanced" },
+    { "questionId": "exploration_mode", "status": "hidden", "value": null }
+  ]
+}
+```
+
+Errors: 401, 400 (`fieldErrors` by question id, or `survey`), 404 ("Finish setting up your profile first."), 500. Until #39 merges, the check covers the shape (versions, every question once, statuses, value types, no topic in both lists); #39's `validateSurvey()` adds its option lists.
 
 ### GET /api/plan
 
