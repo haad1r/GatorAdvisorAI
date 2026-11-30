@@ -121,6 +121,15 @@ review the contract before it is exposed through the advisor API.
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
+## Live service
+
+`lib/server/recommendations.ts` serves `GET /api/recommendations` through
+`pipeline.ts` with these weights unchanged. No course tag has been reviewed, so
+it passes none: the interest and Q2 components are omitted for every course. A
+student with no survey is therefore ranked on requirement progress alone, and
+ties (often most of the list) fall back to course code. The "do not serve"
+note above predates this and the reviews it asks for are still open.
+
 ## 6. Open questions
 
 1. ML review: are the weights and the 0.1 spreading step acceptable for the design

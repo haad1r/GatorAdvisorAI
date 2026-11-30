@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   Conversation,
   RecommendationEventBatch,
+  RecommendationList,
   Coursework,
   CourseDetail,
   CourseEligibility,
@@ -72,6 +73,7 @@ export function createApiClient(transport: Transport) {
       call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
     whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
 
+    getRecommendations: () => call<RecommendationList>({ method: "GET", path: "/api/recommendations" }),
     recordRecommendationEvents: (batch: RecommendationEventBatch) =>
       call<null>({ method: "POST", path: "/api/recommendations/events", body: batch }),
     getDismissedCourses: () => call<{ courseCodes: string[] }>({ method: "GET", path: "/api/recommendations/dismissed" }),

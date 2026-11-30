@@ -1,0 +1,128 @@
+import { readFileSync } from "node:fs"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { validateEventBatch } from "@/lib/server/recommendation-events"
+import { eventBatch } from "@/lib/recommendation-events"
+import type { RecommendationList } from "@/lib/api/types"
+
+const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
+const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
+const saved = vi.hoisted(() => ({
+  programId: "uglas-psy_bs01",
+  attempts: [] as Record<string, unknown>[],
+  survey: null as Record<string, unknown> | null,
+  events: [] as { course_code: string; event: string }[],
+}))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
+// The loader and its snapshot have their own tests; this is a synthetic student.
+vi.mock("@/lib/server/record", () => ({
+  loadRecordInput: async (userId: string) => ({
+    input: {
+      userId,
+      profile: { program_id: saved.programId, catalog_year: "2026-2027", entry_term: "Fall 2025" },
+      record: { version: 3, has_florida_aa: null, language_proficiency: null },
+      attempts: saved.attempts,
+      examCredits: [],
+      electiveCredits: [],
+      now: new Date("2026-10-15T12:00:00Z"),
+    },
+  }),
+}))
+
+const { GET } = await import("./route")
+
+const attempt = (id: string, course_code: string, term: string, extra: object = {}) => ({
+  id, course_code, grade: "A", credits: 3, term, source: "uf", institution: null, status: "completed", original_label: null, ...extra,
+})
+const questions = ["interests", "lower_interest_topics", "major_scope", "course_level", "requirement_progress", "exploration_mode"]
+const answers = (values: Record<string, string | string[]>) => ({
+  survey_version: "survey_v1",
+  interest_list_version: "interests_v1",
+  submitted_at: "2026-10-01T12:00:00+00:00",
+  answers: questions.map((id) => (id in values ? { questionId: id, status: "answered", value: values[id] } : { questionId: id, status: "skipped", value: null })),
+})
+const list = async () => (await (await GET()).json()) as RecommendationList
+
+beforeEach(() => {
+  clerk.userId = "user_a"
+  saved.programId = "uglas-psy_bs01"
+  saved.attempts = [attempt("a1", "PSY2012", "Fall 2025"), attempt("a2", "ENC1101", "Fall 2025")]
+  saved.survey = null
+  saved.events = []
+  database.queries.length = 0
+  database.respond = (q) => ({ data: q.table === "survey_submissions" ? saved.survey : q.table === "recommendation_events" ? saved.events : null })
+})
+
+describe("GET /api/recommendations", { timeout: 30000 }, () => {
+  it("is 401 signed out", async () => {
+    clerk.userId = null
+    expect((await GET()).status).toBe(401)
+  })
+
+  it("ranks only eligible courses, with evidence and versions, and writes nothing", async () => {
+    const body = await list()
+    expect(body.results.length).toBe(20)
+    expect(body.results.map((r) => r.rank)).toEqual(body.results.map((_, i) => i + 1))
+    expect(body.results.every((r) => r.eligibility === "eligible" || r.eligibility === "conditional")).toBe(true)
+    expect(body.results.map((r) => r.courseCode)).not.toContain("PSY2012")
+    expect(body.results[0].reasons).toContain("Counts toward a requirement")
+    expect(body.results[0].slot.requirements.length).toBeGreaterThan(0)
+    expect(body.results[0].offering.message).toBeTruthy()
+    expect(body).toMatchObject({ targetTerm: "Spring 2027", survey: "none", interestMatching: false, requirementProgress: true })
+    expect(body.versions).toMatchObject({ scoring: "scoring_v2", survey: null, tags: null, record: "3", catalogYear: "2026-2027" })
+    expect(body.excluded.needsCheck).toBeGreaterThan(0)
+    expect(database.queries.every((q) => !q.calls.some(([m]) => m === "insert" || m === "upsert"))).toBe(true)
+    expect(database.queries.every((q) => has(q, "eq", "user_id", "user_a"))).toBe(true)
+  })
+
+  it("leaves out dismissed courses and courses registered for a later term", async () => {
+    const [first, second] = (await list()).results
+    saved.events = [{ course_code: first.courseCode, event: "not_interested" }]
+    saved.attempts = [...saved.attempts, attempt("a3", second.courseCode, "Spring 2027", { grade: null, status: "in_progress" })]
+    const codes = (await list()).results.map((r) => r.courseCode)
+    expect(codes).not.toContain(first.courseCode)
+    expect(codes).not.toContain(second.courseCode)
+  })
+
+  it("applies saved answers, and a changed answer changes the ranking", async () => {
+    saved.survey = answers({ course_level: "intro", interests: ["ai_data"] })
+    const intro = await list()
+    saved.survey = answers({ course_level: "advanced", interests: ["ai_data"] })
+    const advanced = await list()
+    expect(intro.survey).toBe("used")
+    expect(intro.versions).toMatchObject({ survey: "survey_v1", interestList: "interests_v1", tags: null })
+    expect(intro.results[0].reasons).toContain("Matches your preferred intro course level")
+    expect(advanced.results[0].reasons).toContain("Matches your preferred advanced course level")
+    expect(JSON.stringify(advanced.results)).not.toMatch(/interest in/)
+  })
+
+  it("ignores answers it can't validate and says so", async () => {
+    saved.survey = { ...answers({}), survey_version: "survey_v0" }
+    expect(await list()).toMatchObject({ survey: "unreadable", versions: { survey: null } })
+  })
+
+  it("treats requirement progress as unknown without a major", async () => {
+    saved.programId = "undeclared"
+    saved.survey = answers({ major_scope: "outside_major" })
+    const body = await list()
+    expect(body.requirementProgress).toBe(false)
+    expect(body.results.length).toBeGreaterThan(0)
+    expect(body.results.every((r) => r.slot.fillsRequirement === "unknown" && r.reasons.length === 0)).toBe(true)
+  })
+
+  it("fails rather than ignoring dismissals it couldn't read", async () => {
+    database.respond = (q) => (q.table === "recommendation_events" ? { error: { code: "XX000" } } : { data: null })
+    expect((await GET()).status).toBe(500)
+  })
+
+  it("produces events the storage API accepts", async () => {
+    const body = await list()
+    expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
+  })
+
+  it("never reads the unreviewed tag proposals", () => {
+    expect(JSON.parse(readFileSync("data/recommendations/tag-review-batch-v1.json", "utf8")).status).toBe("pending_human_review")
+    expect(readFileSync("lib/server/recommendations.ts", "utf8")).not.toMatch(/readFile|\.json"/)
+  })
+})

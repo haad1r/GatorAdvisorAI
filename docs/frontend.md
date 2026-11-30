@@ -11,7 +11,7 @@ Route groups in brackets do not appear in the URL. `/sign-in`, `/sign-up`, and `
 | Path | File | What it is now | Owner |
 | --- | --- | --- | --- |
 | `/` | `app/(app)/page.tsx` | Redirects to `/dashboard`. | Braydin |
-| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. `/dashboard`, `/audit`, `/courses`, `/courses/[id]`, `/schedule`, `/import`, and `/settings` are built on the mocks; the rest are `EmptyState` placeholders until their API shapes exist. | Owners per #21 |
+| `/dashboard`, `/audit`, `/courses`, `/recommendations`, `/plan`, `/schedule`, `/advisor`, `/import`, `/settings` | `app/(app)/<name>/page.tsx` | The #21 page map. `/dashboard`, `/audit`, `/courses`, `/courses/[id]`, `/recommendations`, `/schedule`, `/import`, and `/settings` are built on the mocks; the rest are `EmptyState` placeholders until their API shapes exist. | Owners per #21 |
 | `/preview` | `app/preview/page.tsx` | Gallery of loading, empty, error, and status states, plus a mock API demo. Always uses the mocks, never a real backend, and needs no sign-in. | Braydin |
 | `/sign-in` | `app/(auth)/sign-in/[[...sign-in]]/page.tsx` | Clerk `<SignIn />`. A redirect here is not access control. | Zain |
 | `/sign-up` | `app/(auth)/sign-up/[[...sign-up]]/page.tsx` | Clerk `<SignUp />`. | Zain |
@@ -204,7 +204,8 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
 | `/api/schedule` | Schedule (read only; no builder yet) | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
-| `/api/recommendations`, `/api/conversations` | No screen yet (#11, #10) | Storage only |
+| `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
+| `/api/conversations` | No screen yet (#10) | Storage only |
 | `/api/survey` | Survey (#39) | Not yet |
 
 Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.

@@ -279,6 +279,69 @@ export type RecommendationEventBatch = {
   }[]
 }
 
+/** The engine's three-way answer. "unknown" is never "no". */
+export type RequirementFlag = "yes" | "no" | "unknown"
+
+export type Recommendation = {
+  /** Position in the ranked list, from 1. */
+  rank: number
+  /** "COP3530" */
+  courseCode: string
+  title: string
+  /** null when the catalog doesn't state them. */
+  credits: { min: number; max: number } | null
+  /** conditional: only if current courses are passed. Unknown eligibility is never listed. */
+  eligibility: "eligible" | "conditional"
+  evidence: {
+    /** The catalog's own requisite text; empty when it lists none. */
+    requisites: string[]
+    /** What the engine's answer rests on. */
+    notes: string[]
+  }
+  offering: { status: "confirmed" | "historical"; message: string }
+  slot: {
+    fillsRequirement: RequirementFlag
+    fillsMajorSlot: RequirementFlag
+    /** The open or undecided requirements that list the course. */
+    requirements: { programName: string; name: string; major: boolean; status: "open" | "undecided" }[]
+  }
+  /** From the scorer: each maps to an input that moved this course's score. */
+  reasons: string[]
+  score: number
+  adjustedScore: number
+}
+
+export type RecommendationList = {
+  /** Reuse as the requestId of this list's "shown" events, so retries add nothing. */
+  requestId: string
+  /** The term eligibility was checked for, "Spring 2027". */
+  targetTerm: string
+  results: Recommendation[]
+  versions: {
+    scoring: string
+    /** null when no survey answers were used. */
+    survey: string | null
+    interestList: string | null
+    /** null while there are no reviewed course tags. */
+    tags: string | null
+    engine: string
+    contract: string
+    data: string
+    catalogYear: string
+    record: string
+  }
+  /** none: nothing saved. unreadable: saved answers didn't pass validation and were ignored. */
+  survey: "used" | "none" | "unreadable"
+  /** false: no reviewed course tags, so interest answers don't affect the order. */
+  interestMatching: boolean
+  /** false: no declared major, so requirement progress doesn't affect the order. */
+  requirementProgress: boolean
+  /** Courses left out: marked not interested, or eligibility or offering couldn't be confirmed. */
+  excluded: { dismissed: number; needsCheck: number }
+  /** What the requirement flags don't account for. */
+  caveats: string[]
+}
+
 export type Conversation = { id: string; title: string; createdAt: string; updatedAt: string }
 
 export type ChatRole = "user" | "assistant" | "tool"
