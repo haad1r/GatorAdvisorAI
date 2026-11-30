@@ -281,7 +281,7 @@ class EvalRunnerTests(unittest.TestCase):
                 snapshot = row["snapshot"]
                 if snapshot and snapshot["survey"].get("interests") and which(row):
                     snapshot |= {"feature_version": version,
-                                 "vector_version": "vectors_v1.bge-small-en-v1.5.384.0123456789ab",
+                                 "vector_version": "vectors_v2.bge-small-en-v1.5.384.0123456789ab",
                                  "similarity": {"interest": snapshot["survey"]["interests"][0], "value": 0.5}}
                     row["scoring_version"] = "scoring_v6"
             return "".join(json.dumps(row) + "\n" for row in rows).replace("SYN", "ZZZ")

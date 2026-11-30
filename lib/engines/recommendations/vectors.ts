@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto"
 import { z } from "zod"
 
-export const VECTOR_FORMAT = "course_vectors_v1"
+export const VECTOR_FORMAT = "course_vectors_v2"
 /** The advisor's policy passages (scripts/build-advisor-vectors.ts). */
 export const POLICY_FORMAT = "policy_vectors_v1"
 /*
@@ -27,28 +27,29 @@ export const COURSE_MODEL = {
   dimensions: 384,
 } as const
 /** BGE asks for this instruction on short queries and none on passages. */
-export const interestText = (label: string) => `Represent this sentence for searching relevant passages: ${label}`
+export const interestText = (query: string) => `Represent this sentence for searching relevant passages: ${query}`
 export const courseText = (name: string, description: string) => (description ? `${name}. ${description}` : name)
 /** How the embedded texts are built. Bump it when that changes, so old artifacts stop matching. */
-export const TEXT_FORMAT = "bge_v1"
+export const TEXT_FORMAT = "bge_v2"
 /** The same for the policy passages, which are embedded with Gemini (lib/ai/embeddings.ts). */
 export const POLICY_TEXT_FORMAT = "text_v1"
 /** int8, each vector scaled so its largest component is 127. Cosine ignores the scale. */
 export const QUANTIZATION = "int8_max127"
 
 /*
- * Raw cosines sit in a narrow band that differs by model and by interest, so each
- * interest is calibrated against the whole catalog: at or below the FLOOR
- * quantile is no match (0), at the CEILING quantile or above is a full match (1).
- * Only the order of cosines matters, so this doesn't depend on a model's scale.
- * Starting guesses, not evaluated. Changing them needs a new scoring version.
+ * Raw cosines sit in a narrow band that differs by model and by query, so each
+ * query is calibrated against the whole catalog: at or below the FLOOR quantile
+ * is no match (0), the query's closest course is 1, linear between. A course
+ * takes its best query. So few courses reach 1 (one per query), and no query
+ * outweighs another because its cosines run higher.
+ * Chosen on a small judgement set, not validated. Changing it needs a new scoring version.
  */
 export const FLOOR_QUANTILE = 0.9
-export const CEILING_QUANTILE = 0.99
 
 export const sha256 = (text: string) => createHash("sha256").update(text.replace(/\r\n/g, "\n"), "utf8").digest("hex")
-export const interestsSha = (interests: { value: string; label: string }[]) =>
-  sha256([...interests].sort((a, b) => (a.value < b.value ? -1 : 1)).map((i) => `${i.value}\t${i.label}`).join("\n"))
+/** Of the interest ids and the queries embedded for them. */
+export const interestsSha = (queries: Readonly<Record<string, readonly string[]>>) =>
+  sha256(Object.keys(queries).sort().map((id) => [id, ...queries[id]].join("\t")).join("\n"))
 
 export function quantize(vector: number[]): Int8Array {
   const max = vector.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
@@ -81,7 +82,7 @@ const Artifact = z.object({
   catalog_sha256: z.string(),
   interest_list_version: z.string(),
   interests_sha256: z.string(),
-  interests: z.record(z.string(), z.string()),
+  interests: z.record(z.string(), z.array(z.string()).min(1)),
   courses: z.record(z.string(), z.string()),
 })
 
@@ -92,9 +93,8 @@ export type CourseVectors = {
   model: string
   /** The best match among the picked interests; null when this course has no vector. */
   match(courseId: string, picked: readonly string[]): Similarity | null
-  /** Every course's raw cosine with one interest, for review. */
-  cosines(interestId: string): ReadonlyMap<string, number>
-  calibrate(interestId: string, cos: number): number
+  /** Every course's calibrated value (0 to 1) for one interest, for review. */
+  scores(interestId: string): ReadonlyMap<string, number>
 }
 
 /** What the artifact must have been built from to be used now. */
@@ -115,50 +115,56 @@ export function loadVectors(text: string, expected: Expected): { vectors: Course
   if (file.catalog_sha256 !== expected.catalogSha256) return { reason: "catalog_changed" }
   if (file.interests_sha256 !== expected.interestsSha256) return { reason: "interests_changed" }
 
-  const decode = (ids: readonly string[], from: Record<string, string>) => {
-    const out = new Map<string, Int8Array>()
-    for (const id of ids) {
-      const vector = Object.hasOwn(from, id) ? decodeVector(from[id]) : null
-      if (vector?.length !== file.dimensions || !vector.some((v) => v)) return null
-      out.set(id, vector)
-    }
-    return out
+  const decodeOne = (text: string) => {
+    const vector = decodeVector(text)
+    return vector.length === file.dimensions && vector.some((v) => v) ? vector : null
   }
-  const interests = decode(expected.interestIds, file.interests)
-  const courses = decode(expected.courseIds, file.courses)
+  const interests = new Map<string, Int8Array[]>()
+  for (const id of expected.interestIds) {
+    const queries = Object.hasOwn(file.interests, id) ? file.interests[id].map(decodeOne) : [null]
+    if (queries.every((v) => v !== null)) interests.set(id, queries)
+  }
+  const courses = new Map<string, Int8Array>()
+  for (const id of expected.courseIds) {
+    const vector = Object.hasOwn(file.courses, id) ? decodeOne(file.courses[id]) : null
+    if (vector) courses.set(id, vector)
+  }
   // A partial artifact would rank covered and uncovered courses by different methods.
-  if (!interests || !courses || !courses.size) return { reason: "incomplete" }
+  if (interests.size !== expected.interestIds.length || courses.size !== expected.courseIds.length || !courses.size)
+    return { reason: "incomplete" }
 
-  const scored = new Map<string, { cosines: Map<string, number>; floor: number; ceiling: number }>()
-  const scoresFor = (interestId: string) => {
-    let entry = scored.get(interestId)
-    if (entry) return entry
-    const query = interests.get(interestId)
-    if (!query) throw new Error(`Unknown interest ${interestId}`)
-    const cosines = new Map([...courses].map(([id, vector]) => [id, cosine(query, vector)]))
-    const sorted = Float64Array.from(cosines.values()).sort()
-    const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
-    entry = { cosines, floor: at(FLOOR_QUANTILE), ceiling: at(CEILING_QUANTILE) }
-    scored.set(interestId, entry)
-    return entry
-  }
-  const calibrate = (interestId: string, cos: number) => {
-    const { floor, ceiling } = scoresFor(interestId)
-    const value = ceiling > floor ? (cos - floor) / (ceiling - floor) : cos > floor ? 1 : 0
-    return Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000
+  const scored = new Map<string, Map<string, number>>()
+  const scores = (interestId: string) => {
+    const done = scored.get(interestId)
+    if (done) return done
+    const queries = interests.get(interestId)
+    if (!queries) throw new Error(`Unknown interest ${interestId}`)
+    const best = new Map<string, number>()
+    for (const query of queries) {
+      const cosines = [...courses].map(([id, vector]) => [id, cosine(query, vector)] as const)
+      const sorted = Float64Array.from(cosines, ([, c]) => c).sort()
+      const floor = sorted[Math.min(sorted.length - 1, Math.floor(FLOOR_QUANTILE * sorted.length))]
+      const max = sorted[sorted.length - 1]
+      for (const [id, cos] of cosines) {
+        const value = max > floor ? (cos - floor) / (max - floor) : cos > floor ? 1 : 0
+        const rounded = Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000
+        if (rounded >= (best.get(id) ?? 0)) best.set(id, rounded)
+      }
+    }
+    scored.set(interestId, best)
+    return best
   }
 
   return {
     vectors: {
-      version: `vectors_v1.${file.model}.${file.dimensions}.${sha256(text).slice(0, 12)}`,
+      version: `vectors_v2.${file.model}.${file.dimensions}.${sha256(text).slice(0, 12)}`,
       model: file.model,
-      cosines: (interestId) => scoresFor(interestId).cosines,
-      calibrate,
+      scores,
       match(courseId, picked) {
         if (!courses.has(courseId)) return null
         let best: Similarity | null = null
         for (const interest of picked) {
-          const value = calibrate(interest, scoresFor(interest).cosines.get(courseId)!)
+          const value = scores(interest).get(courseId)!
           if (!best || value > best.value) best = { interest, value }
         }
         return best

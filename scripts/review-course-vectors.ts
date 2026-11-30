@@ -1,12 +1,12 @@
 /*
  * Prints the courses the vectors match best for each interest, so a person can
- * judge them before RECOMMENDATIONS_SEMANTIC_INTERESTS is turned on. Offline.
+ * judge them. Offline.
  *
  *   node scripts/review-course-vectors.ts [--top 10] [--interest ai_data]
  *
- * "cos" is the raw similarity, "score" what the ranker would use (0 to 1), and
- * "subject" says whether today's subject tags already have the interest. Each
- * interest's first line shows how its cosines spread over the whole catalog.
+ * "score" is the similarity the ranker blends in (0 to 1), and "subject" says
+ * whether the subject tags, the main signal, already have the interest. This is
+ * similarity alone; scripts/evaluate-course-vectors.ts measures it with the tags.
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { parseCsv } from "../lib/engines/catalog/csv.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
-import { CEILING_QUANTILE, FLOOR_QUANTILE, loadVectors } from "../lib/engines/recommendations/vectors.ts"
+import { loadVectors } from "../lib/engines/recommendations/vectors.ts"
 // @ts-expect-error Node requires the extension when stripping types directly.
 import { inputs, OUTPUT, parseArgs } from "./build-course-vectors.ts"
 
@@ -41,14 +41,13 @@ export function review(argv: string[], log: (line: string) => void = console.log
   log(`${vectors.version} (model-made, not reviewed)`)
   for (const interest of wanted) {
     log(`\n== ${interest}`)
-    const spread = [...vectors.cosines(interest).values()].sort((a, b) => a - b)
-    const at = (q: number) => spread[Math.min(spread.length - 1, Math.floor(q * spread.length))].toFixed(3)
-    log(`catalog: median ${at(0.5)}  floor(p${FLOOR_QUANTILE * 100}) ${at(FLOOR_QUANTILE)}  ceiling(p${CEILING_QUANTILE * 100}) ${at(CEILING_QUANTILE)}  max ${at(1)}`)
-    const best = [...vectors.cosines(interest)].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, top)
-    for (const [id, cos] of best) {
+    const scores = [...vectors.scores(interest)]
+    log(`catalog: ${scores.filter(([, v]) => v > 0).length} courses above 0, ${scores.filter(([, v]) => v === 1).length} at 1`)
+    const best = scores.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, top)
+    for (const [id, score] of best) {
       const course = courses.get(id)!
       const subject = tags[id]?.includes(interest) ? "yes" : "no"
-      log(`${course.code.padEnd(10)} cos ${cos.toFixed(3)}  score ${vectors.calibrate(interest, cos).toFixed(3)}  subject ${subject.padEnd(3)}  ${course.name}`)
+      log(`${course.code.padEnd(10)} score ${score.toFixed(3)}  subject ${subject.padEnd(3)}  ${course.name}`)
     }
   }
 }

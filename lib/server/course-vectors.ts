@@ -2,6 +2,7 @@ import "server-only"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseCsv } from "@/lib/engines/catalog/csv"
+import { INTEREST_QUERIES } from "@/lib/engines/recommendations/interest-queries"
 import { interestsSha, loadVectors, sha256, type CourseVectors } from "@/lib/engines/recommendations/vectors"
 import { INTEREST_GROUPS } from "@/lib/survey"
 
@@ -18,9 +19,9 @@ export function readCourseVectors(dataDir: string): CourseVectors | null {
   try {
     const csv = readFileSync(join(dataDir, "catalog", "courses.csv"), "utf8").replace(/\r\n/g, "\n")
     const interests = INTEREST_GROUPS.flatMap((g) => g.interests)
-    const loaded = loadVectors(readFileSync(join(dataDir, "recommendations", "course-vectors-v1.json"), "utf8"), {
+    const loaded = loadVectors(readFileSync(join(dataDir, "recommendations", "course-vectors-v2.json"), "utf8"), {
       catalogSha256: sha256(csv),
-      interestsSha256: interestsSha(interests),
+      interestsSha256: interestsSha(INTEREST_QUERIES),
       interestIds: interests.map((i) => i.value),
       courseIds: parseCsv(csv).map((row) => row.id),
     })
