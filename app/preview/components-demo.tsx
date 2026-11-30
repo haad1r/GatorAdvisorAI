@@ -92,12 +92,12 @@ export function ComponentsDemo() {
       </Block>
 
       <Block title="Chat message (student, advisor, fallback, unknown)">
-        <ul className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <ChatMessageView message={message("user", "Can I take COP3530 next term?")} recordVersion={1} />
           <ChatMessageView message={message("assistant", "COP 3530: eligible for Spring 2027.", meta({ kind: "ai" }))} recordVersion={1} />
           <ChatMessageView message={message("assistant", "COP 3530: eligible for Spring 2027.", meta({ notice: "no_key" }))} recordVersion={1} />
           <ChatMessageView message={message("assistant", "We couldn't answer that from your record.", meta({ kind: "unknown", sources: [] }))} recordVersion={1} />
-        </ul>
+        </div>
       </Block>
     </>
   )

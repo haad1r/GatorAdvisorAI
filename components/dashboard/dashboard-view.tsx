@@ -194,6 +194,7 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
           <li key={b.term} className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5">
             <div
               tabIndex={0}
+              role="img"
               aria-label={termDescription(b)}
               className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-36"
             >

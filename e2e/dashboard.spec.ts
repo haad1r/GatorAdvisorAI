@@ -25,7 +25,7 @@ test("planned terms show their credits once a plan is saved", async ({ page }) =
   await page.getByRole("button", { name: "Save plan" }).click()
   await expect(page.getByText("Saved", { exact: true })).toBeVisible()
   // Client-side navigation keeps the mock's saved plan.
-  await page.getByRole("link", { name: "Dashboard" }).first().click()
+  await page.getByRole("link", { name: /^(Dashboard|Home)$/ }).locator("visible=true").first().click()
   const plan = page.getByRole("region", { name: "Continue planning" })
   await expect(plan.getByText(/\d+ credits/).first()).toBeVisible()
   await expect(plan.getByRole("link", { name: "Open plan" })).toBeVisible()
