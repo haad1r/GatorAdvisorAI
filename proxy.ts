@@ -14,14 +14,20 @@ function under(req: NextRequest, prefix: string) {
 /* With every endpoint mocked there is no real data behind the pages, and the e2e suite browses signed out. */
 const allMocked = process.env.NEXT_PUBLIC_API_MOCKS === "true" && !process.env.NEXT_PUBLIC_API_LIVE?.trim();
 
+/* This deployment's own *.vercel.app addresses. Vercel gives them as bare hosts. */
+const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
+  .filter(Boolean)
+  .map((host) => `https://${host}`);
+
 /*
- * In production, accept only sessions made for this site: the domain is shared with
- * other sites, whose cookies could otherwise be replayed here. Preview and local
- * runs have their own addresses, so they are not restricted.
+ * On the live site, accept only sessions made for it: the domain is shared with
+ * other sites, whose cookies could otherwise be replayed here. "Live" means a
+ * production deployment with a live Clerk key; without one the custom domain is
+ * not set up yet, and previews and local runs have their own addresses.
  */
 const options =
-  process.env.VERCEL_ENV === "production"
-    ? { authorizedParties: ["https://gatoradvisorai.haadirattansi.dev"] }
+  process.env.VERCEL_ENV === "production" && process.env.CLERK_SECRET_KEY?.startsWith("sk_live_")
+    ? { authorizedParties: [...new Set(["https://gatoradvisorai.haadirattansi.dev", ...vercelOrigins])] }
     : {};
 
 /*
