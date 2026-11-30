@@ -411,7 +411,9 @@ function Done({ name, surveySaved }: { name: string; surveySaved: boolean }) {
         already completed. You can also do this later.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button disabled>Import transcript (coming soon)</Button>
+        <Button render={<Link href="/import" />} nativeButton={false}>
+          Import transcript
+        </Button>
         <Button variant="outline" render={<Link href="/" />} nativeButton={false}>
           Skip for now
         </Button>
