@@ -1,4 +1,4 @@
-# GatorAdvisor scoring baseline: scoring_v4 and scoring_v5 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v4 and scoring_v6 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
@@ -35,11 +35,11 @@ All six survey answers are preferences. None removes a course.
 
 | Version | Interest matching |
 |---|---|
-| `scoring_v4` | Subject tags. What is served by default |
-| `scoring_v5` | Model similarity, when [switched on](#model-based-interest-matching-scoring_v5-off-by-default) and the student picked interests |
+| `scoring_v6` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v6-on-by-default). What is served by default when the student picked interests |
+| `scoring_v4` | Subject tags alone: no picks, the switch off, or no usable vectors |
 
-`scoring_v2` (tags) and `scoring_v3` (similarity) are the previous pair, which
-rescaled each course by what was known about it. Stored events may name them.
+`scoring_v2` (tags), `scoring_v3` and `scoring_v5` (similarity alone) are earlier
+versions. Stored events may name them.
 
 ```
 score = ( w_interest*interest + w_req*req + w_major*major + w_level*level )
@@ -60,14 +60,14 @@ A component that does not apply is dropped for every course and the remaining
 weights are rescaled. A course with no evidence for a component that applies (no
 tags, or an unknown flag) earns nothing for it and gets no reason for it, so
 knowing less about a course never raises its score. (With similarity on, a course
-the vector artifact lacks falls back to its tags.) Unknown still differs from
+the vector artifact lacks keeps its tags and earns nothing for similarity.) Unknown still differs from
 "no": it is never treated as an `outside_major` match, and the engine's
 `yes`/`no`/`unknown` stays `true`/`false`/`null`. When nothing applies and
 nothing is deducted, the score is 0.
 
 | Component | Survey question | Value |
 |---|---|---|
-| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked, minus the share marked "less". Can be negative. |
+| `interest` | Q1 `interests`, Q2 `lower_interest_topics` | share of the course's tags the student picked (in `scoring_v6`, 0.85 of that share plus 0.15 of the similarity), minus the share marked "less". Can be negative. |
 | `req` | Q5 `requirement_progress`, slot data | 1 if the course fills any open requirement slot, else 0 |
 | `major` | Q3 `major_scope`, slot data | `inside_major`: 1 if it fills a major slot. `outside_major`: the reverse. `mix` or hidden: skipped. |
 | `level` | Q4 `course_level` | 1 if it matches intro/advanced, else 0. `no_preference`: skipped. |
@@ -137,63 +137,109 @@ the scoring weights and diversity ranking algorithm are unchanged. It
 also adds reasons for matching level and outside-major preferences. Version 3
 added model similarity. Versions 4 and 5 change which weights a score is divided
 by (section 2), without and with similarity; weights, reasons and the output
-shape are unchanged. Sid must review the contract before it is exposed through
+shape are unchanged. Version 6 replaces version 5: tags decide and similarity
+refines, so a list matched by the model keeps the tag reasons and adds "Small
+boost from a model-based match (not reviewed) to your interest in ...". Sid must review the contract before it is exposed through
 the advisor API.
 
 Every reason corresponds to a component or adjustment used in ranking. Impressions should
 log `scoring_version`, `survey_version`, and `interest_list_version`.
 
-## Model-based interest matching (scoring_v5, off by default)
+## Model-based interest matching (scoring_v6, on by default)
 
-With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true`, picked interests, and a vector
-artifact that matches today's catalog and interest list, the positive part of the
-interest component is embedding similarity instead of the share of picked tags.
-Weights, eligibility, spreading, tie-breaks and Q2 are unchanged: a model match
-is not a human review, so it never lowers a score. Such lists are
-`scoring_v5` with `features_v2` (`interest_overlap` is the similarity) and name
-the artifact in `versions.vectors`. Everything else is `scoring_v4` and
-`features_v1`, including every list for a student with no picks.
+**Switched on by the team lead's instruction, with no person having reviewed the
+matches.** `RECOMMENDATIONS_SEMANTIC_INTERESTS` unset, empty or `true` is on;
+anything else (use `false`) turns it off. With it on, picked interests, and a
+vector artifact that matches today's catalog and queries, the positive part of
+the interest component is
 
-- **Value:** each interest's cosine is calibrated against the whole catalog: 0 at
-  or below the 90th percentile, 1 at or above the 99th, linear between. A course
-  takes its best value over the picked interests. Starting guesses, not evaluated.
-- **Reason:** "Model-based match (not reviewed) to your interest in ...", only
-  when the value is above 0.
+```
+0.85 * (share of the course's tags the student picked) + 0.15 * similarity
+```
+
+- **Tags decide.** A course with a matching tag (up to five tags) beats any
+  course without one on this component, whatever the model says. Similarity
+  orders courses the tags tie: among the tagged, and among the untagged.
+- **A small say.** At most 0.075 of a score under the default weights (0.0525 when
+  requirements are weighted up), less than any other component's weight and less
+  than one diversity step.
+- **Never negative.** Q2 still needs a description-reviewed tag. A course the
+  artifact lacks earns nothing for similarity, so missing data never helps.
+- **Unchanged:** top-level weights, eligibility, spreading and tie-breaks.
+- **Reasons:** the tag reason as before, plus "Small boost from a model-based
+  match (not reviewed) to your interest in ..." when the similarity is above 0.
+- **Versions:** such lists are `scoring_v6` with `features_v3`
+  (`interest_overlap` is the blend above) and name the artifact in
+  `versions.vectors`. Everything else is `scoring_v4` and `features_v1`,
+  including every list for a student with no picks.
 - **Fallback:** switch off, artifact missing, unreadable, partial, or built from
-  another catalog or interest list: subject tags, exactly as before. A course
-  the artifact doesn't know falls back to its tags.
-- **Not reviewed.** The interest list asks for model-made matches to be reviewed
-  before they reach students, so the switch stays off until someone has.
+  another catalog or set of queries: subject tags alone.
+
+**Similarity value:** each interest has a few short queries
+([`interest-queries.ts`](../../lib/engines/recommendations/interest-queries.ts),
+written from the subject appendix of [interest-list.md](interest-list.md) by an AI
+assistant, not reviewed). For each query a cosine is calibrated against the whole
+catalog: 0 at or below the 90th percentile, 1 for the closest course, linear
+between. A course takes its best query, then its best picked interest.
 
 **Model:** [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
 (MIT, 384 dimensions), the ONNX copy `Xenova/bge-small-en-v1.5` at a pinned
 revision, run on the builder's CPU. No key, no cost, nothing sent anywhere. As
-the model asks, interest labels carry its query instruction and course texts
+the model asks, queries carry its query instruction and course texts
 ("title. description") carry none. The vectors are committed, so the app, CI and
 deployment never load the model; its runtime (`@huggingface/transformers`, about
 480 MB installed) lives in its own package, `tools/embed`, outside the app's
 dependencies.
 
-Build and review it (from the repo root, Node 22.20 or newer):
+Build, measure and review it (from the repo root, Node 22.20 or newer):
 
 ```bash
 npm ci --prefix tools/embed                      # once
 node scripts/build-course-vectors.ts             # about a minute; first run downloads ~130 MB
 node scripts/build-course-vectors.ts --check
+node scripts/evaluate-course-vectors.ts
 node scripts/review-course-vectors.ts --top 15
 ```
 
-Commit the artifact. Rebuild it after a catalog refresh or a reworded interest
-(a test fails until you do). Changing the model means changing `COURSE_MODEL` in
-`lib/engines/recommendations/vectors.ts` and judging the matches again.
+Commit the artifact. Rebuild it after a catalog refresh or a changed query (a
+test fails until you do). Changing the model means changing `COURSE_MODEL` in
+`lib/engines/recommendations/vectors.ts` and measuring again.
 
-**First look at the matches** (not a human review of the 22 lists): across the
-catalog a cosine's median is about 0.52, the 90th percentile 0.55 to 0.63 and
-the 99th 0.64 to 0.72, so the percentile mapping has room to work. Each interest
-has about 50 courses at the full value of 1, so ties among the best matches are
-still broken by course code. Weak spots seen: `health_medicine` favours
-humanities courses about health, `languages_global` puts every "Overseas
-Studies" listing on top, and `history_culture_philosophy` leans to religion.
+### What was measured
+
+[`interest-judgements-v1.json`](../../data/recommendations/interest-judgements-v1.json)
+holds 15 obviously relevant and 8 obviously irrelevant courses per interest. **An
+AI assistant wrote it from course titles; no person has reviewed it.** It was
+committed before the queries were tried. Means over the 22 interests, ranking the
+whole catalog, ties averaged:
+
+| Ordering | Relevant in top 20 | in top 100 | Median rank of a relevant course | Courses tied first |
+|---|---|---|---|---|
+| Subject tags alone (`scoring_v4`) | 0.12 | 0.54 | 223 | 217 |
+| Similarity before: label query, 99th-percentile ceiling (`scoring_v5`) | 0.16 | 0.59 | 207 | 51 |
+| Similarity now | 0.33 | 0.74 | 56 | 4 |
+| Blend with the old similarity | 0.25 | 0.72 | 68 | 29 |
+| **Blend now** (`scoring_v6`) | **0.35** | **0.78** | **45** | **3** |
+
+No irrelevant course reached the top 100 under any of them, so those only guard
+against gross failure. With 15 relevant courses an interest, and relevant pools of
+hundreds, these numbers compare orderings; they are not precision or recall of the
+catalog.
+
+**How much to trust it.** The same set chose among seven ways of combining
+queries and calibrating, and five small models (bge-base-en-v1.5,
+snowflake-arctic-embed-s, e5-small-v2 and gte-small did not clearly beat
+bge-small with several queries, so the model stayed). The gain is therefore
+somewhat optimistic. Most relevant courses were picked from the interest's own
+departments, which favours the tags. It says nothing about what students like.
+
+**Still weak:** `languages_global` (about a quarter of its judged courses reach
+the top 100) and `environment_agriculture` (under half). By similarity alone,
+`animals_wildlife` and `writing_literature` did slightly worse than before.
+`health_medicine` still puts a medical humanities course among the first, and
+`history_culture_philosophy` leads with classics, modern Europe, modern
+philosophy and religion; United States survey courses (AMH 2010 and 2020) moved
+from about rank 400 by similarity to 48 and 11.
 
 ## Live service
 

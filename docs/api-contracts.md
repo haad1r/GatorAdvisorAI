@@ -1017,7 +1017,7 @@ Response:
 
 Up to 20 ranked courses for the next fall or spring. The academic engine filters (ineligible, held,
 registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
-removed and `scoring_v4` ranks the rest. Writes nothing: the page logs what it shows through
+removed and the scorer (`scoring_v4`, or `scoring_v6` below) ranks the rest. Writes nothing: the page logs what it shows through
 `POST /api/recommendations/events`, using `requestId` for the "shown" events.
 
 Survey answers are the newest `/api/survey` submission. Interests are matched against
@@ -1027,11 +1027,12 @@ less interest, which has no effect until reviewed tags exist. Reasons name inter
 `capture` (list and each result) is what the ranker was given; the page copies it into the
 `context.snapshot` of "shown" events for offline evaluation.
 
-With `RECOMMENDATIONS_SEMANTIC_INTERESTS=true` and a usable vector artifact (see
-`docs/recommendations/scoring-baseline.md`), a list for a student with picked interests uses
-embedding similarity instead: `versions.scoring` is `scoring_v5`, `versions.vectors` names the
-artifact (null otherwise), `capture.featureVersion` is `features_v2`, and each result's `capture`
-has `similarity` (`{ "interest", "value" }` or null). These matches are not reviewed by a person.
+Unless `RECOMMENDATIONS_SEMANTIC_INTERESTS` turns it off, and while the vector artifact is
+usable (see `docs/recommendations/scoring-baseline.md`), a list for a student with picked
+interests blends a small share of embedding similarity into the tag match: `versions.scoring` is
+`scoring_v6`, `versions.vectors` names the artifact (null otherwise), `capture.featureVersion` is
+`features_v3`, and each result's `capture` has `similarity` (`{ "interest", "value" }` or null).
+These matches are not reviewed by a person.
 Errors: 401, 404 (no profile), 500.
 
 Response:

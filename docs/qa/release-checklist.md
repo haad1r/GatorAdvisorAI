@@ -53,7 +53,7 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 | `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | Server, optional | `docs/advisor/setup.md` |
 | `AI_DAILY_REQUESTS_PER_STUDENT`, `AI_DAILY_TOKENS_PER_STUDENT`, `AI_DAILY_TOKENS_OVERALL` | Server, optional | `docs/advisor/setup.md` |
 | `ADVISOR_MIN_SIMILARITY` | Server, optional | `docs/advisor/setup.md` |
-| `RECOMMENDATIONS_SEMANTIC_INTERESTS` | Server, optional, off unless `true` | `docs/recommendations/scoring-baseline.md` |
+| `RECOMMENDATIONS_SEMANTIC_INTERESTS` | Server, optional, on unless set (use `false` to turn off) | `docs/recommendations/scoring-baseline.md` |
 | `EXPORT_SALT` | Secret, export script only | `scripts/export-events.mjs` |
 
 `NEXT_PUBLIC_*` values are fixed at build time, so rebuild after changing them.

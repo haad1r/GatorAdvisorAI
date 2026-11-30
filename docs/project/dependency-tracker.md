@@ -27,7 +27,7 @@ Details are in each issue; this is what each waits on.
 | Waiting work | Needs | From |
 |---|---|---|
 | Real advisor use | Spend limit, billing alert, paid tier, a real-model run | `haad1r`, `SidVal123` |
-| Model-based interest matching (off by default, #57) | A person reviewing the matches | `fanggs` or another reviewer |
+| Model-based interest matching (on by default as a small refinement of the tags) | A person reviewing the matches and the judgement set | `fanggs` or another reviewer |
 | Q2 ("interests you less") having any effect | Description-reviewed tags | `fanggs` |
 | Real-data model evaluation | 14 days of pilot traffic, a recorded gate decision ([data sufficiency](../ml/data-sufficiency.md)) | Pilot users; gate owner |
 | Schedule generation | Meeting-time data | No owner |
