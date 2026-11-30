@@ -90,7 +90,7 @@ function Recommendations({ list, onReload }: { list: RecommendationList; onReloa
       </p>
 
       <section aria-labelledby="recommended" className="flex flex-col gap-3">
-        <h2 id="recommended" ref={heading} tabIndex={-1} className="text-base font-semibold lg:text-lg">
+        <h2 id="recommended" ref={heading} tabIndex={-1} className="text-lg font-semibold tracking-tight">
           Courses for {list.targetTerm}
         </h2>
         {results.length === 0 ? (
@@ -139,7 +139,7 @@ function Notices({ list }: { list: RecommendationList }) {
     "A recommendation doesn't register or plan a course. Confirm your choices with your advisor.",
   ].filter((n): n is string => !!n)
   return (
-    <section aria-labelledby="about-list" className="rounded-xl border border-border bg-card px-5 py-4">
+    <section aria-labelledby="about-list" className="rounded-xl bg-muted px-5 py-4">
       <h2 id="about-list" className="text-sm font-semibold">
         About this list
       </h2>

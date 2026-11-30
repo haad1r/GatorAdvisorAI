@@ -131,12 +131,12 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
   }
 
   return (
-    <section aria-labelledby="import-upload" className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4 lg:px-6 lg:py-5">
-      <h2 id="import-upload" className="text-base font-semibold lg:text-lg">
+    <section aria-labelledby="import-upload" className="flex flex-col gap-3 rounded-xl bg-muted px-5 py-5 lg:px-6">
+      <h2 id="import-upload" className="text-lg font-semibold tracking-tight">
         {IMPORT_COPY.uploadTitle}
       </h2>
-      <p className="text-sm">{IMPORT_COPY.uploadBody}</p>
-      <p className="text-sm text-muted-foreground">{IMPORT_COPY.merge}</p>
+      <p className="max-w-[65ch] text-[15px]">{IMPORT_COPY.uploadBody}</p>
+      <p className="max-w-[65ch] text-sm text-muted-foreground">{IMPORT_COPY.merge}</p>
       <form noValidate onSubmit={upload} className="flex flex-col gap-3">
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-sm font-medium">Which document is it?</legend>
@@ -185,7 +185,7 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
             </div>
           )}
         </FormField>
-        <SubmitButton pending={pending} pendingLabel="Reading…" className="self-start">
+        <SubmitButton pending={pending} pendingLabel="Reading…" className="h-10 self-start px-4">
           <UploadIcon aria-hidden="true" />
           Read courses
         </SubmitButton>
@@ -386,10 +386,10 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
     <>
     <UploadSection onImported={imported} />
     <section aria-labelledby="import-courses" className="flex flex-col gap-4">
-      {/* Pinned under the top bar (h-16, lg:h-20) so saving is always in reach on a long list. */}
-      <div className="sticky top-16 z-30 -mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-2 py-3 backdrop-blur lg:top-20">
+      {/* Pinned under the top bar (h-16; it scrolls away at lg+) so saving is always in reach on a long list. */}
+      <div className="sticky top-16 z-30 -mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background/95 px-2 py-3 backdrop-blur lg:top-0">
         <div className="flex min-w-0 flex-col">
-          <h2 id="import-courses" className="text-base font-semibold lg:text-lg">
+          <h2 id="import-courses" className="text-lg font-semibold tracking-tight">
             Courses you&apos;ve taken
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -404,7 +404,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
           {toReview > 1 && (
             <Button
               variant="outline"
-              size="sm"
+              className="h-10 px-4"
               onClick={() => {
                 setDraft((d) => confirmAll(d))
                 setAnnounce(`Marked ${toReview} as correct. Not saved yet.`)
@@ -414,7 +414,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
               Mark all {toReview} as correct
             </Button>
           )}
-          <Button onClick={review} disabled={!dirty || pending}>
+          <Button onClick={review} disabled={!dirty || pending} className="h-10 px-5">
             Review and save
           </Button>
         </div>
@@ -448,7 +448,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
       {rows.length === 0 ? (
         <EmptyState title="No courses yet" description="Import your degree audit or transcript, or add courses by hand." />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-1">
           {rows.map((r, i) => (
             <li key={r.id}>
               <RowEditor
@@ -505,8 +505,8 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         {announce}
       </p>
 
-      <div className="border-t border-border pt-4">
-        <Button ref={addRef} variant="outline" onClick={add}>
+      <div className="pt-2">
+        <Button ref={addRef} variant="outline" onClick={add} className="h-10 px-4">
           <PlusIcon aria-hidden="true" />
           Add course
         </Button>
@@ -553,7 +553,10 @@ function summarize(before: Coursework, after: Coursework) {
 
 function ReviewTag({ review }: { review: boolean }) {
   return review ? (
-    <span className="rounded-full border border-brand-orange/60 bg-brand-orange/20 px-2 text-xs font-medium">Needs review</span>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-background px-2.5 py-0.5 text-xs font-semibold text-attention-foreground">
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+      Needs review
+    </span>
   ) : (
     <span className="text-xs text-muted-foreground">Confirmed</span>
   )
@@ -584,7 +587,8 @@ function RowEditor({
   const upcoming = inProgress && !!row.term && isUpcomingTerm(row.term, todayInGainesville())
   const name = row.courseCode ? formatCourseCode(row.courseCode) : "new course"
   return (
-    <fieldset className={review ? "rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-4" : "rounded-xl border border-border bg-card p-4"}>
+    /* Rows that need review get a soft amber fill; confirmed rows are plain lines. */
+    <fieldset className={review ? "rounded-xl bg-attention px-4 py-4" : "border-b border-border px-4 py-4"}>
       <legend className="sr-only">
         Row {i + 1}: {name}
         {review ? ", needs review" : ""}
@@ -615,7 +619,7 @@ function RowEditor({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <FormField id={key(i, "courseCode")} label={FIELD_LABEL.courseCode} error={fieldError(form, key(i, "courseCode"))} required>
           {(p) => (
-            <Input {...p} value={row.courseCode} placeholder="e.g. COP3502C" autoCapitalize="characters" onChange={(e) => onChange({ courseCode: e.target.value })} onBlur={onBlurCode} />
+            <Input {...p} className="font-mono" value={row.courseCode} placeholder="e.g. COP3502C" autoCapitalize="characters" onChange={(e) => onChange({ courseCode: e.target.value })} onBlur={onBlurCode} />
           )}
         </FormField>
         <FormField id={key(i, "source")} label={FIELD_LABEL.source} error={fieldError(form, key(i, "source"))} required>
@@ -710,7 +714,7 @@ function CreditList({ title, headingId, description, children }: { title: string
 
 function CreditItem({ name, detail, review, onConfirm, onRemove }: { name: string; detail: string; review: boolean; onConfirm: () => void; onRemove: () => void }) {
   return (
-    <li className={review ? "flex flex-wrap items-center gap-2 rounded-xl border border-brand-orange/70 bg-brand-orange/5 p-3" : "flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3"}>
+    <li className={review ? "flex flex-wrap items-center gap-2 rounded-xl bg-attention px-4 py-3" : "flex flex-wrap items-center gap-2 border-b border-border px-4 py-3"}>
       <div className="flex min-w-0 flex-col">
         <span className="text-sm font-medium">{name}</span>
         <span className="text-xs text-muted-foreground">{detail}</span>
@@ -741,7 +745,7 @@ function Facts({ facts, onChange }: { facts: Coursework["facts"]; onChange: (fac
   const toValue = (v: boolean | null) => (v === null ? "unknown" : v ? "yes" : "no")
   const fromValue = (v: string) => (v === "unknown" ? null : v === "yes")
   return (
-    <section aria-labelledby="import-facts" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+    <section aria-labelledby="import-facts" className="flex flex-col gap-3 rounded-xl bg-muted px-5 py-5 lg:px-6">
       <h3 id="import-facts" className="text-sm font-semibold">
         About your record
       </h3>
