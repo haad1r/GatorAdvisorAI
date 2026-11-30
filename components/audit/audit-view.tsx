@@ -340,9 +340,9 @@ function Sources({ sources }: { sources: SourceReference[] }) {
       {sources.map((s, i) => (
         <React.Fragment key={s.url}>
           {i > 0 ? "; " : null}
-          <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-brand-blue underline underline-offset-4">
+          <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand-blue underline underline-offset-4">
             {s.label}
-            <ExternalLinkIcon aria-hidden="true" className="size-3" />
+            <ExternalLinkIcon aria-hidden="true" className="ml-0.5 inline size-3" />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
           , read {formatDate(s.fetchedAt)}
