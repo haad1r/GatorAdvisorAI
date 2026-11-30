@@ -2,7 +2,7 @@
 
 Release decision: `haad1r`. Deployment owner: **not named yet**. Hosting provider: **unverified** (GitHub lists no deployments for this repo).
 
-Written 2026-11-29 against `main` at `3f165f8`.
+Written 2026-11-29; code, database and product statements refreshed 2026-11-30 against `main` at `78da425`. Dashboard settings were not checked.
 
 ## Release record
 
@@ -14,22 +14,22 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 - [ ] In-scope PRs merged; deferred ones listed with an owner (see [dependency tracker](../project/dependency-tracker.md))
 - [ ] CI green on the release SHA
 - [ ] `npm run check`, `npm test`, `npm run test:e2e` pass (e2e is not in CI)
-- [ ] `LIVE_DB=1` tests pass (api-live only today; they write and delete rows in the real database)
+- [ ] `LIVE_DB=1` tests pass (they write and delete rows in the real database)
 - [ ] [Test plan](test-plan.md) run on staging with real routes and synthetic users; E4, E5 and E6 pass
 - [ ] No release-blocking bugs open
 
 **Database**
 - [ ] Every file in `supabase/migrations/` is applied to the target project, and no extra versions exist there
-- [ ] Supabase Preview check on `main` is green (**failing now:** "Remote migration versions not found in local migrations directory"; tracked in #42)
+- [ ] Supabase Preview check on `main` is green (it was at `78da425`)
 - [ ] `catalog` schema exposed in the API settings
-- [ ] Catalog loaded with `tools/db/load_catalog.py`, including the two RMP tables (`docs/database.md` records them as not loaded on 2026-11-19; current state unverified)
-- [ ] Backup and restore options for the project's plan confirmed (unverified)
+- [ ] Catalog loaded with `tools/db/load_catalog.py`; load dates are in `docs/database.md`
+- [ ] Backups: the project has none on its current plan, so deletion and mistakes are final (`docs/api-contracts.md`); accept this or change plan
 
 **Auth and secrets**
 - [ ] Production and development use separate Clerk and Supabase credentials
 - [ ] Deployed URL added to Clerk's allowed origins and redirects
 - [ ] `@ufl.edu` restriction on and tested (not enforced by app code)
-- [ ] `NEXT_PUBLIC_API_MOCKS=false` and `NEXT_PUBLIC_API_LIVE` empty (requires every screen's route; survey has none)
+- [ ] `NEXT_PUBLIC_API_MOCKS=false` and `NEXT_PUBLIC_API_LIVE` empty
 - [ ] Server-only values have no `NEXT_PUBLIC_` prefix; none are in git, issues or screenshots
 
 **Cost and policy**
@@ -49,10 +49,12 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 | `NEXT_PUBLIC_SHOW_RMP` | Public | main |
 | `SUPABASE_URL` | Server | main |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret, full database access | main |
-| `AI_DAILY_REQUESTS_PER_STUDENT`, `AI_DAILY_TOKENS_PER_STUDENT`, `AI_DAILY_TOKENS_OVERALL` | Server, optional | api-live (unmerged) |
-| `EXPORT_SALT` | Secret, export script only | api-live (unmerged) |
+| `GEMINI_API_KEY` | Secret | main; without it the advisor picks answers by keyword |
+| `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | Server, optional | `docs/advisor/setup.md` |
+| `AI_DAILY_REQUESTS_PER_STUDENT`, `AI_DAILY_TOKENS_PER_STUDENT`, `AI_DAILY_TOKENS_OVERALL` | Server, optional | `docs/advisor/setup.md` |
+| `EXPORT_SALT` | Secret, export script only | `scripts/export-events.mjs` |
 
-No Gemini key name is defined yet. `NEXT_PUBLIC_*` values are fixed at build time, so rebuild after changing them.
+`NEXT_PUBLIC_*` values are fixed at build time, so rebuild after changing them.
 
 ## Release
 
@@ -97,9 +99,10 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 
 **Data**
 - Fall 2026 and Spring 2027 were still open when fetched, so sections may have changed. Spring 2022 is incomplete.
-- No meeting times or rooms.
+- No meeting times or rooms; students type them in.
 - 244 undergraduate schedule courses are not in the catalog (#40).
 - Gen Ed has no International group, and possibly no Diversity or Writing Requirement (open question in `docs/database.md`).
+- Course interest tags are subject defaults; no person has reviewed any.
 
 **Engines** (`lib/engines/README.md`, "Known limitations")
 - 45% of 6,742 courses with requisites evaluate unknown for the synthetic test student.
@@ -107,12 +110,12 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - Residency, upper-division and other prose rules are not checked. Requirement minimum grades are not in the data.
 - The planner is greedy, plans requirement courses only, and its credit defaults are unconfirmed against UF policy.
 - Fixtures have not had the second-person review the engine notes ask for.
-- PR #44 (not on main) records six places where the engine or data disagrees with the catalog, including eligibility and Finance credit totals. Fixes are in progress; confirm they merged before release.
+- Two engine cases still disagree with the catalog (`it.fails` in `academic-fixtures.test.ts`): STA 3100 with AP score 3, and CS electives shown as not met where unknown.
 
-**Product** (main)
-- Only `/api/profile` is real. Plan, Recommendations and Advisor are placeholders; upload is disabled.
-- No schedule builder, advisor or recommendations on any branch as a usable feature. PR #43 adds a schedule engine only, and it cannot schedule real classes without meeting times.
-- Onboarding uses placeholder majors.
+**Product**
+- The advisor has never made a real Gemini call, and policy questions are answered "unknown".
+- Recommendation weights are unvalidated; no student feedback has been evaluated.
+- The registration check has no credit limit and cannot rule on overlaps without typed meeting times.
 
 **Policy**
 - RMP numbers come from a private API against RMP's terms and robots.txt; the team accepted the risk on 2026-11-18 (README).
