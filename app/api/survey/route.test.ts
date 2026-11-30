@@ -51,6 +51,12 @@ describe("/api/survey", () => {
     expect((await r.json()).submittedAt).toBe("2026-11-29T20:00:00.000Z")
   })
 
+  it("stores only each answer's question, status and value", async () => {
+    await post({ ...survey, answers: answers.map((x) => ({ ...x, note: "extra", userId: "user_b" })) })
+    const insert = database.queries[0].calls.find(([m]) => m === "insert")![1][0] as { answers: unknown }
+    expect(insert.answers).toEqual(answers)
+  })
+
   it("refuses malformed answers before touching the database", async () => {
     const bad = async (patch: unknown) => (await (await post(patch)).json()).error.fieldErrors
     expect((await bad({ ...survey, surveyVersion: "survey_v9" })).survey).toBeDefined()

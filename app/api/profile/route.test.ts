@@ -99,6 +99,21 @@ describe("PUT /api/profile", () => {
     expect(values).toMatchObject({ user_id: "user_a", email: "a@ufl.edu" })
   })
 
+  it("stores the new email after it changes in Clerk, on the next save", async () => {
+    database.respond = (q) => ({ data: q.table === "profiles" ? row : null })
+    const saved = () => database.queries.filter((q) => q.table === "profiles").flatMap((q) => q.calls.filter(([m]) => m === "upsert").map(([, [v]]) => (v as { email: string }).email))
+    await put(profile)
+    clerk.email = "a.new@ufl.edu"
+    await put(profile)
+    expect(saved()).toEqual(["a@ufl.edu", "a.new@ufl.edu"])
+  })
+
+  it("refuses a save when the Clerk account has no email", async () => {
+    clerk.email = null
+    expect((await put(profile)).status).toBe(400)
+    expect(database.queries.some((q) => q.calls.some(([m]) => m === "upsert"))).toBe(false)
+  })
+
   it("refuses to recreate a profile for an account that is being deleted", async () => {
     database.respond = (q) => ({ data: q.table === "account_deletions" ? { user_id: "user_a" } : null })
     expect((await put(profile)).status).toBe(403)

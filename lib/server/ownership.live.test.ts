@@ -55,6 +55,8 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       oneSchedule: await import("../../app/api/schedules/[id]/route"),
       primary: await import("../../app/api/schedules/[id]/primary/route"),
       survey: await import("../../app/api/survey/route"),
+      reply: await import("../../app/api/conversations/[id]/reply/route"),
+      recommendations: await import("../../app/api/recommendations/route"),
     }
   }
   let api: Awaited<ReturnType<typeof load>>
@@ -96,8 +98,10 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       api.conversations.GET(),
       api.schedules.GET(request("/api/schedules")),
       api.survey.GET(),
+      api.reply.POST(request("/api/x", "POST", { content: "hi" }), { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000" }) }),
+      api.recommendations.GET(),
     ])
-    expect(responses.map((r) => r.status)).toEqual(Array(14).fill(401))
+    expect(responses.map((r) => r.status)).toEqual(Array(16).fill(401))
   })
 
   it("shows student B nothing of student A's", async () => {
@@ -150,6 +154,11 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect(await (await api.conversations.GET()).json()).toEqual([])
     expect((await api.messages.GET(request("/api/x"), thread(conversationId))).status).toBe(404)
     expect((await api.messages.POST(request("/api/x", "POST", { content: "intrude" }), thread(conversationId))).status).toBe(404)
+    // The advisor checks the conversation is B's before reading, spending or answering anything.
+    expect((await api.reply.POST(request("/api/x", "POST", { content: "What should I take?" }), thread(conversationId))).status).toBe(404)
+    // B's recommendations come from B's own record and survey; A's dismissal isn't B's.
+    const recs = await api.recommendations.GET()
+    expect([200, 404]).toContain(recs.status)
     // B's record is empty, so A's passed course doesn't count for B.
     const check = await api.eligibility.GET(request("/api/x"), thread("cop3502c"))
     expect((await check.json()).taken ?? null).toBeNull()
@@ -197,19 +206,9 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
   }, 60_000)
 
   it("keeps A's survey answers from B", async () => {
-    const survey = {
-      surveyVersion: "survey_v1",
-      interestListVersion: "interests_v1",
-      submittedAt: "1999-01-01T00:00:00.000Z",
-      answers: [
-        { questionId: "interests", status: "answered", value: ["ai"] },
-        { questionId: "lower_interest_topics", status: "skipped", value: null },
-        { questionId: "major_scope", status: "answered", value: "mostly_major" },
-        { questionId: "course_level", status: "skipped", value: null },
-        { questionId: "requirement_progress", status: "skipped", value: null },
-        { questionId: "exploration_mode", status: "hidden", value: null },
-      ],
-    }
+    const { INTEREST_IDS, toSubmission } = await import("../survey")
+    const interest = INTEREST_IDS[0]
+    const survey = { ...toSubmission({ interests: [interest], major_scope: "mix" }, "ugeng-cps_bscs"), submittedAt: "1999-01-01T00:00:00.000Z" }
     as(A)
     const saved = await api.survey.POST(request("/api/survey", "POST", survey))
     expect(saved.status).toBe(201)
@@ -218,7 +217,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     as(B)
     expect(await (await api.survey.GET()).json()).toBeNull()
     as(A)
-    expect((await (await api.survey.GET()).json()).answers[0]).toEqual({ questionId: "interests", status: "answered", value: ["ai"] })
+    expect((await (await api.survey.GET()).json()).answers[0]).toEqual({ questionId: "interests", status: "answered", value: [interest] })
   }, 60_000)
 
   it("deletes only the student who asked, and nothing can bring the data back", async () => {
