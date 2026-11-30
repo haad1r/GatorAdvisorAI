@@ -125,7 +125,8 @@ function Recommendations({ list, onReload }: { list: RecommendationList; onReloa
 }
 
 /** What this list does and doesn't take into account. */
-function Notices({ list }: { list: RecommendationList }) {
+/* /preview shows two copies, so it names them apart. */
+function Notices({ list, title = "About this list" }: { list: RecommendationList; title?: string }) {
   const notes = [
     list.interestMatching &&
       (list.versions.vectors
@@ -145,7 +146,7 @@ function Notices({ list }: { list: RecommendationList }) {
   return (
     <section aria-labelledby={heading} className="rounded-xl bg-muted px-5 py-4">
       <h2 id={heading} className="text-sm font-semibold">
-        About this list
+        {title}
       </h2>
       <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
         {notes.map((n) => (

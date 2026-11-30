@@ -150,6 +150,7 @@ export function ComponentsDemo() {
         {["course-vectors-v1", null].map((vectors) => (
           <RecommendationNotices
             key={String(vectors)}
+            title={vectors ? "About this list (model match)" : "About this list (subject tags)"}
             list={{ ...recommendations, survey: "used", interestMatching: true, versions: { ...recommendations.versions, vectors } }}
           />
         ))}
