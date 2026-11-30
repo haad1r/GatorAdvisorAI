@@ -1,7 +1,8 @@
 /*
  * Course and interest vectors for interest matching: the artifact's format,
  * its checks, and the similarity the scorer reads. Pure (no I/O, no network).
- * The artifact is written by scripts/build-course-vectors.ts.
+ * The artifact is written by scripts/build-course-vectors.ts with an open model
+ * run on the builder's machine; serving reads these vectors and needs no model.
  *
  * A model's similarity is NOT a human review: it can raise a course for a picked
  * interest, and it never lowers one (Q2 still needs description_reviewed tags).
@@ -12,8 +13,22 @@ import { createHash } from "node:crypto"
 import { z } from "zod"
 
 export const VECTOR_FORMAT = "course_vectors_v1"
+/*
+ * The one model course and interest vectors may come from (MIT license). Vectors
+ * from different models can't be compared, so anything else is refused.
+ */
+export const COURSE_MODEL = {
+  name: "bge-small-en-v1.5",
+  repo: "Xenova/bge-small-en-v1.5",
+  revision: "ea104dacec62c0de699686887e3f920caeb4f3e3",
+  dtype: "fp32",
+  dimensions: 384,
+} as const
+/** BGE asks for this instruction on short queries and none on passages. */
+export const interestText = (label: string) => `Represent this sentence for searching relevant passages: ${label}`
+export const courseText = (name: string, description: string) => (description ? `${name}. ${description}` : name)
 /** How the embedded texts are built. Bump it when that changes, so old artifacts stop matching. */
-export const TEXT_FORMAT = "text_v1"
+export const TEXT_FORMAT = "bge_v1"
 /** int8, each vector scaled so its largest component is 127. Cosine ignores the scale. */
 export const QUANTIZATION = "int8_max127"
 
@@ -21,6 +36,7 @@ export const QUANTIZATION = "int8_max127"
  * Raw cosines sit in a narrow band that differs by model and by interest, so each
  * interest is calibrated against the whole catalog: at or below the FLOOR
  * quantile is no match (0), at the CEILING quantile or above is a full match (1).
+ * Only the order of cosines matters, so this doesn't depend on a model's scale.
  * Starting guesses, not evaluated. Changing them needs a new scoring version.
  */
 export const FLOOR_QUANTILE = 0.9
@@ -53,8 +69,9 @@ export function cosine(a: Int8Array, b: Int8Array) {
 
 const Artifact = z.object({
   format: z.literal(VECTOR_FORMAT),
-  model: z.string().regex(/^[a-z0-9.-]+$/),
-  dimensions: z.number().int().min(128).max(3072),
+  model: z.string(),
+  revision: z.string(),
+  dimensions: z.number().int(),
   quantization: z.literal(QUANTIZATION),
   text_format: z.literal(TEXT_FORMAT),
   catalog_sha256: z.string(),
@@ -89,6 +106,8 @@ export function loadVectors(text: string, expected: Expected): { vectors: Course
   const parsed = Artifact.safeParse(json)
   if (!parsed.success) return { reason: "format" }
   const file = parsed.data
+  if (file.model !== COURSE_MODEL.name || file.revision !== COURSE_MODEL.revision || file.dimensions !== COURSE_MODEL.dimensions)
+    return { reason: "model_changed" }
   if (file.catalog_sha256 !== expected.catalogSha256) return { reason: "catalog_changed" }
   if (file.interests_sha256 !== expected.interestsSha256) return { reason: "interests_changed" }
 

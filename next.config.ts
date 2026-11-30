@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfjs-dist"],
   // Files read at run time that deployment tracing can't see: the engines' catalog data and the PDF worker.
   outputFileTracingIncludes: {
-    // The vector file is only there once someone has built it; the glob then matches nothing.
+    // Plus the course vectors (read only when semantic interest matching is on).
     "/api/**": ["./data/{catalog,programs,soc,exam_credit}/*.csv", "./data/recommendations/course-vectors-v1.json"],
     "/api/import/parse": ["./node_modules/pdfjs-dist/legacy/build/*.mjs"],
   },
