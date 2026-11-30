@@ -283,7 +283,7 @@ describe("quoting catalog passages", () => {
     expect(retrieval.embedded[0]).toContain("task: question answering | query:")
     expect(retrieval.embedded[0]).not.toMatch(/zelda|quimby|zq@ufl|user_secretclerkid/i)
     expect(metered().map((q) => (q.rpc!.args as { p_requests: number }).p_requests)).toEqual([1, 0, 0])
-    expect(retrieval.searched).toEqual([{ limit: 4, minimum: 0.65 }])
+    expect(retrieval.searched).toEqual([{ limit: 4, minimum: 0.68 }])
 
     // The tool choice never sees web text; the pick gets it as data under an explicit warning.
     expect(sent[0].raw).not.toContain("cleared to graduate")

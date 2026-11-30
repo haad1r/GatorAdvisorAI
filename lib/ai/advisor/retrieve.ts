@@ -13,7 +13,7 @@ export const MAX_PASSAGES = 4
  * off-topic ones at most 0.59. Re-measure with scripts/probe-advisor-retrieval.ts
  * after changing the model or passages; ADVISOR_MIN_SIMILARITY overrides it.
  */
-export const DEFAULT_MIN_SIMILARITY = 0.65
+export const DEFAULT_MIN_SIMILARITY = 0.68
 
 export function minimumSimilarity() {
   const raw = process.env.ADVISOR_MIN_SIMILARITY?.trim()

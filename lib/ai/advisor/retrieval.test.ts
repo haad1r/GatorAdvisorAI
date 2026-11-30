@@ -109,6 +109,12 @@ describe("the committed passages", () => {
   })
 })
 
+describe("the committed policy vectors", () => {
+  it("still match the committed passages and load into the index", () => {
+    expect(readAdvisorIndex("data")).toMatchObject({ model: "gemini-embedding-2", dimensions: 768 })
+  })
+})
+
 // Mocked: what the build and the question search send, and how they wait.
 describe("the Gemini embedding request", () => {
   const options = { key: "test-key", dimensions: 2 }
