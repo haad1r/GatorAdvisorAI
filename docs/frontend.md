@@ -2,7 +2,7 @@
 
 Working agreement for issue #12. This covers the routes, layouts, component folders, and API client boundary that exist now, and who edits the shared files.
 
-Screens stay presentation-only until Maria's Clerk setup and Shaun's fixture schema are handed off. Do not add a second Clerk or Supabase project, and do not put service-role keys or database credentials in browser code.
+Screens stay presentation-only: they get data through the API client and never compute academic values. Do not add a second Clerk or Supabase project, and do not put service-role keys or database credentials in browser code.
 
 ## Routes
 
@@ -112,7 +112,7 @@ The rules:
 - Feature components call one shared client. They do not `fetch` Supabase, the degree engines, or live academic services themselves.
 - Mock responses use the same client functions, so a screen cannot tell a fixture from a later network call.
 - The client is responsible for expired-session, authorization, validation, quota, and stale-record responses. Map those onto `FormState`, `ErrorPanel`, and `StatusBadge` in the screen. Do not invent a second error shape.
-- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Maria owns provider restrictions and token validation.
+- Browser code receives only the Clerk publishable key. Server secrets stay on the server. Restricting sign-up to @ufl.edu is a Clerk dashboard setting (Haadi).
 
 ### Using it
 
@@ -127,7 +127,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 
 | File | What it does |
 | --- | --- |
-| `lib/api/types.ts` | Request, response, and error shapes. **Provisional** until Maria publishes `api-contracts.md`; replace this file when she does. |
+| `lib/api/types.ts` | Request, response, and error shapes, version 1. [api-contracts.md](api-contracts.md) documents each endpoint with examples. |
 | `lib/api/client.ts` | The functions screens call: `getProfile`/`saveProfile`, `getLatestSurvey`/`submitSurvey`, `getCoursework`/`saveCoursework`, `getSchedule(weekStart)`, `getDataFreshness()`, `deleteAccount()`, `getAudit()`/`getTracking()`, and `getCourses(filters)`/`getCourse(id)`. The audit and tracking shapes are provisional, taken from the engine plan on #8, until Shaun confirms them. The course shapes are ours (catalog tables, see `docs/database.md`). |
 | `lib/api/use-load.ts` | `useLoad(fetcher)` loads on mount and again when `fetcher` changes (a new search, a new id): returns `{ state, retry }` with `loading`/`ok`/`error`, and never shows the previous fetcher's result while the new one loads. Pair it with `LoadFailed`. |
 | `lib/profile-events.ts` | `announceProfile(profile)` after a profile save (or `null` after account deletion) so the top bar's `ProgramSummary` updates without a reload. |
@@ -142,7 +142,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 
 ### Mocks
 
-Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects. Every endpoint except the survey has a real route (see [Live endpoints](#live-endpoints)).
+Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use a finished endpoint while the rest stay mocked, list it in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile`) and restart `npm run dev`. Route handlers live in `app/api/`; they use `db()` from `lib/server/db.ts` and `ok()` / `fail()` from `lib/server/responses.ts`, which produce the error shape the client expects. Every endpoint has a real route (see [Live endpoints](#live-endpoints)).
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
@@ -176,7 +176,7 @@ First time only: `npx playwright install chromium`.
 | `courses.spec.ts` | A new course search shows loading, never the previous search's results |
 | `settings.spec.ts` | Saving a new major updates the top bar, changing the first term clears the graduation-order error, deleting the account clears the top bar, signs out and lands on `/account-deleted`, and `/settings` shows the form again afterwards; an old `?account=deleted` link opens Settings. Signed-in cases need a Clerk test user. |
 
-Signed-in flows are not covered yet: they need a Clerk test user from Maria. Add them once she provides one, using Clerk's testing tokens rather than a real account.
+Signed-in flows are covered by `npm run test:e2e:signed-in` (above), which uses Clerk's testing tokens and a throwaway test user rather than a real account.
 
 A failed test keeps a trace in `test-results/`. Open it with `npx playwright show-trace <path>/trace.zip`.
 
@@ -196,7 +196,7 @@ Message the owner before editing a file you do not own. Braydin checks with Zain
 
 ## Live endpoints
 
-Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_PUBLIC_API_LIVE` covers everything under it.
+Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_PUBLIC_API_LIVE` covers everything under it (`/api/schedule` doesn't cover `/api/schedules`).
 
 | Path | Screen | Real route |
 | --- | --- | --- |
