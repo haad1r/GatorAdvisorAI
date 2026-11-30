@@ -247,7 +247,8 @@ function Chat({ initial }: { initial: Conversation[] }) {
 function Message({ message, recordVersion }: { message: ChatMessage; recordVersion: number | null }) {
   const mine = message.role === "user"
   const meta = mine ? null : metaOf(message)
-  const notice = meta?.notice ? NOTICE[meta.notice] : null
+  // An unknown answer isn't "the engine's own result", so only the limit notice makes sense on one.
+  const notice = meta?.notice && (meta.kind === "engine" || meta.notice === "quota") ? NOTICE[meta.notice] : null
   const stale = meta?.recordVersion != null && recordVersion !== null && meta.recordVersion < recordVersion
 
   return (
