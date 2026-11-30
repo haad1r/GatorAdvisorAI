@@ -212,7 +212,7 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times. No conflict or registration checks. | Yes |
 | `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
 | `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
-| `/api/conversations` | No screen yet (#10) | Storage only |
+| `/api/conversations` | Advisor (`components/advisor/`, #10); answers need `GEMINI_API_KEY`, see [advisor/setup.md](advisor/setup.md) | Yes |
 | `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Answers are checked against the option lists (`validateSurvey()` in `lib/survey.ts`). |
 
 Real data depends on a real major id: until onboarding uses `/api/programs`, a new student who picks a placeholder major can't save their profile with `/api/profile` live.
