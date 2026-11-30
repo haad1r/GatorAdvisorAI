@@ -1,15 +1,42 @@
 import type {
   ApiRequest,
   ApiResult,
+  ChatMessage,
+  Conversation,
+  RecommendationEventBatch,
   Coursework,
+  CourseDetail,
+  CourseEligibility,
+  CourseFilters,
+  CourseSearchResult,
   DegreeAudit,
   DataFreshness,
+  ImportDocument,
+  ImportPreview,
+  PlanRequest,
+  PlanResponse,
+  PlanView,
+  WhatIfRequest,
+  WhatIfView,
   WeekSchedule,
   Profile,
+  ProgramList,
+  SavedSchedule,
+  ScheduleCheck,
+  ScheduleCreate,
+  ScheduleList,
+  ScheduleSave,
   SurveySubmission,
   TrackingResult,
   Transport,
 } from "./types"
+
+function toQuery(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v))
+  const text = q.toString()
+  return text ? `?${text}` : ""
+}
 
 export function createApiClient(transport: Transport) {
   const call = <T>(request: ApiRequest) =>
@@ -29,12 +56,49 @@ export function createApiClient(transport: Transport) {
     saveCoursework: (coursework: Coursework) =>
       call<Coursework>({ method: "PUT", path: "/api/coursework", body: coursework }),
 
+    /** Reads a PDF and returns what it found. Saves nothing. */
+    parseImport: (file: File, document: ImportDocument) => {
+      const body = new FormData()
+      body.set("file", file)
+      body.set("document", document)
+      return call<ImportPreview>({ method: "POST", path: "/api/import/parse", body })
+    },
+
     /** #8 answer 1. Provisional shape. */
     getAudit: () => call<DegreeAudit>({ method: "GET", path: "/api/audit" }),
     /** #8 answer 4. Provisional shape. */
     getTracking: () => call<TrackingResult>({ method: "GET", path: "/api/tracking" }),
 
+    getPlan: () => call<PlanResponse>({ method: "GET", path: "/api/plan" }),
+    /** A plan for these choices, without saving it. */
+    generatePlan: (request: PlanRequest) => call<PlanView>({ method: "POST", path: "/api/plan/generate", body: request }),
+    /** Saves the choices; `version` is the saved plan's (0 for the first save). */
+    savePlan: (version: number, request: PlanRequest) =>
+      call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
+    whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
+
+    recordRecommendationEvents: (batch: RecommendationEventBatch) =>
+      call<null>({ method: "POST", path: "/api/recommendations/events", body: batch }),
+    getDismissedCourses: () => call<{ courseCodes: string[] }>({ method: "GET", path: "/api/recommendations/dismissed" }),
+
+    getConversations: () => call<Conversation[]>({ method: "GET", path: "/api/conversations" }),
+    startConversation: (title?: string) => call<Conversation>({ method: "POST", path: "/api/conversations", body: { title } }),
+    getMessages: (conversationId: string) =>
+      call<ChatMessage[]>({ method: "GET", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages` }),
+    sendMessage: (conversationId: string, content: string) =>
+      call<ChatMessage>({ method: "POST", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages`, body: { content } }),
+
+    /** #21 /courses. Provisional shape (ours). */
+    getCourses: (filters: CourseFilters = {}) =>
+      call<CourseSearchResult>({ method: "GET", path: `/api/courses${toQuery(filters)}` }),
+    getCourse: (id: string) => call<CourseDetail>({ method: "GET", path: `/api/courses/${encodeURIComponent(id)}` }),
+    getEligibility: (id: string) =>
+      call<CourseEligibility>({ method: "GET", path: `/api/courses/${encodeURIComponent(id)}/eligibility` }),
+
     getDataFreshness: () => call<DataFreshness>({ method: "GET", path: "/api/meta/freshness" }),
+
+    /** The majors and catalog years a profile can use. */
+    getPrograms: () => call<ProgramList>({ method: "GET", path: "/api/programs" }),
 
     /**
      * Deletes the account and every private record. Only resolves ok once
@@ -45,6 +109,18 @@ export function createApiClient(transport: Transport) {
     /** weekStart is the Monday, "YYYY-MM-DD". */
     getSchedule: (weekStart: string) =>
       call<WeekSchedule>({ method: "GET", path: `/api/schedule?week=${encodeURIComponent(weekStart)}` }),
+
+    /** Saved schedules for a term ("2271"); without one, the latest open term. */
+    getSchedules: (term?: string) => call<ScheduleList>({ method: "GET", path: `/api/schedules${toQuery({ term })}` }),
+    createSchedule: (create: ScheduleCreate) => call<SavedSchedule>({ method: "POST", path: "/api/schedules", body: create }),
+    /** Replaces the whole schedule; a stale `version` comes back as STALE_WRITE. */
+    saveSchedule: (id: string, save: ScheduleSave) =>
+      call<SavedSchedule>({ method: "PUT", path: `/api/schedules/${encodeURIComponent(id)}`, body: save }),
+    deleteSchedule: (id: string) => call<ScheduleList>({ method: "DELETE", path: `/api/schedules/${encodeURIComponent(id)}` }),
+    /** The schedule engine's registration check of the saved version. Saves nothing. */
+    checkSchedule: (id: string) => call<ScheduleCheck>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/check` }),
+    makePrimarySchedule: (id: string) =>
+      call<ScheduleList>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/primary` }),
   }
 }
 

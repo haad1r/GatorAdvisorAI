@@ -1,0 +1,54 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeDb, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+
+const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
+const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId }) }))
+vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
+
+const audit = await import("./route")
+const tracking = await import("../tracking/route")
+
+function student(programId: string) {
+  return (q: Query): Result => {
+    if (q.table === "profiles") return { data: { program_id: programId, catalog_year: "2026-2027", entry_term: "Fall 2026" } }
+    if (q.table === "coursework_records") return { data: { version: 1, has_florida_aa: null, language_proficiency: null } }
+    if (q.table === "coursework")
+      return { data: [{ id: "a1", course_code: "COP3502C", grade: null, credits: 4, term: "Fall 2026", source: "uf", institution: null, status: "in_progress", entered_via: "manual", review_status: "confirmed", original_label: null }] }
+    return { data: [] }
+  }
+}
+
+beforeEach(() => {
+  clerk.userId = "user_a"
+  database.queries.length = 0
+})
+
+describe("GET /api/audit and /api/tracking", () => {
+  it("are 401 signed out", async () => {
+    clerk.userId = null
+    expect((await audit.GET()).status).toBe(401)
+    expect((await tracking.GET()).status).toBe(401)
+  })
+
+  it("run the engine on the student's saved record", async () => {
+    database.respond = student("ugeng-cps_bscs")
+    const a = await (await audit.GET()).json()
+    expect(a.program.id).toBe("ugeng-cps_bscs")
+    expect(a.credits.inProgress).toBe(4)
+    const t = await (await tracking.GET()).json()
+    expect(t.milestones.length).toBeGreaterThan(0)
+  })
+
+  it("ask an undeclared student to declare a major", async () => {
+    database.respond = student("undeclared")
+    const res = await audit.GET()
+    expect(res.status).toBe(404)
+    expect((await res.json()).error.message).toMatch(/Declare a major/)
+  })
+
+  it("catch a saved major that isn't in the catalog", async () => {
+    database.respond = student("computer-science")
+    expect((await audit.GET()).status).toBe(404)
+  })
+})

@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, ListIcon } from "lucide-react"
+import Link from "next/link"
+import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, ListIcon, PencilIcon } from "lucide-react"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -12,6 +13,7 @@ import type { ApiError, WeekSchedule } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { addDays, daysToShow, formatWeekRange, mondayOf, todayInGainesville, unscheduled } from "@/lib/schedule"
 import { AgendaList } from "./agenda-list"
+import { InstructorsDialog } from "./instructors-dialog"
 import { UnscheduledList } from "./unscheduled-list"
 import { WeekGrid } from "./week-grid"
 
@@ -91,27 +93,34 @@ export function ScheduleView() {
           This week
         </Button>
 
-        <div role="group" aria-label="View" className="ml-auto hidden gap-0.5 rounded-full bg-muted p-1 lg:flex">
-          {(
-            [
-              ["grid", "Week", CalendarDaysIcon],
-              ["list", "List", ListIcon],
-            ] as const
-          ).map(([value, label, Icon]) => (
-            <Button
-              key={value}
-              variant="ghost"
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-              className={cn(
-                "h-9 gap-2 rounded-full px-4 text-[15px] text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent",
-                view === value && "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(14,21,37,0.08)] hover:bg-background dark:hover:bg-background"
-              )}
-            >
-              <Icon aria-hidden="true" />
-              {label}
-            </Button>
-          ))}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Link href="/schedule/build" className={cn(buttonVariants({ variant: "outline" }), "h-10 rounded-full px-4 text-[15px]")}>
+            <PencilIcon aria-hidden="true" />
+            Build schedules
+          </Link>
+          {state.kind === "ok" && meetings.length > 0 && <InstructorsDialog meetings={meetings} />}
+          <div role="group" aria-label="View" className="hidden gap-0.5 rounded-full bg-muted p-1 lg:flex">
+            {(
+              [
+                ["grid", "Week", CalendarDaysIcon],
+                ["list", "List", ListIcon],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <Button
+                key={value}
+                variant="ghost"
+                aria-pressed={view === value}
+                onClick={() => setView(value)}
+                className={cn(
+                  "h-9 gap-2 rounded-full px-4 text-[15px] text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent",
+                  view === value && "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(14,21,37,0.08)] hover:bg-background dark:hover:bg-background"
+                )}
+              >
+                <Icon aria-hidden="true" />
+                {label}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -127,7 +136,7 @@ export function ScheduleView() {
       )}
 
       {state.kind === "ok" && meetings.length === 0 && (
-        <EmptyState size="lg" title="No classes this week" description="Classes you add to your schedule will show here." />
+        <EmptyState size="lg" title="No classes this week" description="Build a schedule and make it primary, and its classes show here." />
       )}
 
       {state.kind === "ok" && meetings.length > 0 && (

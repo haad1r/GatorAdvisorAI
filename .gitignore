@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-signed-in/
 /out/
 
 # production
@@ -41,7 +42,21 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Supabase CLI link state (project ref, pooler URL)
+supabase/.temp/
+
+# Catalog loader scratch SQL
+tools/db/out/
+
 # playwright
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Supabase CLI link state and catalog loader scratch SQL
+supabase/.temp/
+tools/db/out/

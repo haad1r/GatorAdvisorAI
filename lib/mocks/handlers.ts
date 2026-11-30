@@ -1,30 +1,51 @@
 import type {
   ApiError,
   ApiResult,
+  ChatMessage,
+  Conversation,
+  RecommendationEventBatch,
   Coursework,
+  PlanRequest,
   Profile,
-  SurveyAnswer,
-  SurveyQuestionId,
+  SavedSchedule,
+  ScheduleCreate,
+  ScheduleSave,
   SurveySubmission,
+  WhatIfRequest,
 } from "@/lib/api/types"
 import { hasErrors, type FieldErrors } from "@/lib/forms"
-import { emptyProfile, validateProfile } from "@/lib/onboarding"
+import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
+import { validateSurvey } from "@/lib/survey"
+import { profileErrors } from "@/lib/programs"
+import { emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
+  eligibilityFixture,
   examFixture,
   examWeekStart,
   freshnessFixture,
+  importPreviewFixture,
   profileFixture,
+  programsFixture,
   surveyFixture,
   termFor,
   weeklyMeetingsFixture,
 } from "./fixtures"
 import { auditFixture, trackingFixture } from "./audit-fixtures"
+import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
+import { validatePlanRequest } from "@/lib/plan"
+import { getCourse, searchCourses, sectionInstructors } from "./courses"
+import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
 
 type Store = {
   profile: Profile
   coursework: Coursework
   survey: SurveySubmission | null
+  plan: { version: number; request: PlanRequest } | null
+  dismissed: Set<string>
+  conversations: (Conversation & { messages: ChatMessage[] })[]
+  /** Seeded on first use (the fixture loads lazily). */
+  schedules: SavedSchedule[] | null
 }
 
 let store: Store = freshStore()
@@ -34,7 +55,16 @@ function freshStore(): Store {
     profile: profileFixture,
     coursework: courseworkFixture,
     survey: surveyFixture,
+    plan: null,
+    dismissed: new Set<string>(),
+    conversations: [],
+    schedules: null,
   })
+}
+
+async function schedules() {
+  store.schedules ??= await seedSchedules()
+  return store.schedules
 }
 
 export function resetMockStore() {
@@ -57,72 +87,37 @@ function invalid(fieldErrors: FieldErrors): ApiResult<never> {
   })
 }
 
-const COURSE_CODE = /^[A-Z]{3}\d{4}[A-Z]?$/
 
-function validateCoursework(body: Coursework): FieldErrors {
-  const errors: FieldErrors = {}
-  body.rows.forEach((row, i) => {
-    const add = (field: string, msg: string) =>
-      (errors[`rows.${i}.${field}`] ??= []).push(msg)
-    if (!COURSE_CODE.test(row.courseCode))
-      add("courseCode", "Use the course code without spaces, like COP3502.")
-    if (!row.grade.trim()) add("grade", "Enter a grade.")
-    if (!(row.credits > 0)) add("credits", "Credits must be more than 0.")
-    if (!row.term.trim()) add("term", "Enter a term.")
-  })
-  return errors
-}
 
-const QUESTION_IDS: SurveyQuestionId[] = [
-  "interests",
-  "lower_interest_topics",
-  "major_scope",
-  "course_level",
-  "requirement_progress",
-  "exploration_mode",
-]
-
-function isEmpty(value: SurveyAnswer["value"]) {
-  return value === null || value === "" || (Array.isArray(value) && value.length === 0)
-}
-
-function validateSurvey(body: SurveySubmission): FieldErrors {
-  const errors: FieldErrors = {}
-  const add = (id: string, msg: string) => (errors[id] ??= []).push(msg)
-
-  for (const answer of body.answers) {
-    if (!QUESTION_IDS.includes(answer.questionId)) {
-      add(answer.questionId, "Unknown question.")
-    } else if (answer.status === "answered" && isEmpty(answer.value)) {
-      add(answer.questionId, "Pick an answer or skip this question.")
-    } else if (answer.status !== "answered" && answer.value !== null) {
-      add(answer.questionId, "Skipped and hidden answers can't have a value.")
-    }
-  }
-
-  const liked = body.answers.find((a) => a.questionId === "interests")?.value
-  const disliked = body.answers.find((a) => a.questionId === "lower_interest_topics")?.value
-  if (Array.isArray(liked) && Array.isArray(disliked)) {
-    if (disliked.some((id) => liked.includes(id)))
-      add("lower_interest_topics", "An interest can't be in both lists.")
-  }
-
-  return errors
-}
-
-type Handler = (body: unknown, query: URLSearchParams) => ApiResult<unknown>
+/** Path params (":id") arrive in query. Handlers may be async (e.g. lazy-loaded fixtures). */
+type Handler = (body: unknown, query: URLSearchParams) => ApiResult<unknown> | Promise<ApiResult<unknown>>
 
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
-  "GET /api/schedule": (_body, query) => {
+  "GET /api/schedule": async (_body, query) => {
     const week = query.get("week") ?? ""
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) {
       return { ok: false, error: { code: "VALIDATION_ERROR", message: "week must be a YYYY-MM-DD Monday." } }
     }
-    const meetings = week === examWeekStart ? [...weeklyMeetingsFixture, examFixture] : weeklyMeetingsFixture
+    const base = week === examWeekStart ? [...weeklyMeetingsFixture, examFixture] : weeklyMeetingsFixture
+    // Fill in the real Fall 2026 instructors for each section (see fixtures.ts).
+    const meetings = await Promise.all(
+      base.map(async (m) => ({ ...m, instructors: await sectionInstructors(m.courseCode.toLowerCase(), "2268", m.section) }))
+    )
     return ok({ term: termFor(week), weekStart: week, meetings })
   },
+
+  "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),
+  "POST /api/schedules": async (body) => mockCreate(await schedules(), body as ScheduleCreate),
+  "PUT /api/schedules/:id": async (body, query) => mockSave(await schedules(), query.get("id") ?? "", body as ScheduleSave),
+  "DELETE /api/schedules/:id": async (_body, query) => mockDelete(await schedules(), query.get("id") ?? ""),
+  "POST /api/schedules/:id/primary": async (_body, query) => mockMakePrimary(await schedules(), query.get("id") ?? ""),
+  "POST /api/schedules/:id/check": async (_body, query) => mockCheck(await schedules(), query.get("id") ?? ""),
+
+  "GET /api/courses": (_body, query) => searchCourses(query),
+  "GET /api/courses/:id": (_body, query) => getCourse(query.get("id") ?? ""),
+  "GET /api/courses/:id/eligibility": (_body, query) => ok(eligibilityFixture(query.get("id") ?? "")),
 
   /* Fixed results: they don't recompute when profile or courses change. */
   "GET /api/audit": () => ok({ ...auditFixture, recordVersion: store.coursework.version }),
@@ -130,9 +125,14 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/profile": () => ok(store.profile),
 
+  "GET /api/programs": () => ok(programsFixture),
+
   "PUT /api/profile": (body) => {
     const profile = body as Profile
-    const errors = validateProfile(profile)
+    const errors = profileErrors(profile, programsFixture)
+    // Until onboarding uses /api/programs (Zain, task 3), the mock also takes its placeholder values; the real route doesn't.
+    if (PLACEHOLDER_MAJOR_OPTIONS.some((o) => o.value === profile.major)) delete errors.major
+    if (PLACEHOLDER_CATALOG_YEARS.some((o) => o.value === profile.catalogYear)) delete errors.catalogYear
     if (hasErrors(errors)) return invalid(errors)
     store.profile = structuredClone(profile)
     return ok(store.profile)
@@ -141,23 +141,88 @@ export const routes: Record<string, Handler> = {
   "GET /api/survey": () => ok(store.survey),
 
   "POST /api/survey": (body) => {
-    const submission = body as SurveySubmission
-    const errors = validateSurvey(submission)
+    // Same check the real endpoint will run (lib/survey.ts).
+    const errors = validateSurvey(body)
     if (hasErrors(errors)) return invalid(errors)
-    store.survey = structuredClone(submission)
+    store.survey = structuredClone(body as SurveySubmission)
     return ok(store.survey)
   },
 
   "DELETE /api/account": () => {
     store = {
       profile: structuredClone(emptyProfile),
-      coursework: { version: store.coursework.version + 1, rows: [] },
+      coursework: { ...emptyCoursework(), version: store.coursework.version + 1 },
       survey: null,
+      plan: null,
+      dismissed: new Set(),
+      conversations: [],
+      schedules: [],
     }
     return ok(null)
   },
 
   "GET /api/coursework": () => ok(store.coursework),
+
+  "POST /api/recommendations/events": (body) => {
+    for (const e of (body as RecommendationEventBatch).events) {
+      if (e.event === "not_interested") store.dismissed.add(e.courseCode)
+      else if (e.event === "liked" || e.event === "added_to_plan") store.dismissed.delete(e.courseCode)
+    }
+    return ok(null)
+  },
+  "GET /api/recommendations/dismissed": () => ok({ courseCodes: [...store.dismissed].sort() }),
+
+  "GET /api/conversations": () => ok(store.conversations.map(({ id, title, createdAt, updatedAt }) => ({ id, title, createdAt, updatedAt }))),
+  "POST /api/conversations": (body) => {
+    const now = new Date().toISOString()
+    const conversation = { id: `conversation-${store.conversations.length + 1}`, title: (body as { title?: string }).title ?? "", createdAt: now, updatedAt: now }
+    store.conversations.unshift({ ...conversation, messages: [] })
+    return ok(conversation)
+  },
+  "GET /api/conversations/:id/messages": (_body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    return found ? ok(found.messages) : fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+  },
+  "POST /api/conversations/:id/messages": (body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    if (!found) return fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+    const content = (body as { content?: string }).content?.trim() ?? ""
+    if (!content) return invalid({ content: ["Write a message."] })
+    const message = { id: `message-${found.messages.length + 1}`, role: "user" as const, content, sources: null, createdAt: new Date().toISOString() }
+    found.messages.push(message)
+    return ok(message)
+  },
+
+  "GET /api/plan": () =>
+    ok({
+      saved: store.plan ? { version: store.plan.version, savedAt: "2026-11-29T12:00:00Z", request: store.plan.request, stale: false } : null,
+      plan: store.plan ? mockPlan(store.plan.request) : null,
+      defaults: planDefaults,
+      termOptions: planTermOptions,
+    }),
+
+  "POST /api/plan/generate": (body) => {
+    const errors = validatePlanRequest(body as PlanRequest)
+    return hasErrors(errors) ? invalid(errors) : ok(mockPlan(body as PlanRequest))
+  },
+
+  "PUT /api/plan": (body) => {
+    const { version, ...request } = body as PlanRequest & { version: number }
+    if (version !== (store.plan?.version ?? 0)) return fail({ code: "STALE_WRITE", message: "Your plan was changed somewhere else." })
+    const errors = validatePlanRequest(request)
+    if (hasErrors(errors)) return invalid(errors)
+    store.plan = { version: version + 1, request: structuredClone(request) }
+    return routes["GET /api/plan"](undefined, new URLSearchParams())
+  },
+
+  "POST /api/what-if": (body) => ok(mockWhatIf(body as WhatIfRequest)),
+
+  "POST /api/import/parse": (body) => {
+    const file = body instanceof FormData ? body.get("file") : null
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".pdf")) return invalid({ file: ["That file isn't a PDF."] })
+    const kind = (body as FormData).get("document") === "transcript" ? "transcript" : "degree_audit"
+    return ok(importPreviewFixture(kind))
+  },
 
   "PUT /api/coursework": (body) => {
     const next = body as Coursework
@@ -169,7 +234,7 @@ export const routes: Record<string, Handler> = {
     }
     const errors = validateCoursework(next)
     if (hasErrors(errors)) return invalid(errors)
-    store.coursework = { version: next.version + 1, rows: structuredClone(next.rows) }
+    store.coursework = { ...structuredClone(next), version: next.version + 1 }
     return ok(store.coursework)
   },
 }

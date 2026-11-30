@@ -32,7 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <MobileMenu />
               </div>
               <div className="min-w-0 flex-1">
-                <PageTitle className="truncate text-xl font-semibold tracking-tight text-foreground lg:text-[28px] lg:leading-tight" />
+                <PageTitle className="truncate text-xl font-semibold tracking-tight text-brand-blue lg:text-[28px] lg:leading-tight" />
                 <ProgramSummary className="hidden truncate text-sm text-muted-foreground sm:block lg:mt-1" />
               </div>
               <ThemeToggle

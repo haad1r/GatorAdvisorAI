@@ -36,7 +36,7 @@ export function NavList({ list, onNavigate }: { list: keyof typeof LISTS; onNavi
                 focusRing,
                 /* Active is a raised pill plus bold text, not color alone. */
                 active
-                  ? "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(14,21,37,0.06)] ring-1 ring-border"
+                  ? "bg-background font-semibold text-brand-blue shadow-[0_1px_2px_rgba(14,21,37,0.06)] ring-1 ring-border"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               )}
             >
@@ -69,7 +69,7 @@ export function MobileTabBar() {
                 className={cn(
                   "relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs transition-colors",
                   focusRing,
-                  active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"
+                  active ? "font-semibold text-brand-blue" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 {active && (

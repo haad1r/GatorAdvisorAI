@@ -1,6 +1,9 @@
+import type { CourseworkRow } from "./api/types"
+import { meetsMinimum } from "./engines/history"
+import type { Grade } from "./engines/schemas/record"
 import { termOrder } from "./onboarding"
 
-/* Term helpers for display (the dashboard's term timeline). No academic logic. */
+/* Term helpers for display (the dashboard's term timeline). Grade rules come from the engine. */
 
 const SEASONS = ["Spring", "Summer", "Fall"] as const
 
@@ -41,4 +44,15 @@ export function shortTerm(term: string) {
   if (!m) return term
   const prefix = m[1] === "Summer" ? "Su" : m[1][0]
   return `${prefix}${m[2]}`
+}
+
+/**
+ * Credits passed in one term, using the engine's grade rule (W, E and U earn
+ * nothing). null when a finished course has no grade, so it can't be told.
+ * Repeats aren't merged; the API should supply this total eventually.
+ */
+export function passedCredits(rows: CourseworkRow[], term: string): number | null {
+  const finished = rows.filter((r) => r.term === term && r.status === "completed")
+  if (finished.some((r) => !r.grade)) return null
+  return finished.filter((r) => meetsMinimum(r.grade as Grade)).reduce((sum, r) => sum + r.credits, 0)
 }

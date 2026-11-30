@@ -198,7 +198,8 @@ def _apply_attributes(course: Course, value: str) -> None:
 #   "( BSC 2005 or BSC 2010 with minimum grades of C-) and ( CHM 2045 or
 #    CHM 2047 , or equivalent with minimum grades of C-)."
 # We turn that into a tree in six passes:
-#   0. rewrite        known boilerplate phrases -> a form the grammar reads
+#   0. rewrite        known boilerplate phrases -> a form the grammar reads;
+#                     drop advice-only clauses; spell out bare course numbers
 #   1. tokenize       text -> course / grade / text / and / or / comma / ( / )
 #   2. attach grades  a grade sets min_grade on the courses just before it
 #   3. merge text     adjacent words -> one phrase; filler-only phrases dropped
@@ -272,6 +273,77 @@ def _collapse_credit_phrases(text: str) -> str:
     text = _COURSE_CREDITS_RE.sub(courses, text)
     return _SUBJECT_CREDITS_RE.sub(subjects, text)
 
+# "MAS 3114 or 4105", "BSC 2011 and 2011L": UF writes the subject once for two
+# course numbers. A number joined to a course code by a comma, "or" or "and"
+# belongs to that subject. "3000-level", "2000 words" and "4000 or higher" name
+# no course.
+#
+# Two kinds of line are left as written, because completing the course list would
+# turn an honest "unknown" into a wrong answer: any with a slash ("BSC
+# 2011/2011L" is a lecture and its lab, and a slash reads as "or"), and "; or"
+# ("2011C or 3303C; or consent", which the grammar reads as AND).
+_BARE_NUMBER_RE = re.compile(
+    r"\b(?P<pfx>(?-i:[A-Z]{3}))(?P<first>\s?\d{4}[A-Z]?"
+    r"(?:\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+))"
+    r"(?P<number>\d{4}[A-Z]?)(?![\w-]|\.\d)(?!\s*(?:level|words|or\s+(?:higher|above)))",
+    re.IGNORECASE)
+
+
+def _expand_bare_numbers(text: str) -> str:
+    if "/" in text or re.search(r";\s*or\b", text, re.IGNORECASE):
+        return text
+    found = 1
+    while found:  # one number per pass: "AGR 3303, 4231, 4311" chains
+        text, found = _BARE_NUMBER_RE.subn(r"\g<pfx>\g<first>\g<pfx> \g<number>", text)
+    return text
+
+
+# A clause that only advises ("; knowledge of C or C++ recommended.",
+# ". Recommended: PCB 3063.") is not a requirement.
+_RECOMMENDED_START_RE = re.compile(r"^recommended(?:\s+but\s+not\s+(?:required|mandatory))?\s*:", re.IGNORECASE)
+_RECOMMENDED_END_RE = re.compile(
+    r"\b(?:recommended|preferred|encouraged|suggested)(?:\s+strongly)?"
+    r"(?P<optional>,?\s+(?:but|although)\s+(?:is\s+)?not\s+(?:required|mandatory))?$", re.IGNORECASE)
+
+
+def _is_recommendation(clause: str) -> bool:
+    clause = clause.strip(" .;")
+    if _RECOMMENDED_START_RE.match(clause):
+        return True
+    m = _RECOMMENDED_END_RE.search(clause)
+    if not m:
+        return False
+    # "ECO 7424 required, ECO 7426 recommended" or "MAC 2311, STA 2023
+    # recommended" may hold a real requirement: keep anything we can't split.
+    head = clause[:m.start()]
+    return "," not in head and not re.search(r"\brequired\b", head, re.IGNORECASE)
+
+
+def _clauses(text: str) -> list[str]:
+    """Split after each ";" or sentence-ending "." outside parentheses."""
+    parts, depth, start = [], 0, 0
+    for i, char in enumerate(text):
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth = max(0, depth - 1)
+        elif depth == 0 and (char == ";" or (char == "." and text[i + 1:i + 2] in (" ", ""))):
+            parts.append(text[start:i + 1])
+            start = i + 1
+    parts.append(text[start:])
+    return [p for p in parts if p.strip(" .;")]
+
+
+def _drop_recommendations(text: str) -> str:
+    """Remove advisory clauses, but only when a requirement remains. A line that
+    is nothing but advice stays as written (unparsed, for a person to judge)."""
+    clauses = _clauses(text)
+    kept = [c for c in clauses if not _is_recommendation(c)]
+    if not kept or len(kept) == len(clauses):
+        return text
+    return "".join(kept).strip(" ;")
+
+
 _TOKEN_RE = re.compile(
     r"""
       (?P<grade>
@@ -307,6 +379,8 @@ def parse_requisite(raw: str) -> Requisite:
     text = raw.replace("\u200b", "").replace("\ufeff", "")
     for pattern, replacement in _REWRITES:
         text = pattern.sub(replacement, text)
+    text = _drop_recommendations(text)
+    text = _expand_bare_numbers(text)
     text = _collapse_credit_phrases(text)
     tokens = _tokenize(text)
     tokens = _attach_grades(tokens)

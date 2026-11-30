@@ -143,14 +143,25 @@ function showRequirement(id: string, audit: DegreeAudit, chooseTab: (tab: Tab) =
 
 function AuditSummary({ audit }: { audit: DegreeAudit }) {
   const { credits } = audit
+  // The audit doesn't carry the degree type; the program list does. Left out unless it loads.
+  const api = useApi()
+  const programs = useLoad(React.useCallback(() => api.getPrograms(), [api]))
+  const degree = programs.state.kind === "ok" ? programs.state.data.programs.find((p) => p.id === audit.program.id)?.degree : null
   // In-progress credits as a share of the bar, after the earned part.
   const inProgressShare = credits.required > 0 ? Math.round((credits.inProgress / credits.required) * 100) : 0
   return (
     <section aria-labelledby="audit-summary" className="grid items-end gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16">
-      <h2 id="audit-summary" className="sr-only">
-        Summary: {audit.program.name}, {audit.program.catalogYear} catalog, checked {formatDate(audit.generatedAt)}
-      </h2>
       <div className="flex flex-col gap-5">
+        {/* Where the numbers come from (#21). */}
+        <div>
+          <h2 id="audit-summary" className="text-lg font-semibold tracking-tight text-brand-blue">
+            {audit.program.name}
+            {degree ? `, ${degree}` : ""}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {audit.program.catalogYear} catalog · checked {formatDate(audit.generatedAt)}
+          </p>
+        </div>
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-5xl leading-none font-semibold tracking-[-0.04em] sm:text-6xl">{credits.earned}</span>
           <span className="text-lg text-muted-foreground">of {credits.required} credits</span>
@@ -178,6 +189,7 @@ function Unknowns({ audit, onShow }: { audit: DegreeAudit; onShow: (id: string) 
         <HelpCircleIcon aria-hidden="true" className="size-4" />
         {audit.unknowns.length === 1 ? "1 thing we couldn't check" : `${audit.unknowns.length} things we couldn't check`}
       </h2>
+      <p className="text-foreground">We won&apos;t guess. Ask your advisor about these, or fix your record if something is missing.</p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-foreground">
         {audit.unknowns.map((u, i) => (
           <li key={i}>
@@ -247,7 +259,7 @@ function RequirementCard({ requirement: r, sharedWith }: { requirement: Requirem
         {bar && (
           <span aria-hidden="true" className="hidden h-1.5 w-32 shrink-0 overflow-hidden rounded-full bg-track sm:flex">
             <span className="h-full bg-track-done" style={{ width: `${bar.earned}%` }} />
-            <span className="h-full bg-primary" style={{ width: `${bar.pending}%` }} />
+            <span className="h-full bg-primary/35" style={{ width: `${bar.pending}%` }} />
           </span>
         )}
         {progress ? <span className="hidden w-32 shrink-0 text-right text-sm text-muted-foreground sm:block">{progress}</span> : null}

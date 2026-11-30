@@ -1880,6 +1880,67 @@ def expand_subject_elective_groups(
     return new_groups
 
 
+# --- repairs that need the whole page --------------------------------------------
+# Both run AFTER QA scoring (run.py): they change how a group is read, not how
+# much of the page was parsed, so confidence and status stay as they are.
+
+def bundle_plan_options(parsed: ParsedProgram) -> None:
+    """A "Select one:" table over "PHY 2048 & 2048L" / "PHY 2053 & 2053L" rows
+    flattens into one credit pool, which accepts PHY 2048 with the PHY 2053 lab.
+    The model plan on the same page prints the choice with each pair as one
+    option; where its courses are exactly the pool's, use its options. Only
+    lecture + lab pairs and single courses are taken as options, and a plan
+    option holding prose is not trusted."""
+    choices: dict[tuple[int, int], dict[int, list[str | None]]] = {}
+    for row in parsed.plan:
+        if row.alt_group is not None and row.alt_option:  # 0 is the header row
+            options = choices.setdefault((row.semester_index, row.alt_group), {})
+            options.setdefault(row.alt_option, []).append(row.course_id)
+
+    def lecture_and_lab(ids_: list[str]) -> bool:
+        return len(ids_) == 1 or (len(ids_) == 2 and ids_[1] == ids_[0] + "l")
+
+    for g in parsed.groups:
+        if (g.rtype != "choose_credits" or g.section == "geneed" or g.required_course_count != 1
+                or g.logic.get("options") or g.logic.get("placeholders")):
+            continue
+        for choice in choices.values():
+            options = [choice[n] for n in sorted(choice)]
+            flat = [c for option in options for c in option]
+            if (len(options) < 2 or None in flat or len(flat) != len(set(flat))
+                    or set(flat) != set(g.eligible_course_ids)
+                    or not all(lecture_and_lab(o) for o in options)
+                    or all(len(o) == 1 for o in options)):
+                continue
+            logic = {k: v for k, v in g.logic.items() if k != "from"}
+            g.logic = {"options": options,
+                       "option_labels": [f"Option {n}" for n in range(1, len(options) + 1)], **logic}
+            break
+
+
+_ROLLUP_RE = re.compile(r"\ball (two|three|four|five) phases\b.*\bbelow\b", re.IGNORECASE | re.DOTALL)
+_ROLLUP_PHASES = {"two": 2, "three": 3, "four": 4, "five": 5}
+
+
+def mark_rollup_headers(parsed: ParsedProgram) -> None:
+    """Business pages print "Career Readiness Requirement 6" ("complete the
+    minimum ... credits in all four phases, see requirement details below") and
+    then the four phases, whose credits ARE those 6. Counted as a requirement,
+    the header asks for them a second time. When the phases it names add up to
+    its credits, it moves to section "options": shown, never counted."""
+    for i, g in enumerate(parsed.groups):
+        if g.eligible_course_ids:  # an open chooser or a prose row, never a course list
+            continue
+        m = next((m for text in g.logic.get("placeholders", []) if (m := _ROLLUP_RE.search(text))), None)
+        if not m:
+            continue
+        phases = parsed.groups[i + 1:i + 1 + _ROLLUP_PHASES[m.group(1).lower()]]
+        if (len(phases) == _ROLLUP_PHASES[m.group(1).lower()]
+                and all(p.required_credits for p in phases)
+                and sum(p.required_credits for p in phases) == g.required_credits):
+            g.section = "options"
+
+
 def clas_foreign_language_group(language_course_ids: list[str], start_sort: int) -> RequirementGroupRow:
     """CLAS (College of Liberal Arts & Sciences) foreign-language proficiency
     overlay. Placement/prior study can satisfy it for 0 credits; otherwise a

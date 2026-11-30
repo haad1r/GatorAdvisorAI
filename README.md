@@ -42,7 +42,7 @@ Recommends classes based on each student's interests, collected from an interest
 GatorAdvisor's own multi-axis ratings and student reviews.
 
 ### Official Integration
-Direct links out to official UF and RMP pages without scraping RMP content.
+Direct links out to official UF and RateMyProfessors (RMP) pages. Each instructor also shows RMP summary numbers (quality, difficulty, would-take-again, rating count), collected weekly by `tools/rmp/` from RMP's private API and always credited and linked to RMP. No review text is stored. `NEXT_PUBLIC_SHOW_RMP=false` hides it all. RMP's terms and robots.txt don't allow this; the team accepted that risk on 2026-11-18, and the feature can be switched off at any time.
 
 ### AI Advisor
 A grounded conversational assistant designed to explain complex academic paths clearly.
@@ -102,27 +102,42 @@ Frontend routes, layouts, component folders, and file ownership are in [docs/fro
 ---
 
 ## Getting Started
+Needs Node 24.
+
 ```bash
 git clone <repo-url>
-cd gatoradvisor-ai
-git checkout dev
-cp .env.example .env.local      # get the values from the project lead
+cd GatorAdvisorAI
+cp .env.example .env.local      # values from Haadi or Braydin, privately
 npm install
-npx prisma generate
 npm run dev
 ```
 
-**ML service:**
-```bash
-cd ml
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
+With `NEXT_PUBLIC_API_MOCKS=true` (the default in `.env.example`) every screen runs on synthetic data and no database is needed. To use the real backend for some endpoints, list them in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile,/api/coursework`) and restart; set `NEXT_PUBLIC_API_MOCKS=false` to use it for everything. Endpoints are documented in [docs/api-contracts.md](docs/api-contracts.md).
+
+Checks: `npm run check`, `npm test` and `npm run test:e2e`. Tests against the real database only run with `LIVE_DB=1` (see the files ending `.live.test.ts`).
+
+---
+
+## Deploying
+
+The app is a standard Next.js server (Node runtime).
+
+1. **Environment variables** (never commit values):
+   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
+   - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server only)
+   - `NEXT_PUBLIC_API_MOCKS=false`, `NEXT_PUBLIC_API_LIVE=` (empty)
+   - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits
+   `NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
+2. **Clerk:** add the deployed URL to the Clerk app's allowed origins and redirect URLs.
+3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied.
+4. **Data files:** the API reads `data/` at run time; `next.config.ts` already includes those files and the PDF worker. The build warns that `lib/engines/catalog/load.ts` makes it trace the whole project, which makes server bundles larger; watch the function size limit.
+
+**Known gaps before a public launch:** the interest survey API is not built yet, and sign-up is not yet restricted to `@ufl.edu`.
 
 **Never commit `.env.local`, API keys, or real student transcripts.**
 
 ---
 
 ## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit, and pull request workflow.
+Work on a branch and open a pull request; `main` needs one approving review, and CI must pass (lint, types, tests, build). File ownership is in [docs/frontend.md](docs/frontend.md).

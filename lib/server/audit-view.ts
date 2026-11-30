@@ -1,0 +1,155 @@
+import "server-only"
+import { toDisplayCode } from "@/lib/engines"
+import type { AcademicRecord } from "@/lib/engines/schemas/record"
+import type { SourceReference as EngineSource, Term } from "@/lib/engines/schemas/common"
+import type { AppliedCourse, MilestoneResult } from "@/lib/engines/schemas/results"
+import type { StudentAudit, StudentTracking } from "@/lib/engines/schemas/student"
+import type { LeftOut } from "@/lib/server/academic-record"
+import type {
+  AuditStatus,
+  CountedCourse,
+  DegreeAudit,
+  GpaKind,
+  RequirementResult,
+  SourceReference,
+  TrackingMilestone,
+  TrackingResult,
+  TrackingStatus,
+} from "@/lib/api/types"
+
+/*
+ * The engine's results in the shapes the Audit and Dashboard screens read
+ * (lib/api/types.ts). Nothing is recalculated here: values are copied, and
+ * whatever the engine couldn't decide goes into `unknowns` with its reason.
+ */
+
+const STATUS: Record<string, AuditStatus> = {
+  satisfied: "met",
+  in_progress: "in_progress",
+  not_satisfied: "not_met",
+  unknown: "unknown",
+}
+
+const GPA_KIND: Record<string, GpaKind | undefined> = {
+  uf_cumulative: "overall",
+  major: "major",
+  upper_division: "upper_division",
+}
+
+/** How many remaining options to list before "and N more". */
+const OPTIONS_SHOWN = 6
+
+export function termName(t: Term) {
+  return `${t.season.charAt(0).toUpperCase()}${t.season.slice(1)} ${t.year}`
+}
+
+function source(s: EngineSource): SourceReference {
+  return { label: s.label, url: s.url ?? "", fetchedAt: s.fetchedAt ?? "" }
+}
+
+function counted(c: AppliedCourse, inProgress: boolean): CountedCourse {
+  return {
+    courseCode: c.courseId.toUpperCase(),
+    grade: c.grade ?? null,
+    credits: c.credits,
+    term: c.term ? termName(c.term) : "",
+    source: c.via,
+    inProgress,
+  }
+}
+
+export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date): DegreeAudit {
+  const program = audit.programs[0]
+  const unknowns: DegreeAudit["unknowns"] = audit.unknowns
+    .filter((u) => u.programId === program.programId)
+    .map((u) => ({ requirementId: u.requirementKey, message: u.reasons.map((r) => r.message).join(" ") }))
+
+  const requirements: RequirementResult[] = program.requirements
+    .filter((r) => r.countsTowardDegree)
+    .map((r) => {
+      const { courseIds, total, openSlots } = r.remainingOptions
+      const options = courseIds.slice(0, OPTIONS_SHOWN).map(toDisplayCode)
+      const more = total - options.length
+      return {
+        id: r.requirementKey,
+        category: r.section === "geneed" ? "gen_ed" : "major",
+        title: r.name,
+        status: STATUS[r.status],
+        needed: { credits: r.required.credits, courses: r.required.courses },
+        earned: { credits: r.completed.credits, courses: r.completed.courses },
+        counted: [...r.appliedCourses.map((c) => counted(c, false)), ...r.pendingCourses.map((c) => counted(c, true))],
+        stillToTake:
+          r.status === "satisfied"
+            ? []
+            : [...(options.length ? [options.join(", ") + (more > 0 ? `, and ${more} more` : "")] : []), ...openSlots.map((s) => s.label)],
+        reason: r.reasons.map((x) => x.message).join(" ") || (r.status === "satisfied" ? "Done." : ""),
+        sources: r.sources.map(source),
+      }
+    })
+
+  const required = program.totals.required.credits
+  const remaining = program.totals.remaining.credits
+  if (required === null) unknowns.push({ requirementId: null, message: "The total credits this program needs couldn't be worked out from the catalog." })
+  else if (remaining === null) unknowns.push({ requirementId: null, message: "The credits still to take couldn't be worked out: a requirement doesn't state its credits." })
+  for (const c of program.caveats) unknowns.push({ requirementId: null, message: `Not checked: ${c.message}` })
+  for (const row of leftOut) unknowns.push({ requirementId: null, message: `${toDisplayCode(row.courseCode)}${row.term ? ` (${row.term})` : ""}: ${row.reason}` })
+
+  return {
+    program: { id: program.programId, name: program.programName, catalogYear: record.catalogYear },
+    recordVersion: Number(record.recordVersion),
+    generatedAt: now.toISOString(),
+    credits: {
+      earned: audit.credits.earned,
+      inProgress: audit.credits.inProgress,
+      required: required ?? 0,
+      remaining: remaining ?? 0,
+    },
+    percentComplete: required ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
+    gpa: program.gpa.flatMap((g) => {
+      const kind = GPA_KIND[g.kind]
+      if (!kind) return []
+      return [{ kind, value: g.status === "computed" ? g.value : null, ...(g.status === "unknown" && { note: g.reasons.map((r) => r.message).join(" ") }) }]
+    }),
+    requirements,
+    sharedCourses: audit.sharedCourses
+      .map((s) => ({ courseCode: s.courseId.toUpperCase(), requirementIds: s.countedIn.filter((c) => c.programId === program.programId).map((c) => c.requirementKey) }))
+      .filter((s) => s.requirementIds.length > 1),
+    unknowns,
+  }
+}
+
+/**
+ * The engine's milestone states in the screen's four words, the way the
+ * reviewed mock shows them: a due milestone that rests on current courses is
+ * at risk; one that isn't due yet and isn't done is not met (its reason says
+ * when it's due), never "unknown".
+ */
+function milestoneStatus(m: MilestoneResult, currentSemester: number): TrackingStatus {
+  if (m.status === "pending") return m.semester <= currentSemester ? "at_risk" : "not_met"
+  if (m.status === "upcoming") return "not_met"
+  return m.status
+}
+
+function milestoneReason(m: MilestoneResult) {
+  const reasons = m.reasons.map((r) => r.message).join(" ")
+  if (reasons) return reasons
+  if (m.status === "met") return "Done."
+  return m.missing.length ? `Still needed: ${m.missing.join("; ")}.` : ""
+}
+
+export function toTrackingView(tracking: StudentTracking, programId: string): TrackingResult {
+  const program = tracking.programs.find((p) => p.programId === programId)
+  if (!program) return { milestones: [], nextDeadline: null }
+  const sources = program.sources.map(source)
+  const milestones: TrackingMilestone[] = program.milestones.map((m, i) => ({
+    id: `${m.semester}-${i}`,
+    semester: m.semester,
+    description: m.rawText,
+    deadlineTerm: termName(m.dueTerm),
+    status: milestoneStatus(m, program.currentSemester),
+    reason: milestoneReason(m),
+    sources,
+  }))
+  const next = program.nextDeadline?.milestones[0]
+  return { milestones, nextDeadline: next === undefined ? null : milestones[next] }
+}

@@ -10,15 +10,18 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "test:e2e:signed-in": "playwright test -c playwright.signed-in.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
     "@clerk/nextjs": "^7.9.14",
+    "@supabase/supabase-js": "2.119.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "lucide-react": "^1.49.0",
     "next": "16.3.8",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "shadcn": "^4.21.0",
@@ -27,6 +30,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@clerk/backend": "^3.33.1",
+    "@clerk/testing": "^2.3.9",
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@playwright/test": "^1.65.0",
