@@ -163,3 +163,22 @@ export async function sectionInstructors(courseId: string, term: string, section
   const g = f.courses.find((c) => c.id === courseId)?.sections[term]?.find((x) => x.sections.some(([s]) => s === section))
   return g ? g.instructors.map((n) => instructor(f, n)) : []
 }
+
+/** A section of the fixture by term and class number, for the mock schedule builder. */
+export async function findSection(term: string, classNumber: string) {
+  const f = await load()
+  for (const c of f.courses)
+    for (const g of c.sections[term] ?? [])
+      for (const [section, number, delivery] of g.sections)
+        if (number === classNumber)
+          return {
+            classNumber,
+            courseCode: c.id.toUpperCase(),
+            section,
+            title: c.name,
+            credits: c.credits,
+            delivery: delivery as Delivery,
+            instructors: g.instructors.map((n) => instructor(f, n)),
+          }
+  return null
+}

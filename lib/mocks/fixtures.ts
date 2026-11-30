@@ -2,11 +2,12 @@
  * Synthetic data only. No real students, transcripts or grades.
  */
 
-import type { Coursework, DataFreshness, Profile, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import { NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
- * site: a Computer Science (B.S.) student on the 2025-2026 catalog who started
+ * site: a Computer Science (BSCS, Engineering) student on the 2026-2027 catalog who started
  * Fall 2025 and is in their third semester (Fall 2026). Course codes, titles,
  * credits and AP awards are real (data/catalog, data/exam_credit); the person
  * and grades are not. Keep these in sync with audit-fixtures.ts.
@@ -14,30 +15,89 @@ import type { Coursework, DataFreshness, Profile, ScheduleMeeting, SurveySubmiss
  * Earned: 22 credits of classes + 9 of AP credit = 31, which is why they're a
  * sophomore (UF: 30-59 earned credits). In progress this term: 13 credits.
  */
+/** A slice of the real majors (data/programs/programs.csv), including the two Computer Science programs and a UF Online twin. */
+export const programsFixture: ProgramList = {
+  catalogYears: ["2026-2027"],
+  programs: [
+    { id: "ugart-art_bfa", name: "Art", degree: "BFA", college: "The Arts", online: false, status: "published" },
+    { id: "ugart-vas_ba", name: "Art", degree: "BA", college: "The Arts", online: false, status: "needs_review" },
+    { id: "ugeng-cpe_bsco", name: "Computer Engineering", degree: "BSCO", college: "Engineering", online: false, status: "published" },
+    { id: "ugeng-cps_bscs", name: "Computer Science", degree: "BSCS", college: "Engineering", online: false, status: "published" },
+    { id: "uglas-csc_bs", name: "Computer Science", degree: "BS", college: "Liberal Arts and Sciences", online: false, status: "published" },
+    { id: "uglas-csc_bs_ufo", name: "Computer Science", degree: "BS", college: "Liberal Arts and Sciences", online: true, status: "published" },
+    { id: "ugeng-ele_bsee", name: "Electrical Engineering", degree: "BSEE", college: "Engineering", online: false, status: "published" },
+    { id: "uglas-soc_ba", name: "Sociology", degree: "BA", college: "Liberal Arts and Sciences", online: false, status: "published" },
+    { id: "uglas-soc_ba_ufo", name: "Sociology", degree: "BA", college: "Liberal Arts and Sciences", online: true, status: "published" },
+  ],
+}
+
 export const profileFixture: Profile = {
   preferredName: "Test Student",
   classStanding: "sophomore",
-  major: "computer-science",
-  catalogYear: "2025-2026",
+  major: "ugeng-cps_bscs",
+  catalogYear: "2026-2027",
   entryTerm: "Fall 2025",
   expectedGraduation: "Spring 2029",
 }
 
+const uf = (id: string, courseCode: string, grade: string, credits: number, term: string, reviewStatus: "confirmed" | "needs-review" = "confirmed", enteredVia: "import" | "manual" = "import") =>
+  ({ id, courseCode, grade, credits, term, source: "uf", institution: null, status: "completed", reviewStatus, enteredVia, originalLabel: null }) as const
+
 export const courseworkFixture: Coursework = {
   version: 1,
   rows: [
-    { id: "row-1", courseCode: "COP3502C", grade: "A", credits: 4, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    { id: "row-2", courseCode: "MAC2311", grade: "B+", credits: 4, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    { id: "row-3", courseCode: "ENC1101", grade: "A-", credits: 3, term: "Fall 2025", source: "transcript", status: "confirmed" },
-    // AP Psychology (4) and AP US History (4). UF shows exam credit without a
-    // letter grade; "CR" is a placeholder until #9 decides how imports show it.
-    { id: "row-4", courseCode: "PSY2012", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-5", courseCode: "AMH2010", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-6", courseCode: "AMH2020", grade: "CR", credits: 3, term: "Fall 2025", source: "exam", status: "confirmed" },
-    { id: "row-7", courseCode: "COP3503C", grade: "B", credits: 4, term: "Spring 2026", source: "transcript", status: "needs-review" },
-    { id: "row-8", courseCode: "MAC2312", grade: "S", credits: 4, term: "Spring 2026", source: "transcript", status: "needs-review" },
-    { id: "row-9", courseCode: "CHM2045", grade: "B-", credits: 3, term: "Spring 2026", source: "manual", status: "confirmed" },
+    uf("row-1", "COP3502C", "A", 4, "Fall 2025"),
+    uf("row-2", "MAC2311", "B+", 4, "Fall 2025"),
+    uf("row-3", "ENC1101", "A-", 3, "Fall 2025"),
+    uf("row-7", "COP3503C", "B", 4, "Spring 2026", "needs-review"),
+    uf("row-8", "MAC2312", "S", 4, "Spring 2026", "needs-review"),
+    uf("row-9", "CHM2045", "B-", 3, "Spring 2026", "confirmed", "manual"),
   ],
+  // AP Psychology (score 4) and AP US History (score 4), as data/exam_credit/awards.csv grants them.
+  examCredits: [
+    { id: "exam-1", awardId: "ap-psychology-3-5", score: 4, courseCodes: ["PSY2012"], credits: 3, reviewStatus: "confirmed", enteredVia: "import", originalLabel: "AP Psychology" },
+    { id: "exam-2", awardId: "ap-united-states-history-4-5", score: 4, courseCodes: ["AMH2010", "AMH2020"], credits: 6, reviewStatus: "confirmed", enteredVia: "import", originalLabel: "AP United States History" },
+  ],
+  electiveCredits: [],
+  facts: { hasFloridaAA: null, languageProficiency: null },
+}
+
+/** What any uploaded PDF "contains" in the mock: one course already listed and one new one. */
+export function importPreviewFixture(document: ImportDocument): ImportPreview {
+  return {
+    document,
+    rows: [
+      { ...courseworkFixture.rows[0], id: "import-1", reviewStatus: "needs-review" },
+      { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026") },
+      // A degree audit lists transfer credit without its school.
+      ...(document === "degree_audit"
+        ? (["ECO2013", "SPC2608"] as const).map((code, i) => ({
+            ...uf(`import-${i + 3}`, code, "A", 3, "Fall 2023", "needs-review"),
+            source: "transfer" as const,
+            institution: NOT_LISTED,
+            term: null,
+            reviewNotes: [SCHOOL_NOTE],
+          }))
+        : []),
+    ],
+    electiveCredits: [
+      { id: "import-elective-1", label: "CGS L000 - Transfer CGS Course", credits: 3, source: "transfer", institution: null, reviewStatus: "confirmed", enteredVia: "import" },
+    ],
+    facts: {},
+    warnings: ["A transcript doesn't show AP, IB or other exam credit, or a Florida AA. The degree audit does."],
+  }
+}
+
+/** Made up: COP 3530 can't be checked, everything else is open once this term is passed. */
+export function eligibilityFixture(id: string): CourseEligibility {
+  const unknown = id === "cop3530"
+  return {
+    status: unknown ? "unknown" : "pending",
+    term: "Spring 2027",
+    reasons: [unknown ? "Part of this course's prerequisite couldn't be read from the catalog." : "Counts if your current courses are passed."],
+    taken: null,
+    offering: "In the published Spring 2027 schedule.",
+  }
 }
 
 export const surveyFixture: SurveySubmission | null = null

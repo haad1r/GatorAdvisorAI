@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { createAcademicEngine } from "../engines"
 import { loadCatalog } from "../engines/catalog/load"
-import { currentTermFor, parseTerm, toAcademicRecord, type RecordInput } from "./academic-record"
+import { currentTermFor, parseTerm, prepareRecord, toAcademicRecord, type RecordInput } from "./academic-record"
 
 const base: RecordInput = {
   userId: "user_test123",
@@ -81,6 +81,65 @@ describe("currentTermFor", () => {
 
   it("moves past a term the student already completed", () => {
     expect(currentTermFor([{ status: "completed", term: fall25 }], new Date(2025, 11, 20))).toEqual({ season: "spring", year: 2026 })
+  })
+
+  it("picks the earliest enrolled term, and a W doesn't end it", () => {
+    const fall26 = parseTerm("Fall 2026")
+    const rows = [
+      { status: "in_progress", term: parseTerm("Spring 2027") },
+      { status: "in_progress", term: fall26 },
+      { status: "completed", grade: "W", term: fall26 },
+    ]
+    expect(currentTermFor(rows, new Date(2026, 9, 1))).toEqual(fall26)
+  })
+})
+
+describe("rows the engine's record can't hold (#40)", () => {
+  const uf = (id: string, code: string, term: string, status: "completed" | "in_progress", grade: string | null = null) =>
+    ({ id, course_code: code, grade, credits: 3, term, source: "uf" as const, institution: null, status, original_label: null })
+
+  it("keeps this term and leaves a registration for next term out, with why", () => {
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "COP3502C", "Fall 2026", "in_progress"), uf("a2", "COP3503C", "Spring 2027", "in_progress")],
+    })
+    expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a1"])
+    expect(leftOut).toEqual([{ attemptId: "a2", courseCode: "COP3503C", term: "Spring 2027", reason: expect.stringMatching(/^Registered for Spring 2027/) }])
+  })
+
+  it("leaves a W from this term out while the other classes count", () => {
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "MAC2311", "Fall 2026", "completed", "W"), uf("a2", "PHY2048", "Fall 2026", "in_progress")],
+    })
+    expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a2"])
+    expect(leftOut[0]).toMatchObject({ attemptId: "a1", reason: expect.stringMatching(/Withdrawn this term/) })
+  })
+
+  it("keeps a W from an earlier term, since it's part of the history", () => {
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "MAC2311", "Spring 2026", "completed", "W"), uf("a2", "PHY2048", "Fall 2026", "in_progress")],
+    })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a1", "a2"])
+    expect(leftOut).toEqual([])
+  })
+
+  it("flags an in-progress row from a term that has ended instead of failing the record", () => {
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "CHM2045", "Spring 2025", "in_progress"), uf("a2", "COP3502C", "Fall 2025", "completed", "A")],
+      now: new Date(2026, 1, 10),
+    })
+    expect(record.currentTerm).toEqual({ season: "spring", year: 2026 })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a2"])
+    expect(leftOut[0].reason).toMatch(/^Still marked in progress for Spring 2025/)
+  })
+
+  it("leaves nothing out of an ordinary record", () => {
+    expect(prepareRecord(base).leftOut).toEqual([])
   })
 })
 

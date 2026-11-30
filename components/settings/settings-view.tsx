@@ -26,23 +26,22 @@ import { FormField } from "@/components/forms/form-field"
 import { SubmitButton } from "@/components/forms/submit-button"
 import { useTheme } from "@/components/theme/theme-toggle"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, Coursework, Profile, SurveySubmission } from "@/lib/api/types"
+import type { ApiError, ApiResult, Coursework, Profile, ProgramList, SurveySubmission } from "@/lib/api/types"
 import { useLoad } from "@/lib/api/use-load"
 import { useApi } from "@/lib/api/use-api"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
 import {
   CLASS_STANDING_OPTIONS,
-  PLACEHOLDER_CATALOG_YEARS,
   PLACEHOLDER_ENTRY_TERMS,
   PLACEHOLDER_GRAD_TERMS,
-  PLACEHOLDER_MAJOR_OPTIONS,
   PROFILE_LABELS,
   errorsAfterChange,
-  validateProfile,
   type OnboardingProfile,
   type Option,
 } from "@/lib/onboarding"
 import { announceProfile } from "@/lib/profile-events"
+import { profileErrors, programLabel, UNDECLARED } from "@/lib/programs"
+import { reviewCount } from "@/lib/coursework"
 
 /* Settings (#21): profile and program, survey, courses, theme, delete account. */
 export function SettingsView() {
@@ -110,19 +109,24 @@ function Section({
 
 function ProfileSection() {
   const api = useApi()
-  const fetcher = React.useCallback(() => api.getProfile(), [api])
+  const fetcher = React.useCallback(async (): Promise<ApiResult<{ profile: Profile; programs: ProgramList }>> => {
+    const [profile, programs] = await Promise.all([api.getProfile(), api.getPrograms()])
+    if (!profile.ok) return profile
+    if (!programs.ok) return programs
+    return { ok: true, data: { profile: profile.data, programs: programs.data } }
+  }, [api])
   const { state, retry } = useLoad(fetcher)
 
   return (
     <Section id="settings-profile" title="Profile and program" description="Your program and catalog year decide which requirements apply to you.">
       {state.kind === "loading" && <LoadingBlock />}
       {state.kind === "error" && <LoadFailed error={state.error} onRetry={retry} />}
-      {state.kind === "ok" && <ProfileForm initial={state.data} />}
+      {state.kind === "ok" && <ProfileForm initial={state.data.profile} programs={state.data.programs} />}
     </Section>
   )
 }
 
-function ProfileForm({ initial }: { initial: Profile }) {
+function ProfileForm({ initial, programs }: { initial: Profile; programs: ProgramList }) {
   const api = useApi()
   const [profile, setProfile] = React.useState<OnboardingProfile>(initial)
   const [state, setState] = React.useState<FormState>(initialFormState)
@@ -135,7 +139,7 @@ function ProfileForm({ initial }: { initial: Profile }) {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const errors = validateProfile(profile)
+    const errors = profileErrors(profile, programs)
     if (hasErrors(errors)) return setState(errorState(errors))
     setPending(true)
     const result = await api.saveProfile(profile)
@@ -170,8 +174,12 @@ function ProfileForm({ initial }: { initial: Profile }) {
         )}
       </FormField>
       {select("classStanding", CLASS_STANDING_OPTIONS)}
-      {select("major", PLACEHOLDER_MAJOR_OPTIONS)}
-      {select("catalogYear", PLACEHOLDER_CATALOG_YEARS, "Usually the year you started at UF.")}
+      {select("major", majorOptions(programs))}
+      {select(
+        "catalogYear",
+        programs.catalogYears.map((y) => ({ value: y, label: y })),
+        "Usually the year you started at UF. Only years we have catalog data for are listed."
+      )}
       {select("entryTerm", PLACEHOLDER_ENTRY_TERMS, "Used to count your semesters for Critical Tracking.")}
       {select("expectedGraduation", PLACEHOLDER_GRAD_TERMS)}
       <div className="flex flex-wrap items-center gap-3">
@@ -184,6 +192,16 @@ function ProfileForm({ initial }: { initial: Profile }) {
       </div>
     </form>
   )
+}
+
+function majorOptions(list: ProgramList): Option[] {
+  return [
+    ...list.programs.map((p) => ({
+      value: p.id,
+      label: p.status === "needs_review" ? `${programLabel(p)}: not verified yet` : programLabel(p),
+    })),
+    { value: UNDECLARED, label: "Undeclared / exploring" },
+  ]
 }
 
 /* ---------- survey ---------- */
@@ -232,15 +250,18 @@ function CoursesSection() {
 
 function CourseSummary({ coursework }: { coursework: Coursework }) {
   const total = coursework.rows.length
-  const review = coursework.rows.filter((r) => r.status === "needs-review").length
+  const credit = coursework.examCredits.length + coursework.electiveCredits.length
+  const review = reviewCount(coursework)
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-sm">
-        {total === 0 ? "No courses on record." : `${total} ${total === 1 ? "course" : "courses"} on record.`}
+        {total + credit === 0
+          ? "No courses on record."
+          : `${total} ${total === 1 ? "course" : "courses"}${credit ? ` and ${credit} exam or transfer ${credit === 1 ? "credit" : "credits"}` : ""} on record.`}
         {review > 0 ? ` ${review} ${review === 1 ? "needs" : "need"} review.` : ""}
       </p>
       <Button variant="outline" render={<Link href="/import" />} nativeButton={false}>
-        {total === 0 ? "Import courses" : "Re-import or edit courses"}
+        {total + credit === 0 ? "Import courses" : "Re-import or edit courses"}
       </Button>
     </div>
   )

@@ -4,6 +4,8 @@ const PORT = 3001
 
 export default defineConfig({
   testDir: "e2e",
+  // Needs real Clerk and Supabase: npm run test:e2e:signed-in.
+  testIgnore: "signed-in/**",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

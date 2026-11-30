@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest"
+import { validateCoursework } from "@/lib/coursework"
+import { parseDocument, UnreadableDocument } from "@/lib/transcript"
+
+/* Invented students and grades, laid out like the real documents. */
+
+const header = [["1/5/27, 9:00 AM", "Degree Audit - one.uf"]]
+const footer = [["https://one.uf.edu/degreeaudit/", "1/2"]]
+const LIST = ["The following courses were used to satisfy this requirement:"]
+const block = (course: string, credits: string, term: string, grade: string, status: string) => [
+  ["Course"], [course], ["Credits"], [credits], ["Term"], [term],
+  ...(grade === "IP" ? [["Grade"], ["IP"], ["Status", "IP"]] : [["Grade"], [grade], ["Status"]]),
+  [status],
+]
+const audit = [
+  ...header,
+  ["Degree Audit"],
+  LIST,
+  ...block("STA 2023 - Intro Statistics", "3", "Sum 2026", "B+", "Transfer Credit"),
+  ...block("CHM 2045 - General Chemistry", "3", "Fall 2026", "A", "Completed at UF"),
+  ...footer,
+  LIST,
+  // The same course again under another requirement, split by a page break.
+  ["Course"], ["STA 2023 - Intro Statistics"], ["Credits"], ["3"], ["Term"], ["Sum 2026", "Guide"],
+  ...footer,
+  ...header,
+  ["Grade"], ["B+"], ["Status"], ["Transfer Credit"],
+  ...block("PSY L000 - Transfer PSY Course", "3", "Sum 2026", "A", "Transfer Credit"),
+  ...block("PSY L000 - Transfer PSY Course", "3", "Sum 2026", "A", "Transfer Credit"),
+  ...block("MAC 2312 - Analyt Geom and Calc 2", "4", "Spr 2027", "IP", "In Progress"),
+  ["Requirement Met Via Articulated Associate of Arts"],
+]
+
+describe("degree audit", () => {
+  const preview = parseDocument("degree_audit", audit)
+
+  it("reads each course once, even when it repeats and spans pages", () => {
+    expect(preview.rows.map((r) => r.courseCode)).toEqual(["STA2023", "CHM2045", "MAC2312"])
+    expect(preview.rows[0]).toMatchObject({ grade: "B+", credits: 3, term: "Summer 2026", source: "transfer", institution: "Not listed on the degree audit", status: "completed", reviewStatus: "needs-review", enteredVia: "import" })
+    expect(preview.rows[1]).toMatchObject({ source: "uf", institution: null })
+    expect(preview.rows[2]).toMatchObject({ status: "in_progress", grade: null, term: "Spring 2027", source: "uf" })
+  })
+
+  it("keeps two identical credits that one requirement lists twice, as elective credit", () => {
+    expect(preview.electiveCredits).toHaveLength(2)
+    expect(preview.electiveCredits[0]).toMatchObject({ label: "PSY L000 - Transfer PSY Course", credits: 3, source: "transfer" })
+  })
+
+  it("reads the AA fact only when the audit states it", () => {
+    expect(preview.facts).toEqual({ hasFloridaAA: true })
+    expect(parseDocument("degree_audit", audit.slice(0, -1)).facts).toEqual({})
+  })
+
+  it("flags a status it doesn't know instead of guessing quietly", () => {
+    const odd = parseDocument("degree_audit", [["Degree Audit"], LIST, ...block("BSC 2010 - Biology 1", "3", "Sum 2026", "A", "Advanced Placement")])
+    expect(odd.rows[0]).toMatchObject({ source: "transfer", reviewStatus: "needs-review" })
+    expect(odd.warnings.join(" ")).toMatch(/BSC 2010 \(“Advanced Placement”\)/)
+  })
+
+  it("produces rows the save accepts", () => {
+    expect(validateCoursework({ version: 0, rows: preview.rows, examCredits: [], electiveCredits: preview.electiveCredits, facts: { hasFloridaAA: true, languageProficiency: null } })).toEqual({})
+  })
+})
+
+const transcript = [
+  ["Transcript Report"],
+  ["Name:", "Sample Student"],
+  ["Sum 2026", "University of Florida", "Undergraduate"],
+  ["Enrolled Coursework"],
+  ["STA 3032", "Engineer Statistics", "B", "3.00", "3.00", "3.00"],
+  ["Fall 2026", "University of Florida", "Undergraduate"],
+  ["CHM 2046", "General Chemistry 2", "3.00"],
+  ["UF Earned Hours:", "3.00", "Transfer Hours:", "30.00"],
+  ["End of Florida Shine Academic Records"],
+]
+
+describe("transcript", () => {
+  const preview = parseDocument("transcript", transcript)
+
+  it("reads graded and current courses", () => {
+    expect(preview.rows).toMatchObject([
+      { courseCode: "STA3032", grade: "B", credits: 3, term: "Summer 2026", source: "uf", status: "completed" },
+      { courseCode: "CHM2046", grade: null, credits: 3, term: "Fall 2026", status: "in_progress" },
+    ])
+  })
+
+  it("says what the transcript leaves out", () => {
+    expect(preview.warnings[0]).toMatch(/30 transfer hours/)
+    expect(preview.warnings.join(" ")).toMatch(/AP, IB/)
+    expect(preview.facts).toEqual({})
+  })
+
+  it("never carries personal details", () => {
+    expect(JSON.stringify(preview)).not.toContain("Sample Student")
+  })
+
+  it("marks another school's courses as transfer", () => {
+    const other = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "Santa Fe College"], ["ENC 1101", "Composition", "A", "3.00", "3.00", "3.00"]])
+    expect(other.rows[0]).toMatchObject({ source: "transfer", institution: "Santa Fe College" })
+  })
+})
+
+describe("parseDocument", () => {
+  it("says when the other document was uploaded", () => {
+    expect(() => parseDocument("transcript", audit)).toThrow(/looks like a degree audit/)
+  })
+
+  it("rejects files with nothing to read", () => {
+    expect(() => parseDocument("degree_audit", [["A grocery list"]])).toThrow(UnreadableDocument)
+    expect(() => parseDocument("degree_audit", [["Degree Audit"]])).toThrow(/couldn't find any courses/)
+  })
+})

@@ -1,6 +1,6 @@
 /*
- * PROVISIONAL: shapes taken from issues #12 and #19 until Maria's
- * api-contracts.md exists. Replace this file when it does.
+ * The API's request and response shapes, version 1. docs/api-contracts.md
+ * explains each endpoint with examples; change them together.
  */
 
 import type { FieldErrors } from "@/lib/forms"
@@ -29,6 +29,27 @@ export type ApiError = {
 
 export type Profile = OnboardingProfile
 
+/** A major from the catalog. `id` is what `Profile.major` stores ("ugeng-cps_bscs"); "undeclared" is the one non-catalog value. */
+export type ProgramOption = {
+  id: string
+  name: string
+  /** As the catalog prints it: "BSCS", "BA". */
+  degree: string | null
+  /** null when the college's name isn't confirmed. */
+  college: string | null
+  /** A UF Online version of a program that also runs on campus. */
+  online: boolean
+  /** needs_review: the catalog data couldn't be verified, so audits for it come back unknown. */
+  status: "published" | "needs_review"
+}
+
+export type ProgramList = {
+  /** The catalog years there is data for. */
+  catalogYears: string[]
+  /** Majors only, sorted by name. */
+  programs: ProgramOption[]
+}
+
 export type SurveyQuestionId =
   | "interests"
   | "lower_interest_topics"
@@ -53,25 +74,218 @@ export type SurveySubmission = {
   answers: SurveyAnswer[]
 }
 
-export type CourseworkStatus = "confirmed" | "needs-review"
+/** Whether the student has checked an imported row. Rows they type in are confirmed. */
+export type ReviewStatus = "confirmed" | "needs-review"
 
-export type CourseworkSource = "transcript" | "manual" | "exam"
+/** How a row got into the app. */
+export type EnteredVia = "import" | "manual"
 
+/** Where the course was taken. */
+export type CourseworkSource = "uf" | "transfer" | "dual_enrollment"
+
+/** One attempt at a course; a repeat is another row (UF counts both grades). Matches `public.coursework`. */
 export type CourseworkRow = {
   id: string
+  /** "COP3502C": uppercase, no space. For a transfer course, UF's equivalent. */
   courseCode: string
-  grade: string
+  /** null while in progress, or for a transfer grade UF doesn't show. */
+  grade: string | null
   credits: number
-  term: string
+  /** "Fall 2025". Required for UF courses. */
+  term: string | null
   source: CourseworkSource
-  status: CourseworkStatus
+  /** Required unless source is "uf". */
+  institution: string | null
+  status: "completed" | "in_progress"
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+  /** The import's wording, e.g. how the sending school listed a transfer course. */
+  originalLabel: string | null
+  /** Why an import flagged this row, e.g. "The document doesn't name the school." Import previews and unsaved edits only; never saved. */
+  reviewNotes?: string[]
 }
 
+/** AP, IB, AICE, CLEP...: the credit UF granted. `awardId` names a catalog.exam_awards row. */
+export type ExamCreditRow = {
+  id: string
+  awardId: string
+  score: number
+  courseCodes: string[]
+  credits: number
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+  originalLabel: string | null
+}
+
+/** Hours with no UF course equivalent, e.g. "CGS L000 - Transfer CGS Course". They count toward total credits only. */
+export type ElectiveCreditRow = {
+  id: string
+  label: string
+  credits: number
+  source: "transfer" | "dual_enrollment" | "exam"
+  institution: string | null
+  reviewStatus: ReviewStatus
+  enteredVia: EnteredVia
+}
+
+/** null = unknown, never "no". */
+export type CourseworkFacts = { hasFloridaAA: boolean | null; languageProficiency: boolean | null }
+
 export type Coursework = {
-  /** Saving with an old version returns STALE_WRITE. */
+  /** 0 until the first save. Saving with an old version returns STALE_WRITE. */
   version: number
   rows: CourseworkRow[]
+  examCredits: ExamCreditRow[]
+  electiveCredits: ElectiveCreditRow[]
+  facts: CourseworkFacts
 }
+
+export type ImportDocument = "degree_audit" | "transcript"
+
+/** What an uploaded PDF contains, for the student to check. Nothing is saved until they save it. */
+export type ImportPreview = {
+  document: ImportDocument
+  rows: CourseworkRow[]
+  electiveCredits: ElectiveCreditRow[]
+  /** Only what the document states; a missing fact stays unknown. */
+  facts: Partial<CourseworkFacts>
+  /** What the student should check, and what this document can't include. */
+  warnings: string[]
+}
+
+/* Plan and What-if (#21 /plan): the engine's planner results, ready to show. */
+
+export type PlanRequest = {
+  /** Last planned term, "Spring 2029". */
+  targetTerm: string
+  /** Credits per fall or spring term, 1-18. */
+  creditCap: number
+  summer: boolean
+  /** Courses the student pinned to a term. They survive regeneration. */
+  locks: { courseCode: string; term: string }[]
+}
+
+export type PlanWhy = "requirement" | "prerequisite" | "corequisite" | "tracking" | "locked" | "placeholder"
+
+/** confirmed: in that term's published schedule. historical: offered in that season before. */
+export type PlanOffering = "confirmed" | "historical" | "unconfirmed"
+
+export type PlanCourse = {
+  /** null for hours reserved for a requirement the catalog describes in words. */
+  courseCode: string | null
+  label: string
+  title: string | null
+  credits: number
+  why: PlanWhy
+  /** The requirements it fills. */
+  fills: string[]
+  locked: boolean
+  offering: PlanOffering
+  /** The Critical Tracking term it must be done by. */
+  deadline: string | null
+  notes: string[]
+}
+
+export type PlanTerm = { term: string; credits: number; creditCap: number; courses: PlanCourse[] }
+
+export type PlanView = {
+  /** infeasible: no plan meets every requirement under these choices; see blockers. */
+  status: "feasible" | "infeasible"
+  program: { id: string; name: string }
+  targetTerm: string
+  terms: PlanTerm[]
+  blockers: string[]
+  /** Courses or requirements no term could take, with why. */
+  unplaced: { label: string; reasons: string[] }[]
+  /** What the plan assumes but nobody has confirmed. */
+  assumptions: string[]
+  /** Errors mean the plan can't work as written; warnings rest on something unconfirmed. */
+  issues: { severity: "error" | "warning"; message: string; term: string | null }[]
+  /** What no plan here covers, so it never looks more complete than it is. */
+  notIncluded: string[]
+  credits: { planned: number; earned: number; inProgress: number }
+}
+
+export type PlanResponse = {
+  /** The student's saved choices, or null when nothing is saved. */
+  saved: {
+    version: number
+    savedAt: string
+    request: PlanRequest
+    /** Courses or the record changed since it was saved, so check it again. */
+    stale: boolean
+  } | null
+  /** The plan for the saved choices; null when nothing is saved. */
+  plan: PlanView | null
+  /** Where to start when nothing is saved. */
+  defaults: PlanRequest
+  /** Fall and spring terms that can still be planned, soonest first. */
+  termOptions: string[]
+}
+
+export type ProgramOutlook = {
+  programId: string
+  name: string
+  status: AuditStatus
+  completedCredits: number
+  inProgressCredits: number
+  /** null when it can't be worked out. */
+  remainingCredits: number | null
+  requirements: { met: number; inProgress: number; notMet: number; unknown: number }
+}
+
+export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string }
+
+/** Another major on a copy of the record. Nothing is saved. */
+export type WhatIfView = {
+  baseline: ProgramOutlook[]
+  scenario: ProgramOutlook[]
+  currentPlan: PlanView
+  scenarioPlan: PlanView
+  coursesAdded: string[]
+  coursesDropped: string[]
+  caveats: string[]
+}
+
+/** "Can I take this?" for the signed-in student, decided only by the engine. */
+export type CourseEligibility = {
+  /** pending: yes, if the current courses are passed. unknown is never "yes". */
+  status: "eligible" | "pending" | "not_eligible" | "unknown"
+  /** The term it was checked for, "Spring 2027". */
+  term: string
+  reasons: string[]
+  /** What the record says about earlier attempts, or null if never attempted. */
+  taken: "passed" | "in_progress" | "no_grade" | "not_passed" | null
+  /** Whether it's offered that term, in the engine's words. */
+  offering: string
+}
+
+/* Storage for the recommendation service (#11) and the advisor (#10). */
+
+export type RecommendationEventName = "shown" | "liked" | "disliked" | "not_interested" | "added_to_plan"
+
+export type RecommendationEventBatch = {
+  /** A UUID chosen by the caller. Resending the same one adds nothing. */
+  requestId: string
+  scoringVersion: string
+  surveyVersion?: string | null
+  interestListVersion?: string | null
+  events: {
+    /** "COP3530" */
+    courseCode: string
+    event: RecommendationEventName
+    /** Where it appeared in the list shown, from 1. */
+    position?: number | null
+    /** Small caller-defined details. No personal information. */
+    context?: Record<string, unknown>
+  }[]
+}
+
+export type Conversation = { id: string; title: string; createdAt: string; updatedAt: string }
+
+export type ChatRole = "user" | "assistant" | "tool"
+
+export type ChatMessage = { id: string; role: ChatRole; content: string; sources: unknown; createdAt: string }
 
 export type Weekday = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT" | "SUN"
 
@@ -126,6 +340,76 @@ export type WeekSchedule = {
 }
 
 /*
+ * Schedule builder: the student's saved schedules for a term. Meeting times
+ * are what the student entered (UF's public data has none). Nothing here
+ * checks for time conflicts or registration problems.
+ */
+
+export type ScheduleTerm = { code: string; name: string }
+
+/** One meeting as the student entered it. All times "HH:MM", 24h, Gainesville time. */
+export type MeetingEntry = {
+  kind: MeetingKind
+  /** Weekly meetings only; null with no times means TBA or asynchronous. Always null for an exam (its date says the day). */
+  day: Weekday | null
+  start: string | null
+  end: string | null
+  /** Exams only, "YYYY-MM-DD". */
+  examDate: string | null
+  location: string | null
+  online: boolean
+}
+
+/** A time the student keeps free, e.g. work or practice. */
+export type BlockedTime = { label: string; day: Weekday; start: string; end: string }
+
+export type SavedSection = {
+  classNumber: string
+  /** "COP3502C" */
+  courseCode: string
+  section: string
+  title: string
+  /** From the schedule data; null when the section doesn't say. */
+  credits: { min: number; max: number } | null
+  delivery: Delivery | null
+  instructors: Instructor[]
+  meetings: MeetingEntry[]
+}
+
+export type SavedSchedule = {
+  id: string
+  /** "2271" */
+  term: string
+  name: string
+  /** The one the week calendar shows. Exactly one per term once the student has any. */
+  isPrimary: boolean
+  version: number
+  /** ISO timestamp. */
+  updatedAt: string
+  /** Sum of the sections' credits. */
+  credits: { min: number; max: number }
+  sections: SavedSection[]
+  blocks: BlockedTime[]
+}
+
+export type ScheduleList = {
+  term: ScheduleTerm
+  /** Terms the schedule data covers that are still open, oldest first. */
+  terms: ScheduleTerm[]
+  schedules: SavedSchedule[]
+}
+
+/** PUT /api/schedules/:id. Replaces the whole schedule; `version` is the one loaded. */
+export type ScheduleSave = {
+  version: number
+  name: string
+  sections: { classNumber: string; meetings: MeetingEntry[] }[]
+  blocks: BlockedTime[]
+}
+
+export type ScheduleCreate = { term: string; name: string; /** Copy another of the student's schedules in the same term. */ copyFrom?: string }
+
+/*
  * Degree audit and Critical Tracking. PROVISIONAL: taken from the engine plan
  * in issue #8 ("The 5 answers", 1 and 4). Shaun's engine owns these shapes;
  * confirm or replace them when it publishes its own.
@@ -150,7 +434,8 @@ export type CountedCourse = {
   grade: string | null
   credits: number
   term: string
-  source: "transcript" | "manual" | "exam" | "transfer"
+  /** How it counts, as the engine says: a UF course, transfer, dual enrollment, exam credit or a substitution. */
+  source: "uf" | "transfer" | "dual_enrollment" | "exam" | "substitution"
   inProgress: boolean
 }
 
