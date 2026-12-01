@@ -1,20 +1,38 @@
-import { asGrade, normalizeTerm, NOT_LISTED, toRows, type Found, type Lines } from "@/lib/transcript/common"
+import { asGrade, EXAM, normalizeTerm, NOT_LISTED, REAL_COURSE, toRows, type Found, type Lines } from "@/lib/transcript/common"
 import type { ImportPreview } from "@/lib/api/types"
 
 /*
  * The ONE.UF degree audit, printed to PDF. Each course is a block of labels
  * and values (Course, Credits, Term, Grade, Status), repeated under every
- * requirement it counts for, and blocks run across page breaks.
+ * requirement it counts for, and blocks run across page breaks. Printed wide,
+ * the labels become one header row and each course one row of values.
  */
 
 const LIST_START = "The following courses were used to satisfy this requirement:"
 const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
+const EXAM_NOTE =
+  "Credit by exam (AP, IB, AICE or CLEP). The audit doesn't name the exam or a grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
-/** Browser print header and footer, and the floating "Guide" button. */
+/** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A", "Completed at UF"), spelled out as the narrow print's labelled block. */
+function unfold(line: string[]) {
+  if (line[0] === "Course" && line[1] === "Credits") return []
+  if (line.length < 3 || !COURSE.test(line[0]) || !/^\d+(\.\d+)?$/.test(line[1])) return line
+  // Any cell can be missing, so each is found by its shape: a term, a status in words, a grade.
+  const [course, credits, ...rest] = line
+  const cells = rest.map((t) => t.trim()).filter((t) => t && t !== "Guide")
+  const term = cells.find((t) => normalizeTerm(t))
+  const status = cells.find((t) => t !== term && /[a-z]/.test(t))
+  const grade = cells.find((t) => t !== term && t !== status)
+  return ["Course", course, "Credits", credits, "Term", ...(term ? [term] : []), "Grade", ...(grade ? [grade] : []), "Status", ...(status ? [status] : [])]
+}
+
+/** Browser print header and footer. */
+const printed = (lines: Lines) => lines.filter((l) => !/^https?:\/\//.test(l[0] ?? "") && !l.some((t) => t.startsWith("Degree Audit - one.uf")))
+
+/** And the floating "Guide" button. */
 function tokens(lines: Lines) {
-  return lines
-    .filter((l) => !/^https?:\/\//.test(l[0] ?? "") && !l.some((t) => t.startsWith("Degree Audit - one.uf")))
-    .flat()
+  return printed(lines)
+    .flatMap(unfold)
     .map((t) => t.trim())
     .filter((t) => t && t !== "Guide")
 }
@@ -34,10 +52,13 @@ function readBlock(all: string[], at: number): Block | null {
   const grade = term < 0 ? -1 : find("Grade", term + 1)
   const status = grade < 0 ? -1 : find("Status", grade + 1)
   if (status < 0) return null
-  const statusText = all.slice(status + 1, status + 4).find((t) => t !== "IP") ?? ""
+  const after = all.slice(status + 1, status + 4)
+  const next = after.findIndex((t) => t === "Course" || t === LIST_START)
+  const statusText = (next < 0 ? after : after.slice(0, next)).find((t) => t !== "IP") ?? ""
   const between = all.slice(grade + 1, status)
   const inProgress = statusText === "In Progress" || between.includes("IP")
   const uf = statusText === "Completed at UF" || statusText === "In Progress"
+  const exam = statusText === "Exam or Test"
   const value = Number(all[credits + 1])
   if (!Number.isFinite(value)) return null
   return {
@@ -47,16 +68,61 @@ function readBlock(all: string[], at: number): Block | null {
     term: normalizeTerm(all[term + 1] ?? ""),
     grade: between.map(asGrade).find(Boolean) ?? null,
     source: uf ? "uf" : "transfer",
-    institution: uf ? null : NOT_LISTED,
+    institution: uf ? null : exam ? EXAM : NOT_LISTED,
     status: inProgress ? "in_progress" : "completed",
     statusText,
+    ...(exam && REAL_COURSE.test(course[1]) && { doubts: [EXAM_NOTE] }),
     ...(!KNOWN_STATUS.includes(statusText) && {
-      doubts: [`The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`],
+      doubts: [
+        statusText
+          ? `The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`
+          : "The audit shows no status for it, so it's marked as transfer credit.",
+      ],
     }),
   }
 }
 
-const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress"]
+const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress", "Exam or Test"]
+
+const SUBJECT = /^[A-Z]{3}$/
+const NUMBER = /^[0-9L][A-Z0-9]{3,4}$/
+const FULL_CODE = /^[A-Z]{3}\s[A-Z0-9]{4,5}$/
+const HISTORY_NOTE = "It's only in the audit's course history, so no requirement uses it. Check the grade and where you took it."
+
+/**
+ * The wide print's Course History: every attempt, a row each (term, course,
+ * title, credits, grade, designation), including ones no requirement uses,
+ * such as a failed or withdrawn course. A course number can wrap onto the next line.
+ */
+function history(lines: Lines): Found[] {
+  const at = lines.findIndex((l) => l.length === 1 && l[0] === "Course History")
+  if (at < 0) return []
+  const out: Found[] = []
+  for (let i = at + 1; i < lines.length; i++) {
+    const [termText = "", course = "", title = "", credits = "", gradeText = ""] = lines[i]
+    const term = normalizeTerm(termText)
+    if (!term || !/^\d+(\.\d+)?$/.test(credits)) continue
+    const number = SUBJECT.test(course) ? lines[i + 1]?.find((t) => NUMBER.test(t)) : undefined
+    const code = FULL_CODE.test(course) ? course : number ? `${course} ${number}` : null
+    if (!code) continue
+    // With no grade, the designation ("Math Requirement") takes its place.
+    const grade = gradeText && !/[a-z]/.test(gradeText) ? gradeText : null
+    // UF gives S or U, not P, so a P is credit from somewhere else.
+    const transfer = grade === "P"
+    out.push({
+      code,
+      title,
+      credits: Number(credits),
+      term,
+      grade: grade && asGrade(grade),
+      source: transfer ? "transfer" : "uf",
+      institution: transfer ? NOT_LISTED : null,
+      status: grade ? "completed" : "in_progress",
+      doubts: [HISTORY_NOTE],
+    })
+  }
+  return out
+}
 
 export function parseDegreeAudit(lines: Lines): ImportPreview {
   const all = tokens(lines)
@@ -80,13 +146,17 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   closeList()
 
   const found = [...best.values()].flat()
-  const { rows, electiveCredits } = toRows(found)
+  // Only what the requirement lists leave out; a repeat in the same term (several exams for one course) isn't a new attempt.
+  const seen = new Set(found.map((f) => `${f.code}|${f.term}`))
+  const extra = history(printed(lines)).filter((h) => !seen.has(`${h.code}|${h.term}`) && !!seen.add(`${h.code}|${h.term}`))
+  const { rows, electiveCredits } = toRows([...found, ...extra])
 
   const warnings: string[] = []
-  const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => `${f.code} (“${f.statusText}”)`))]
+  const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => (f.statusText ? `${f.code} (“${f.statusText}”)` : `${f.code} (no status)`)))]
   if (odd.length) warnings.push(`Check these rows: we don't recognize how the audit lists them, so they're marked as transfer credit: ${odd.join(", ")}.`)
-  if (rows.some((r) => r.source !== "uf")) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
-  if (rows.some((r) => r.source !== "uf" && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
+  if (rows.some((r) => r.institution === NOT_LISTED)) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
+  if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as credit for that UF course, with no grade and “${EXAM}” as the school.`)
+  if (rows.some((r) => r.institution === NOT_LISTED && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
   if (electiveCredits.length) warnings.push("Credit with no UF course number is listed as elective credit. It counts toward total credits only.")
   warnings.push("AP, IB and other exam credit may be listed as transfer courses here. Compare the list with your audit before saving.")
 

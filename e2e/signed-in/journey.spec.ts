@@ -63,7 +63,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await page.getByRole("button", { name: "Read courses" }).click()
     await expect(page.getByText("3 added, 0 updated, 0 already listed. Check them, then save.")).toBeVisible()
     const transfer = page.locator("li > fieldset").filter({ hasText: "ENC 1101" })
-    await expect(transfer.getByText("The document doesn't name the school.")).toBeVisible()
+    await expect(transfer.getByLabel("School")).toHaveAttribute("placeholder", "Not listed on the degree audit")
     await shot("03-import-review")
     await transfer.getByLabel("School").fill("Santa Fe College")
     await transfer.getByLabel("School").blur()

@@ -102,16 +102,19 @@ export function validateCoursework(c: Coursework): FieldErrors {
   return errors
 }
 
-export type MergeSummary = { added: number; updated: number; skipped: number }
+export type MergeSummary = { added: number; updated: number; skipped: number; missing: number }
+
+export const MISSING_NOTE = "It isn't on the document you uploaded. Remove it if you dropped it."
 
 /**
  * Adds an upload to the list without double-counting. A course already listed
  * for the same term stays as the student has it, except that a result replaces
  * "in progress". Each listed entry absorbs only one imported one, so two real
- * credits that look alike are both kept.
+ * credits that look alike are both kept. A course listed as in progress for a
+ * term the document covers, but missing from it, is flagged, never removed.
  */
 export function mergeImport(current: Coursework, preview: ImportPreview, newId: () => string) {
-  const summary: MergeSummary = { added: 0, updated: 0, skipped: 0 }
+  const summary: MergeSummary = { added: 0, updated: 0, skipped: 0, missing: 0 }
   const rows = [...current.rows]
   const used = new Set<number>()
   const sameCourse = (a: CourseworkRow, b: CourseworkRow) => a.courseCode === b.courseCode && (a.term === b.term || !a.term || !b.term)
@@ -130,6 +133,13 @@ export function mergeImport(current: Coursework, preview: ImportPreview, newId: 
       summary.updated++
     } else summary.skipped++
   }
+
+  const covered = new Set(preview.rows.map((r) => r.term).filter(Boolean))
+  current.rows.forEach((r, j) => {
+    if (used.has(j) || r.status !== "in_progress" || !r.term || !covered.has(r.term)) return
+    summary.missing++
+    if (!r.reviewNotes?.includes(MISSING_NOTE)) rows[j] = { ...r, reviewStatus: "needs-review", reviewNotes: [...(r.reviewNotes ?? []), MISSING_NOTE] }
+  })
 
   const electiveCredits = [...current.electiveCredits]
   const matched = new Set<number>()

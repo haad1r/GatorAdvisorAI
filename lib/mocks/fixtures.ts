@@ -3,7 +3,7 @@
  */
 
 import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
-import { NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
+import { NOT_LISTED } from "@/lib/coursework"
 
 /*
  * One made-up student used by every page, so the numbers agree across the
@@ -69,14 +69,13 @@ export function importPreviewFixture(document: ImportDocument): ImportPreview {
     rows: [
       { ...courseworkFixture.rows[0], id: "import-1", reviewStatus: "needs-review" },
       { ...uf("import-2", "STA3032", "A-", 3, "Summer 2026") },
-      // A degree audit lists transfer credit without its school.
+      // A degree audit lists transfer credit without its school; nothing is decided by it, so it isn't flagged.
       ...(document === "degree_audit"
         ? (["ECO2013", "SPC2608"] as const).map((code, i) => ({
-            ...uf(`import-${i + 3}`, code, "A", 3, "Fall 2023", "needs-review"),
+            ...uf(`import-${i + 3}`, code, "A", 3, "Fall 2023"),
             source: "transfer" as const,
             institution: NOT_LISTED,
             term: null,
-            reviewNotes: [SCHOOL_NOTE],
           }))
         : []),
     ],

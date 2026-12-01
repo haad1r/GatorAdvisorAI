@@ -36,7 +36,8 @@ describe("degree audit", () => {
 
   it("reads each course once, even when it repeats and spans pages", () => {
     expect(preview.rows.map((r) => r.courseCode)).toEqual(["STA2023", "CHM2045", "MAC2312"])
-    expect(preview.rows[0]).toMatchObject({ grade: "B+", credits: 3, term: "Summer 2026", source: "transfer", institution: "Not listed on the degree audit", status: "completed", reviewStatus: "needs-review", enteredVia: "import" })
+    expect(preview.rows[0]).toMatchObject({ grade: "B+", credits: 3, term: "Summer 2026", source: "transfer", institution: "Not listed on the degree audit", status: "completed", reviewStatus: "confirmed", enteredVia: "import" })
+    expect(preview.warnings.join(" ")).toMatch(/doesn't name the school/)
     expect(preview.rows[1]).toMatchObject({ source: "uf", institution: null })
     expect(preview.rows[2]).toMatchObject({ status: "in_progress", grade: null, term: "Spring 2027", source: "uf" })
   })
@@ -59,6 +60,99 @@ describe("degree audit", () => {
 
   it("produces rows the save accepts", () => {
     expect(validateCoursework({ version: 0, rows: preview.rows, examCredits: [], electiveCredits: preview.electiveCredits, facts: { hasFloridaAA: true, languageProficiency: null } })).toEqual({})
+  })
+})
+
+/* The same audit printed wide: one header row per list, a row of values per course, the status underneath. */
+const HEADER = ["Course", "Credits", "Term", "Grade", "Status"]
+const wide = [
+  ...header,
+  ["Degree Audit"],
+  LIST,
+  HEADER,
+  ["MAC 2311 - Analyt Geom and Calc 1", "4", "Fall 2025", "P"],
+  ["Exam or Test"],
+  ["COP 3502C - Prog Fundamentals 1", "4", "Fall 2025", "A"],
+  ["Completed at UF"],
+  LIST,
+  HEADER,
+  ["COP 3502C - Prog Fundamentals 1", "4", "Fall 2025", "A"],
+  ["Completed at UF", "Guide"],
+  // "IP" can print just above its row instead of in it.
+  ["IP"],
+  ["COP 3530 - Data Struc/Algorithms", "3", "Fall 2026"],
+  ["In Progress"],
+  ["CIS L000 - Transfer CIS Course", "3", "Fall 2025", "P"],
+  ["Transfer Credit"],
+  ...footer,
+]
+
+describe("degree audit printed wide", () => {
+  const preview = parseDocument("degree_audit", wide)
+
+  it("reads each row once", () => {
+    expect(preview.rows.map((r) => r.courseCode)).toEqual(["MAC2311", "COP3502C", "COP3530"])
+    expect(preview.rows[1]).toMatchObject({ grade: "A", credits: 4, term: "Fall 2025", source: "uf", status: "completed", reviewStatus: "confirmed" })
+    expect(preview.rows[2]).toMatchObject({ status: "in_progress", grade: null, term: "Fall 2026", source: "uf" })
+    expect(preview.electiveCredits).toMatchObject([{ label: "CIS L000 - Transfer CIS Course", credits: 3 }])
+  })
+
+  it("saves exam credit for the UF course with no grade, and says why a prerequisite may stay unconfirmed", () => {
+    expect(preview.rows[0]).toMatchObject({ source: "transfer", institution: "Credit by exam", grade: null, reviewStatus: "needs-review" })
+    expect(preview.rows[0].reviewNotes).toEqual([expect.stringMatching(/^Credit by exam .* minimum grade/)])
+    expect(preview.warnings.join(" ")).toMatch(/Exam or Test/)
+    expect(preview.warnings.join(" ")).not.toMatch(/doesn't name the school/)
+  })
+
+  it("produces rows the save accepts", () => {
+    expect(validateCoursework({ version: 0, rows: preview.rows, examCredits: [], electiveCredits: preview.electiveCredits, facts: { hasFloridaAA: null, languageProficiency: null } })).toEqual({})
+  })
+
+  it("saves exam credit with no UF course number as exam elective credit", () => {
+    const exam = parseDocument("degree_audit", [["Degree Audit"], LIST, HEADER, ["WOH L000 - Transfer WOH Course", "3", "Fall 2025", "P"], ["Exam or Test"]])
+    expect(exam.electiveCredits).toMatchObject([{ source: "exam", institution: null, reviewStatus: "confirmed" }])
+  })
+
+  it("finds the term by its shape when a row has none", () => {
+    const noTerm = parseDocument("degree_audit", [["Degree Audit"], LIST, HEADER, ["ENC 1101 - Expos & Argum Writing", "3", "A"], ["Transfer Credit"]])
+    expect(noTerm.rows[0]).toMatchObject({ term: null, grade: "A", status: "completed" })
+  })
+})
+
+describe("degree audit course history", () => {
+  const HISTORY_HEADER = ["Term", "Course", "Course Title", "Credits", "Grade", "Requirement Designation"]
+  const withHistory = parseDocument("degree_audit", [
+    ["Degree Audit"], LIST, HEADER,
+    ["MAC 2311 - Analyt Geom and Calc 1", "4", "Spr 2026", "C", "Completed at UF"],
+    ["Course History"], HISTORY_HEADER,
+    // A failed first attempt no requirement uses, with its number wrapped onto the next line.
+    ["Fall 2025", "MAC", "Analyt Geom and Calc 1", "4", "E", "Math Requirement"], ["2311"],
+    ["Spr 2026", "MAC 2311", "Analyt Geom and Calc 1", "4", "C", "Math Requirement"],
+    ["Spr 2026", "MAC 2311", "Analyt Geom and Calc 1", "4", "C", "Math Requirement"],
+    ["Repeat Code:", "R – Repeated Course (count in GPA but"], ["no credit awarded)"],
+    ["Fall 2026", "COP 3530", "Data Struc/Algorithms", "3", "Math Requirement"],
+  ])
+
+  it("adds attempts only the history lists, and flags them", () => {
+    expect(withHistory.rows.map((r) => [r.courseCode, r.term, r.grade, r.status])).toEqual([
+      ["MAC2311", "Spring 2026", "C", "completed"],
+      ["MAC2311", "Fall 2025", "E", "completed"],
+      ["COP3530", "Fall 2026", null, "in_progress"],
+    ])
+    expect(withHistory.rows[0].reviewStatus).toBe("confirmed")
+    expect(withHistory.rows[1]).toMatchObject({ source: "uf", reviewStatus: "needs-review", reviewNotes: [expect.stringMatching(/only in the audit's course history/)] })
+  })
+})
+
+describe("degree audit with a block missing its status", () => {
+  it("doesn't take the next block's label as the status", () => {
+    const broken = parseDocument("degree_audit", [
+      ["Degree Audit"], LIST,
+      ["Course"], ["MAC 2311 - Analyt Geom and Calc 1"], ["Credits"], ["4"], ["Term"], ["Fall 2025"], ["Grade"], ["A"], ["Status"],
+      ...block("COP 3502C - Prog Fundamentals 1", "4", "Fall 2025", "A", "Completed at UF"),
+    ])
+    expect(broken.rows[0]).toMatchObject({ courseCode: "MAC2311", reviewStatus: "needs-review", reviewNotes: ["The audit shows no status for it, so it's marked as transfer credit."] })
+    expect(broken.rows[1]).toMatchObject({ courseCode: "COP3502C", source: "uf", reviewStatus: "confirmed" })
   })
 })
 
@@ -92,6 +186,33 @@ describe("transcript", () => {
 
   it("never carries personal details", () => {
     expect(JSON.stringify(preview)).not.toContain("Sample Student")
+  })
+
+  it("joins a title printed in pieces instead of reading its second half as a grade", () => {
+    const split = parseDocument("transcript", [["Transcript Report"], ["Fall 2026", "University of Florida"], ["MAC 2311", "Analytic Geometry and", "Calculus 1", "4.00"]])
+    expect(split.rows[0]).toMatchObject({ courseCode: "MAC2311", status: "in_progress", grade: null, originalLabel: "MAC 2311 - Analytic Geometry and Calculus 1" })
+    const graded = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "University of Florida"], ["MAC 2311", "Analytic Geometry and", "Calculus 1", "B+", "4.00", "4.00", "4.00"]])
+    expect(graded.rows[0]).toMatchObject({ status: "completed", grade: "B+", reviewStatus: "confirmed" })
+  })
+
+  it("reads the grade before a notation such as R for a repeat", () => {
+    const repeat = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "University of Florida"], ["MAC 2311", "Analyt Geom and Calc 1", "E", "R", "4.00", "0.00", "4.00"]])
+    expect(repeat.rows[0]).toMatchObject({ grade: "E", status: "completed", reviewStatus: "confirmed", originalLabel: "MAC 2311 - Analyt Geom and Calc 1" })
+  })
+
+  it("decides in progress by the hours shown, not by a short last word in the title", () => {
+    const now = parseDocument("transcript", [["Transcript Report"], ["Fall 2026", "University of Florida"], ["AMH 2020", "History of the", "US", "3.00"]])
+    expect(now.rows[0]).toMatchObject({ status: "in_progress", grade: null, originalLabel: "AMH 2020 - History of the US" })
+  })
+
+  it("keeps a finished transfer course with no grade as finished, and says so", () => {
+    const none = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "Santa Fe College"], ["ENC 1101", "Composition", "3.00", "3.00", "3.00"]])
+    expect(none.rows[0]).toMatchObject({ status: "completed", grade: null, reviewStatus: "needs-review", reviewNotes: ["The transcript shows no grade."] })
+  })
+
+  it("flags a grade UF doesn't use instead of saving it quietly", () => {
+    const pass = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "Santa Fe College"], ["ENC 1101", "Composition", "P", "3.00", "3.00", "3.00"]])
+    expect(pass.rows[0]).toMatchObject({ status: "completed", grade: null, reviewStatus: "needs-review", reviewNotes: ["The transcript shows “P” where the grade goes."] })
   })
 
   it("marks another school's courses as transfer", () => {
