@@ -1,64 +1,207 @@
 # Model lifecycle: retraining, deletion, promotion, rollback
 
-Issue #11 step 12. **Draft proposal.** Alan and Sid own it and have not agreed
-it. No learned model exists in the app, and none of the automation below is
-built.
+Issue #11 step 12, owned by Alan (`fanggs`) and Sid (`SidVal123`).
 
-The thresholds and the deletion period, which were Ryan's to review, are set
-below. **Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
-Ryan's revision.** Ryan has not reviewed or approved them.
+**Status: agreed by Alan and Sid (2026-12-01).** Alan's decisions were made with
+AI at his request; Sid reviewed three rounds and his changes are included. This
+closes the #51 item. **Everything marked
+_pending_ is not built**; the serving work is tracked separately (see
+[What has to be built first](#what-has-to-be-built-first)). No learned model
+exists in the app.
+
+The promotion thresholds were set by the team lead's delegate on 2026-11-30 in
+Ryan's absence. Ryan has not reviewed them and can revise them.
+
+The model file itself is specified in [model-artifact.md](model-artifact.md).
 
 ## What is served today
 
-The deterministic ranker (`scoring_v9`) with `subject_default` tags (`tags_v1`).
-With the similarity switch on (the default), lists for students with picked
-interests are `scoring_v10`: tags first, model similarity as a small refinement.
-There is no model artifact, no model loading and no model version in the API.
+The deterministic ranker, `scoring_v*` (versions and rules in
+[scoring-baseline.md](../recommendations/scoring-baseline.md)), with the course tags
+and arranged-course list it names. There is no model artifact, no model loading
+and no model version in the API. That ranker is the **baseline**: every model is
+compared with it and every fallback or rollback returns to it.
 
-## Retraining (proposed)
+## Who does what
 
-- Manual and offline only; scheduled production retraining is a separate future
-  issue.
+| Step | Owner |
+| --- | --- |
+| Export, dataset version, training run, model artifact | Alan |
+| Experiment runner and comparison report | Haadi |
+| Model review (while Ryan is unavailable) | Haadi, per #51 |
+| Serving, fallback, rollback, model-version propagation | Sid, with the back-end owner for migrations |
+| Weekly comparison while a model is served | Alan |
+| Switching a model off | Sid; Haadi as backup (deploy access) |
+| Export salt (`EXPORT_SALT`) | Haadi, in the team's secret store only |
+
+## Retraining
+
+- **Manual and offline only.** Alan starts a run; scheduled production retraining
+  is a separate future issue.
 - A run starts only after a `PASS` under [data-sufficiency.md](data-sufficiency.md),
   from a fresh export, with a new `dataset_version`.
-- Retrain when the scorer, tag set, vector artifact, feature version or survey version changes,
-  and at least every 30 days while a model is served. Rows from different
-  `feature_version` or `tag_version` values are not mixed without saying so in
-  the report.
+- **When:** after any input version in the artifact's compatibility list changes
+  (see [Compatibility](#compatibility)), and before the served model expires.
+- **Expiry is 30 days from the training-data snapshot**, the moment the export was
+  taken (`training_data_snapshot_at` in the artifact), not from training or
+  deployment. A redeploy can't extend it. An expired model is not served: the server
+  falls back to the baseline on its own (_pending_).
+- **Training data excludes every exposure served by a learned model**, whatever its
+  version: only lists ranked by the baseline (`model: null`) are used, mostly the
+  holdback cohort's (below). The report gives the counts per cohort. This stays
+  until the team agrees a way to correct for a model's own order.
+- Rows from different `feature_version` or `tag_version` values are not mixed
+  without saying so in the report.
 
 ## Training-data deletion
 
-What exists: `recommendation_events` rows, including the captured survey answers,
-are deleted with the profile (`on delete cascade`). The export holds a keyed
-pseudonym, not an account id.
+What already happens: deleting an account deletes the profile, and with it
+`recommendation_events` (including the survey answers captured in their context)
+and `survey_submissions` (`on delete cascade`). The export holds a keyed
+pseudonym, never an account id.
 
-What is not automatic, and so must be procedure:
+What has to be procedure:
 
-- Export files and reports stay out of the repository and are deleted after the
-  run; each run exports again, so deleted accounts drop out.
-- A model trained before a deletion still reflects that student. Retrain from a
-  fresh export before any promotion; a served model is retrained at least every
-  30 days or withdrawn, so a deleted account leaves it within 30 days.
-- Because the file has pseudonyms only, one student's rows can be found in an old
-  export only by someone holding the salt.
-- Deleting a student's survey answers does not rewrite the snapshots in their
-  earlier events; they go with the account.
+1. **Student-level files are deleted after review.** The export, any dataset built
+   from it, and per-request working files never go in the repository, and are
+   deleted from the machine that made them once the comparison is reviewed.
+2. **Aggregate records are kept:** the comparison report, the training
+   configuration, the artifact and its hashes (dataset, report, artifact), and the
+   approval. These must hold nothing about one student (_pending_ in the runner):
+   - no request ids, pseudonyms or timestamps;
+   - no per-request examples. Replacing ids isn't enough, since a combination of a
+     student's details (program, survey answers, courses taken, term) can still
+     point to one person. Failure examples in a kept report are **per course**
+     ("CIS 4905 ranked too high in 7 requests from 5 students"), and a course is
+     listed only when it comes from **at least 5 students**;
+   - per-request examples are allowed only in the working report, which is deleted
+     with the export (point 1).
+3. **A model trained before a deletion still reflects that student.** Because a
+   model expires 30 days after its snapshot, a deleted account leaves the served
+   model within **30 days**. Before any promotion, the model is retrained from a
+   fresh export.
+4. **Superseded model files are deleted** when their replacement is promoted or the
+   model is switched off; the manifest and hashes stay (point 2).
+5. One student's rows can be found in an old export only with the salt, which only
+   Haadi holds. If the salt leaks, it is replaced, and every export made with the
+   old one is deleted.
+6. Deleting a student's survey answers alone does not rewrite the snapshots in
+   their earlier events; those go with the account.
 
-## Promotion thresholds
+## Promotion
 
-All conditions and numbers are in
-[evaluation-design.md](evaluation-design.md#go--no-go-for-a-learned-model):
-per-student NDCG@5 lift of at least 0.05 with its 95% interval above zero, on at
-least 20 held-out students and 50 requests, with no safety, eligibility or
-cold-start regression, and reasons that match the score. The current candidate
-gives no reasons, so it can be compared but not promoted.
+A model is served to students only when **all** of these hold:
+
+1. **The numbers.** The conditions in
+   [evaluation-design.md](evaluation-design.md#go--no-go-for-a-learned-model):
+   per-student NDCG@5 lift of at least 0.05 with its 95% interval above zero, on at
+   least 20 held-out students and 50 requests, with no safety, eligibility or
+   cold-start regression, and reasons that match the score.
+2. **Reasons.** Every shown reason is supported by the model's own inputs, as the
+   artifact's reason rules define ([model-artifact.md](model-artifact.md#reasons)).
+   `candidate_logistic_v1` emits no reasons, so it can be compared but not served.
+3. **A valid, compatible, unexpired artifact** ([model-artifact.md](model-artifact.md)).
+4. **Sign-off.** The comparison report and the model review (Haadi) are linked in a
+   PR that turns the model on, approved by Alan and Sid.
+
+If a pilot is too small to reach 20 held-out students, the answer is "keep the
+baseline", not a lower bar.
 
 A pipeline limit: captured data holds only the courses shown, so a candidate is
 compared at re-ordering them, not at choosing from the whole eligible pool.
 
-## Rollback (proposed, Sid)
+## Compatibility
 
-Serve a model only behind a server-side switch whose off state is the
-deterministic ranker, which stays in the code and needs no data. Record the model
-version in each response and event, so lists served by a bad version can be
-excluded from later training. Switching back must not need a deploy of new code.
+An artifact lists the input versions it was trained and checked with. The server
+compares them with what it serves now: **scorer, feature, tag, vector,
+arranged-course, survey, interest-list and catalog** versions
+([model-artifact.md](model-artifact.md#compatible-inputs)). Any mismatch means the
+artifact is incompatible: every request falls back to the baseline until a model is
+retrained on the new inputs and approved again (_pending_).
+
+## Serving, fallback and version propagation
+
+All _pending_ (Sid).
+
+- **The switch.** A server-side setting, `RECOMMENDATIONS_MODEL`: unset or `off`
+  serves the baseline; a model version name serves that model. Changing it is a
+  setting change and a redeploy of the same build, not new code. The baseline stays
+  in the code and needs no data.
+- **Automatic fallback, per request.** The baseline serves the request, and says so,
+  when the artifact:
+  - is missing, can't be read, or fails validation;
+  - has expired, or is incompatible with the current inputs;
+  - returns a missing, extra or duplicate candidate, compared with the engine's list;
+  - returns a score that isn't a finite number in its declared range;
+  - would show a reason whose fact check or contribution fails
+    ([model-artifact.md](model-artifact.md#reasons));
+  - errors or times out.
+- **Order before the cut.** The arranged-course rule (arranged courses after regular
+  ones) is applied to the model's order **before** the displayed top results are
+  taken, in serving and in evaluation alike.
+- **Baseline holdback.** While a model is served, a fixed 20% of students keep the
+  baseline. Assignment is **server-side and stable**: a hash of the account id with
+  the experiment id, so a student stays in the same cohort for the whole experiment
+  and the browser can't choose it.
+- **Experiment and cohort.** Each experiment (one model being served with a
+  holdback) has an id, recorded **separately from the model version**:
+  `versions.experiment = { id, cohort }` with `cohort` = `model` or `holdback`, or
+  `null` when no experiment runs. `model: null` alone can't tell holdback, switch
+  off and fallback apart; the cohort can.
+
+  | Situation | `versions.model` | `versions.experiment` |
+  | --- | --- | --- |
+  | Switch off, no experiment | `null` | `null` |
+  | Experiment, holdback student | `null` | `{ id, cohort: "holdback" }` |
+  | Experiment, model student, model served | model version | `{ id, cohort: "model" }` |
+  | Experiment, model student, fallback | `null` (plus the fallback reason) | `{ id, cohort: "model" }` |
+- **Version propagation.** The served model version and the experiment and cohort
+  are carried through the response, the impression events, every later feedback
+  event on that list (which keeps the values of the list it came from, even if the
+  switch changed since), the export and the evaluation.
+
+## Switching a model off
+
+Expiry and incompatibility switch a model off automatically (above). People act on
+the rest:
+
+- **At once**, by Sid (or Haadi), when anyone finds:
+  - a recommended course the engine marks ineligible, or any hard-constraint violation;
+  - a shown reason that doesn't match an input of the score.
+
+  Whoever finds it opens a GitHub issue and tells the team; the switch goes to
+  `off` before the cause is investigated.
+- **After review**, by the weekly comparison (Alan). It compares the **assigned
+  cohorts**, not what was served: the `model` cohort includes its students' fallback
+  lists. For each cohort:
+  - the denominator is every assigned student who was shown at least one list,
+    **including students who gave no feedback**;
+  - each student's "not interested" and "added to plan" rates are per list shown,
+    then averaged over students;
+  - model failures (fallbacks, by reason) are reported separately and never dropped
+    from the comparison.
+
+  The model is switched off when its cohort's "not interested" rate is higher, or its
+  "added to plan" rate lower, than the holdback's, with a 95% interval that excludes
+  zero (student-level bootstrap, as in evaluation-design.md). A comparison needs,
+  in each cohort, **at least 20 students shown a list and 200 impressions**; a week
+  below that is pooled with the next, up to four weeks. Below the minimum after four
+  weeks, no decision is made and the model stays on its 30-day expiry. A fallback
+  rate above 5% in a week is investigated even when the rates look fine.
+
+## What has to be built first
+
+Nothing below exists. It is needed before the first promotion, and is tracked
+separately from this agreement.
+
+| What | Owner |
+| --- | --- |
+| `RECOMMENDATIONS_MODEL` switch, artifact validation, expiry, compatibility check and per-request fallback | Sid |
+| Stable server-side holdback assignment | Sid |
+| `versions.model` and `versions.experiment`; `model_version`, `experiment_id` and `cohort` columns on `recommendation_events`; a list's values kept on its later feedback | Sid, with the back-end owner for the migration |
+| The arranged-course rule after the model's order, before the top results | Sid (serving), Alan (evaluation replay) |
+| `model_version`, `experiment_id` and `cohort` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan |
+| Writing the artifact in the [model-artifact.md](model-artifact.md) format, including reasons | Alan |
+| RFC 8785 canonicalization in the training writer (Python) and the serving validator (TypeScript), with shared cross-language test cases that must produce identical bytes and digests: scientific notation (`1e-7`, `1e21`), integer-valued floats (`1.0` → `1`), negative zero (`-0.0` → `0`), and key ordering by UTF-16 code units | Alan (writer), Sid (validator) |
+| Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
+| Weekly comparison of assigned cohorts, with fallbacks reported | Alan |
