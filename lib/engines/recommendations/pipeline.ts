@@ -17,7 +17,11 @@ export function recommendCourses(
   survey: Survey,
   tags: Readonly<Record<string, Tag[]>>,
   dismissedCodes: readonly string[] = [],
-  { requirementsKnown = true, similarity }: { requirementsKnown?: boolean; similarity?: (courseId: string) => Course["similarity"] } = {},
+  { requirementsKnown = true, similarity, arranged }: {
+    requirementsKnown?: boolean
+    similarity?: (courseId: string) => Course["similarity"]
+    arranged?: (courseId: string) => boolean
+  } = {},
 ) {
   const dismissed = new Set(dismissedCodes.map(toCourseId))
   const filtered = engine.filterCandidates(record, courseCodes, term)
@@ -48,6 +52,7 @@ export function recommendCourses(
     level: Number(flag.courseId[3]) < 3 ? "intro" as const : "advanced" as const,
     tags: tags[flag.courseId] ?? [],
     similarity: similarity?.(flag.courseId) ?? null,
+    arranged: arranged?.(flag.courseId) ?? false,
     ...(requirementsKnown ? toScoringFlags(flag) : { fillsRequirement: null, fillsMajorSlot: null }),
   })), survey)
   return {

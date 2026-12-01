@@ -46,7 +46,7 @@ export function recommendationsFixture(dismissed: Set<string>): RecommendationLi
     requestId: crypto.randomUUID(),
     targetTerm: "Spring 2027",
     results,
-    versions: { scoring: "scoring_v9", survey: null, interestList: null, tags: null, vectors: null, engine: "mock", contract: "mock", data: "mock", catalogYear: "2026-2027", record: "1" },
+    versions: { scoring: "scoring_v11", survey: null, interestList: null, tags: null, arranged: null, vectors: null, engine: "mock", contract: "mock", data: "mock", catalogYear: "2026-2027", record: "1" },
     survey: "none",
     interestMatching: false,
     lowerInterestIgnored: false,
