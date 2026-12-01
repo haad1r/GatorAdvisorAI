@@ -162,7 +162,10 @@ function latePins(balancer: Balancer, shape: Shape, plan: Plan, catalog: Catalog
     .flatMap((t) => t.courses.filter((c) => c.courseId && !mine.has(c.courseId) && isCapstone(catalog, c.courseId)).map((c) => ({ id: c.courseId!, term: t.term })))
     .sort((a, b) => compareTerms(b.term, a.term))
   const pins: Shape["locks"] = []
-  let limit = regular.length - 1
+  // The end of the student's actual coursework, not a later graduation term they picked with empty terms before it.
+  const busy = (t: Plan["terms"][number]) => t.courses.some((c) => !c.courseId || !isCapstone(catalog, c.courseId))
+  const lastBusy = regular.reduce((last, term, i) => (busy(plan.terms.find((t) => compareTerms(t.term, term) === 0)!) ? i : last), 0)
+  let limit = lastBusy
   for (const f of found) {
     let at = -1
     for (let i = limit; i >= 0 && compareTerms(regular[i], f.term) > 0; i--) {
@@ -175,6 +178,24 @@ function latePins(balancer: Balancer, shape: Shape, plan: Plan, catalog: Catalog
     }
     // An earlier part of a sequence can't go after this one; the same term is checked by the planner.
     limit = at >= 0 ? at : regular.findIndex((t) => compareTerms(t, f.term) === 0)
+  }
+  return pins
+}
+
+/**
+ * A lab's corequisite is often "PHY 2049 or the equivalent"; the planner can't
+ * decide "the equivalent", so it may put the lab terms before its lecture. Pin
+ * any course whose corequisite is planned later into that course's term.
+ */
+function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog): Shape["locks"] {
+  const mine = new Set(shape.locks.map((l) => toCourseId(l.course)))
+  const where = new Map(plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId, t.term] as const] : []))))
+  const pins: Shape["locks"] = []
+  for (const [id, term] of where) {
+    if (mine.has(id)) continue
+    const partners = leavesOf(catalog.courses[id]?.corequisite?.tree).filter((p) => where.has(p))
+    const latest = partners.map((p) => where.get(p)!).sort(compareTerms).at(-1)
+    if (latest && compareTerms(latest, term) > 0) pins.push({ course: id, term: latest })
   }
   return pins
 }
@@ -201,9 +222,17 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
     shape = { ...shape, covered: { slotIds: shared.slotIds, credits: shared.credits } }
     result = balancer.plan(shape, mode, target, { smooth })
   }
-  const pins = latePins(balancer, shape, result.plan, catalog)
-  if (pins.length) {
-    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins] }, "chosen", result.plan.targetTerm, { smooth })
+  const together = corequisitePins(shape, result.plan, catalog)
+  if (together.length) {
+    const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...together] }, "chosen", result.plan.targetTerm, { smooth })
+    if (kept.plan.status === "feasible") {
+      shape = { ...shape, locks: [...shape.locks, ...together] }
+      result = { ...kept, earliest: result.earliest, suggestions: null }
+    }
+  }
+  const pins = [...together, ...latePins(balancer, shape, result.plan, catalog)]
+  if (pins.length > together.length) {
+    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins.slice(together.length)] }, "chosen", result.plan.targetTerm, { smooth })
     if (pinned.plan.status === "feasible") result = { ...pinned, earliest: result.earliest, suggestions: null }
   }
   return { result, shared, pinned: new Set(pins.map((p) => toCourseId(p.course))) }

@@ -119,6 +119,12 @@ describe("plan routes", () => {
     expect(senior).toMatchObject({ locked: false, why: "requirement" })
   })
 
+  it("keeps a lab in the same term as its lecture", async () => {
+    const view = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    const termOf = (code: string) => view.terms.find((t) => t.courses.some((c) => c.courseCode === code))?.term
+    for (const [lab, lecture] of [["PHY2048L", "PHY2048"], ["PHY2049L", "PHY2049"]]) expect(termOf(lab)).toBe(termOf(lecture))
+  })
+
   it("labels every chosen course with what it counts toward, and replaces an elective the student removes", async () => {
     const first = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
     const courses = first.terms.flatMap((t) => t.courses).filter((c) => c.courseCode)

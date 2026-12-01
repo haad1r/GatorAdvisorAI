@@ -71,8 +71,8 @@ const statusOf = (p: Pick<Plan, "blockers" | "unplacedCourses" | "unplacedSlots"
 /**
  * The engine places hours for a requirement described in prose (a 14-credit
  * "approved electives" block) whole, in one term, so a load under 14 can never
- * fit them. Here they're taken out and spread in 3-credit pieces over the terms
- * with the most room, which is also what a student would do.
+ * fit them. Here they're taken out and spread in 3-credit pieces into the
+ * earliest terms with room under their caps.
  */
 export function spreadHours(plan: Plan, filled?: Shape["covered"]): Plan {
   const blocks = [
@@ -96,9 +96,9 @@ export function spreadHours(plan: Plan, filled?: Shape["covered"]): Plan {
     let remaining = b.credits
     while (remaining > 1e-9) {
       const piece = Math.min(HOURS_PIECE, remaining)
-      const open = terms.filter((t) => !t.locked && t.creditCap - t.credits + 1e-9 >= piece)
-      if (!open.length) break
-      const t = open.reduce((best, x) => (x.creditCap - x.credits > best.creditCap - best.credits + 1e-9 ? x : best))
+      // The earliest term with room: filling the emptiest would stretch a plan out to a far-off graduation term.
+      const t = terms.find((x) => !x.locked && x.creditCap - x.credits + 1e-9 >= piece)
+      if (!t) break
       const same = t.courses.find((c) => c.why === "placeholder" && c.label === b.label)
       if (same) same.credits += piece
       else t.courses.push({ courseId: null, label: b.label, why: "placeholder", slotIds: b.slotIds, credits: piece, locked: false, offering: "confirmed", deadline: null, notes: b.notes })
