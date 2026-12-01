@@ -23,7 +23,7 @@ test("the page header example shows the title, program and theme toggle without 
 
 // #58: the list says how interests were matched.
 test("recommendation notices say whether a model or subject tags matched the interests", async ({ page }) => {
-  await expect(page.getByText("Your interests are matched to course titles and descriptions by an AI model.", { exact: false })).toBeVisible()
-  await expect(page.getByText("No person has reviewed these matches", { exact: false })).toBeVisible()
+  await expect(page.getByText("An AI model's reading of course titles and descriptions has a smaller say", { exact: false })).toBeVisible()
+  await expect(page.getByText("No person has reviewed its matches", { exact: false })).toBeVisible()
   await expect(page.getByText("Your interests are matched to each course's subject area, not its description", { exact: false })).toBeVisible()
 })

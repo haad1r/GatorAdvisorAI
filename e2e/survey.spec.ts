@@ -84,12 +84,12 @@ test("topics and options work by keyboard", async ({ page }) => {
 test("a failed save keeps every answer and can be retried", async ({ page }) => {
   await page.goto("/settings/survey?mock=validation")
   await topic(page, Q1, "Biology & Life Sciences").check()
-  await page.getByRole("radio", { name: "Yes", exact: true }).check()
+  await page.getByRole("radio", { name: "Yes, even more", exact: true }).check()
   await page.getByRole("button", { name: "Save answers" }).click()
 
   await expect(page.getByText("We couldn't save your answers")).toBeVisible()
   await expect(topic(page, Q1, "Biology & Life Sciences")).toBeChecked()
-  await expect(page.getByRole("radio", { name: "Yes", exact: true })).toBeChecked()
+  await expect(page.getByRole("radio", { name: "Yes, even more", exact: true })).toBeChecked()
 
   await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
   await page.getByRole("button", { name: "Save answers" }).click()
