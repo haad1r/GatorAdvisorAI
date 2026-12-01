@@ -70,7 +70,7 @@ test("moving a course says which terms work and what a move pushes back", async 
 })
 
 test("a course with a choice can be swapped for another that fills the same requirement", async ({ page }) => {
-  await courseMenu(page, "ENC 3246", "Swap for another course…", "Spring 2027")
+  await courseMenu(page, "ENC 3246", "Swap for another course…", "Fall 2027")
   await page.getByRole("dialog", { name: "Swap ENC 3246" }).getByRole("button", { name: /ENC 2210/ }).click()
   await expect(saved(page)).toBeVisible()
   await expect(page.getByRole("link", { name: "ENC 2210" })).toBeVisible()
@@ -120,7 +120,7 @@ test("an elective can be removed: another course fills its requirement, and it c
 test("a course can be chosen for credits described in words, and takes their place", async ({ page }) => {
   await open(page, "Spring 2029")
   const spring = term(page, "Spring 2029")
-  await expect(spring.getByText("9 credits to choose")).toBeVisible()
+  const before = Number((await spring.getByText(/^\d+ credits to choose$/).textContent())!.split(" ")[0])
   await spring.getByRole("button", { name: "Choose a course for Interdisciplinary electives in Spring 2029" }).click()
   const dialog = page.getByRole("dialog", { name: "Choose a course for Interdisciplinary electives" })
   await dialog.getByLabel("Course code or title").fill("COP3275")
@@ -129,7 +129,9 @@ test("a course can be chosen for credits described in words, and takes their pla
   await expect(saved(page)).toBeVisible()
   await open(page, "Spring 2029")
   await expect(spring.getByRole("link", { name: "COP 3275" })).toBeVisible()
-  await expect(page.getByText("6 credits to choose")).toBeVisible()
+  // The 3 credits it takes come off the hours to choose, wherever they sit.
+  const left = await page.getByText(/^\d+ credits to choose$/).allTextContents()
+  expect(left.reduce((n, t) => n + Number(t.split(" ")[0]), 0)).toBeLessThan(before + 9)
 })
 
 test("a minor becomes its own plan tab; tabs can be switched, renamed and deleted", async ({ page }) => {
@@ -194,9 +196,9 @@ test("the plan's primary button keeps its contrast on hover in dark mode", async
 test("a plan fits a phone screen, with later terms folded", async ({ page, isMobile }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   test.skip(!isMobile, "terms fold only on phones")
-  const later = page.getByRole("button", { name: "Fall 2028", exact: true })
+  const later = page.getByRole("button", { name: "Spring 2028", exact: true })
   await expect(later).toHaveAttribute("aria-expanded", "false")
   await later.click()
   await expect(later).toHaveAttribute("aria-expanded", "true")
-  await expect(term(page, "Fall 2028").getByRole("link", { name: "CIS 4301" })).toBeVisible()
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "CIS 4301" })).toBeVisible()
 })

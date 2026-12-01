@@ -217,7 +217,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
     const c = courses.find((x) => x.code === l.courseCode)
     if (!c) return []
     if (!termList.includes(l.term)) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, outside this plan's terms.` }]
-    const missing = (c.pre ?? []).filter((p) => !before(p, l.term))
+    // Prerequisites outside this list are already taken (COP 3503C).
+    const missing = (c.pre ?? []).filter((p) => courses.some((x) => x.code === p) && !before(p, l.term))
     if (missing.length) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, but its requisites won't be met then: Prerequisite not met: ${missing.map(label).join("; ")}.` }]
     if (!(c.seasons ?? ALL).includes(seasonOf(l.term))) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, but isn't in that term's published schedule.` }]
     return []
