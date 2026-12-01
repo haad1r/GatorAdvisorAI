@@ -119,6 +119,31 @@ describe("degree audit printed wide", () => {
   })
 })
 
+describe("degree audit course history", () => {
+  const HISTORY_HEADER = ["Term", "Course", "Course Title", "Credits", "Grade", "Requirement Designation"]
+  const withHistory = parseDocument("degree_audit", [
+    ["Degree Audit"], LIST, HEADER,
+    ["MAC 2311 - Analyt Geom and Calc 1", "4", "Spr 2026", "C", "Completed at UF"],
+    ["Course History"], HISTORY_HEADER,
+    // A failed first attempt no requirement uses, with its number wrapped onto the next line.
+    ["Fall 2025", "MAC", "Analyt Geom and Calc 1", "4", "E", "Math Requirement"], ["2311"],
+    ["Spr 2026", "MAC 2311", "Analyt Geom and Calc 1", "4", "C", "Math Requirement"],
+    ["Spr 2026", "MAC 2311", "Analyt Geom and Calc 1", "4", "C", "Math Requirement"],
+    ["Repeat Code:", "R – Repeated Course (count in GPA but"], ["no credit awarded)"],
+    ["Fall 2026", "COP 3530", "Data Struc/Algorithms", "3", "Math Requirement"],
+  ])
+
+  it("adds attempts only the history lists, and flags them", () => {
+    expect(withHistory.rows.map((r) => [r.courseCode, r.term, r.grade, r.status])).toEqual([
+      ["MAC2311", "Spring 2026", "C", "completed"],
+      ["MAC2311", "Fall 2025", "E", "completed"],
+      ["COP3530", "Fall 2026", null, "in_progress"],
+    ])
+    expect(withHistory.rows[0].reviewStatus).toBe("confirmed")
+    expect(withHistory.rows[1]).toMatchObject({ source: "uf", reviewStatus: "needs-review", reviewNotes: [expect.stringMatching(/only in the audit's course history/)] })
+  })
+})
+
 describe("degree audit with a block missing its status", () => {
   it("doesn't take the next block's label as the status", () => {
     const broken = parseDocument("degree_audit", [

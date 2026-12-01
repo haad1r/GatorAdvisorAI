@@ -4,6 +4,8 @@ import { MAX_BYTES, TOO_BIG } from "@/lib/pdf-limit"
 export { MAX_BYTES }
 export const MAX_PAGES = 60
 export const TIME_LIMIT_MS = 20_000
+/** Points apart that still read as one printed line. */
+const SAME_LINE = 3
 
 export class PdfRejected extends Error {}
 
@@ -28,13 +30,18 @@ export async function pdfLines(data: Uint8Array, { timeLimitMs = TIME_LIMIT_MS }
     const out: string[][] = []
     for (let n = 1; n <= doc.numPages; n++) {
       const { items } = await (await doc.getPage(n)).getTextContent()
-      const rows = new Map<number, { x: number; text: string }[]>()
-      for (const item of items) {
-        if (!("str" in item) || !item.str.trim()) continue
-        const y = Math.round(item.transform[5])
-        rows.set(y, [...(rows.get(y) ?? []), { x: item.transform[4], text: item.str }])
+      const pieces = items
+        .filter((i) => "str" in i && i.str.trim())
+        .map((i) => ("str" in i ? { x: i.transform[4], y: i.transform[5], w: i.width, text: i.str } : null)!)
+        .sort((a, b) => b.y - a.y)
+      // Cells of one table row can sit a few points apart; stacked lines overlap across, so they stay apart.
+      const rows: (typeof pieces)[] = []
+      for (const p of pieces) {
+        const row = rows.find((r) => r.some((c) => c.y - p.y <= SAME_LINE) && !r.some((c) => c.x < p.x + p.w - 0.5 && p.x < c.x + c.w - 0.5))
+        if (row) row.push(p)
+        else rows.push([p])
       }
-      for (const y of [...rows.keys()].sort((a, b) => b - a)) out.push(rows.get(y)!.sort((a, b) => a.x - b.x).map((i) => i.text))
+      for (const r of rows) out.push(r.sort((a, b) => a.x - b.x).map((c) => c.text))
     }
     return out
   }

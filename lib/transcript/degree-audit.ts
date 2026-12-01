@@ -13,21 +13,25 @@ const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
 const EXAM_NOTE =
   "Credit by exam (AP, IB, AICE or CLEP). The audit doesn't name the exam or a grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
-/** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A"), spelled out as the narrow print's labelled block. */
+/** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A", "Completed at UF"), spelled out as the narrow print's labelled block. */
 function unfold(line: string[]) {
   if (line[0] === "Course" && line[1] === "Credits") return []
   if (line.length < 3 || !COURSE.test(line[0]) || !/^\d+(\.\d+)?$/.test(line[1])) return line
-  // Credit with no term prints one piece short, so the term is found by its shape.
+  // Any cell can be missing, so each is found by its shape: a term, a status in words, a grade.
   const [course, credits, ...rest] = line
-  const term = rest.find((t) => normalizeTerm(t))
-  const grade = rest.find((t) => t !== term)
-  return ["Course", course, "Credits", credits, "Term", ...(term ? [term] : []), "Grade", ...(grade ? [grade] : []), "Status"]
+  const cells = rest.map((t) => t.trim()).filter((t) => t && t !== "Guide")
+  const term = cells.find((t) => normalizeTerm(t))
+  const status = cells.find((t) => t !== term && /[a-z]/.test(t))
+  const grade = cells.find((t) => t !== term && t !== status)
+  return ["Course", course, "Credits", credits, "Term", ...(term ? [term] : []), "Grade", ...(grade ? [grade] : []), "Status", ...(status ? [status] : [])]
 }
 
-/** Browser print header and footer, and the floating "Guide" button. */
+/** Browser print header and footer. */
+const printed = (lines: Lines) => lines.filter((l) => !/^https?:\/\//.test(l[0] ?? "") && !l.some((t) => t.startsWith("Degree Audit - one.uf")))
+
+/** And the floating "Guide" button. */
 function tokens(lines: Lines) {
-  return lines
-    .filter((l) => !/^https?:\/\//.test(l[0] ?? "") && !l.some((t) => t.startsWith("Degree Audit - one.uf")))
+  return printed(lines)
     .flatMap(unfold)
     .map((t) => t.trim())
     .filter((t) => t && t !== "Guide")
@@ -80,6 +84,46 @@ function readBlock(all: string[], at: number): Block | null {
 
 const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress", "Exam or Test"]
 
+const SUBJECT = /^[A-Z]{3}$/
+const NUMBER = /^[0-9L][A-Z0-9]{3,4}$/
+const FULL_CODE = /^[A-Z]{3}\s[A-Z0-9]{4,5}$/
+const HISTORY_NOTE = "It's only in the audit's course history, so no requirement uses it. Check the grade and where you took it."
+
+/**
+ * The wide print's Course History: every attempt, a row each (term, course,
+ * title, credits, grade, designation), including ones no requirement uses,
+ * such as a failed or withdrawn course. A course number can wrap onto the next line.
+ */
+function history(lines: Lines): Found[] {
+  const at = lines.findIndex((l) => l.length === 1 && l[0] === "Course History")
+  if (at < 0) return []
+  const out: Found[] = []
+  for (let i = at + 1; i < lines.length; i++) {
+    const [termText = "", course = "", title = "", credits = "", gradeText = ""] = lines[i]
+    const term = normalizeTerm(termText)
+    if (!term || !/^\d+(\.\d+)?$/.test(credits)) continue
+    const number = SUBJECT.test(course) ? lines[i + 1]?.find((t) => NUMBER.test(t)) : undefined
+    const code = FULL_CODE.test(course) ? course : number ? `${course} ${number}` : null
+    if (!code) continue
+    // With no grade, the designation ("Math Requirement") takes its place.
+    const grade = gradeText && !/[a-z]/.test(gradeText) ? gradeText : null
+    // UF gives S or U, not P, so a P is credit from somewhere else.
+    const transfer = grade === "P"
+    out.push({
+      code,
+      title,
+      credits: Number(credits),
+      term,
+      grade: grade && asGrade(grade),
+      source: transfer ? "transfer" : "uf",
+      institution: transfer ? NOT_LISTED : null,
+      status: grade ? "completed" : "in_progress",
+      doubts: [HISTORY_NOTE],
+    })
+  }
+  return out
+}
+
 export function parseDegreeAudit(lines: Lines): ImportPreview {
   const all = tokens(lines)
 
@@ -102,7 +146,10 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   closeList()
 
   const found = [...best.values()].flat()
-  const { rows, electiveCredits } = toRows(found)
+  // Only what the requirement lists leave out; a repeat in the same term (several exams for one course) isn't a new attempt.
+  const seen = new Set(found.map((f) => `${f.code}|${f.term}`))
+  const extra = history(printed(lines)).filter((h) => !seen.has(`${h.code}|${h.term}`) && !!seen.add(`${h.code}|${h.term}`))
+  const { rows, electiveCredits } = toRows([...found, ...extra])
 
   const warnings: string[] = []
   const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => (f.statusText ? `${f.code} (“${f.statusText}”)` : `${f.code} (no status)`)))]

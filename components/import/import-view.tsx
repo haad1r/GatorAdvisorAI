@@ -203,7 +203,8 @@ function UploadSection({ onImported }: { onImported: (preview: ImportPreview) =>
         {result && (
           <Alert>
             <AlertTitle>
-              {result.summary.added} added, {result.summary.updated} updated, {result.summary.skipped} already listed. Check them, then save.
+              {result.summary.added} added, {result.summary.updated} updated, {result.summary.skipped} already listed
+              {result.summary.missing > 0 && `, ${result.summary.missing} in progress but not on this document`}. Check them, then save.
             </AlertTitle>
             <AlertDescription>
               <ul className="list-disc pl-5">
