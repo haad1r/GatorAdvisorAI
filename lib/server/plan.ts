@@ -12,7 +12,7 @@ import { hasErrors } from "@/lib/forms"
 import { nextRegularTerm } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan } from "@/lib/engines/schemas/plan"
-import type { Catalog } from "@/lib/engines/schemas/catalog"
+import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import type { PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
 
 /* A saved plan is the student's choices (load, graduation, summers, locks, swaps) plus the courses they produced. */
@@ -58,6 +58,44 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
       locks: [chosen ? `Pinned terms must be after ${termName(record.currentTerm)} and no later than ${request.targetTerm}.` : `Pinned terms must be after ${termName(record.currentTerm)}.`],
     })
   return null
+}
+
+/**
+ * Courses a student arranges with a sponsor (individual study, research,
+ * practical work, co-op, internships, study abroad) or that carry no credit.
+ * They can fill an elective pool, but a plan shouldn't choose them for anyone.
+ */
+const ARRANGED = /individual study|independent (study|research)|directed independent|undergraduate research|practical work|co-?op work|internship|overseas stud|study abroad/i
+export const isArranged = (catalog: Catalog, id: string) => {
+  const c = catalog.courses[id]
+  return !!c && (c.creditsMin === 0 || ARRANGED.test(c.name))
+}
+
+const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
+  !node ? [] : node.type === "and" || node.type === "or" ? node.items.flatMap(leavesOf) : node.type === "course" ? [node.course_id] : []
+
+/**
+ * For each requirement whose list includes arranged courses, every regular
+ * option first, so the planner only falls back on an arranged one when nothing
+ * else fills it. Regular options are ordered the way the planner would roughly
+ * rank them: fewest prerequisites still to take, then most often offered.
+ */
+export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
+  const has = held(record)
+  const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
+  const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
+  const out: string[] = []
+  for (const pid of programIds)
+    for (const g of catalog.programs[pid]?.requirements ?? []) {
+      const pool = g.logic.from ?? []
+      if (!pool.some((id) => isArranged(catalog, id))) continue
+      out.push(
+        ...pool
+          .filter((id) => catalog.courses[id] && !isArranged(catalog, id) && !has.has(id))
+          .sort((a, b) => missing(a) - missing(b) || offered(b) - offered(a) || a.localeCompare(b))
+      )
+    }
+  return [...new Set(out)]
 }
 
 const slotProgram = (slotId: string) => slotId.split("/")[0]
@@ -109,7 +147,10 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, programI
   try {
     const mode = request.targetMode ?? "chosen"
     const balancer = createBalancer(engine, record)
-    const shape = shapeOf(request, programIds)
+    const programs = programIds ?? record.programs.map((p) => p.programId)
+    // The student's own swaps come first; then regular courses ahead of arranged ones.
+    const base = shapeOf(request, programIds)
+    const shape = { ...base, prefer: [...new Set([...base.prefer, ...regularFirst(record, engine.catalog, programs)])] }
     let result = balancer.plan(shape, mode, parseTermName(request.targetTerm))
     // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
     const shared = sharedHours(record, result.plan, engine.catalog)

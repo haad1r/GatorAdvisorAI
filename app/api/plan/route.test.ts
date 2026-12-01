@@ -100,6 +100,18 @@ describe("plan routes", () => {
     expect(keyCourse?.unlocks).toBeGreaterThan(3)
   })
 
+  it("never chooses arranged courses (individual study, research, co-op, practical work) or 0-credit ones for a student", async () => {
+    const view = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    const chosen = view.terms.flatMap((t) => t.courses).filter((c) => c.courseCode && !c.locked)
+    expect(chosen.length).toBeGreaterThan(20)
+    for (const c of chosen) {
+      expect(c.title ?? "").not.toMatch(/individual study|independent research|practical work|co-op|internship|overseas/i)
+      expect(c.credits).toBeGreaterThan(0)
+    }
+    const electives = chosen.filter((c) => c.fills.some((f) => /Major Electives/.test(f)))
+    expect(electives.reduce((n, c) => n + c.credits, 0)).toBeGreaterThanOrEqual(18)
+  })
+
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
     const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)

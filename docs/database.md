@@ -92,6 +92,7 @@ Each mirrors a file in `data/`, column for column where possible:
 | 2026-11-27 | `tracking_milestones` reloaded with GPA rules and minimum grades | |
 | 2026-11-29 | `professor_ratings`, `instructor_matches` | 6,591 professors (unique `rmp_id`), 5,551 instructors, 1,852 matched; same as `data/rmp/` on `main` |
 | 2026-11-30 | `requisites`, `requirement_groups` after the #44 parser fixes | 4,474 and 2,967 (content changed, counts didn't) |
+| 2026-11-30 | `requirement_groups` after widening CS Major Electives to every 4000+ CISE course (override in `scraper/program_overrides/ugeng-cps_bscs.json`) | 2,967 (one row's content changed) |
 
 Reload whatever a merged PR changes under `data/`; nothing does it automatically yet.
 

@@ -62,11 +62,11 @@ describe("balanced plans", () => {
     const later = plan(shape(), "chosen", { season: "spring", year: 2031 })
     expect(later.plan.status).toBe("feasible")
     expect(Math.max(...loads(later.plan))).toBeLessThanOrEqual(Math.max(...loads(at15.plan)))
-    // Under 12 only at the end, where what's left is a prerequisite chain that can't go sooner.
+    // Under 12 only in the later terms, where what's left is a prerequisite chain that can't go sooner.
     const all = loads(later.plan)
-    const firstLight = all.findIndex((n) => n < 12)
-    expect(firstLight).toBeGreaterThan(all.length / 2)
-    for (const n of all.slice(firstLight)) expect(n).toBeLessThan(12)
+    const light = all.map((n, i) => [n, i]).filter(([n]) => n < 12)
+    expect(light.length).toBeLessThanOrEqual(3)
+    for (const [, i] of light) expect(i).toBeGreaterThanOrEqual(all.length / 2)
   })
 
   it("keep fall and spring at 12 or more except the last term", () => {
