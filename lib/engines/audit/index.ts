@@ -302,6 +302,18 @@ function caveatsFor(program: Program, record: AcademicRecord): Reason[] {
     code: "grade_minimums_not_checked",
     message: "Minimum grades for requirement courses are not in the program data yet, so passing grades are counted as they are.",
   });
+  // UF's degree audit also checks Gen Ed International (N) credits and the
+  // Writing Requirement. The course data has the tags (gen_ed "international",
+  // writing_words), but International overlaps the other areas and the Writing
+  // Requirement counts words, which this audit can't model yet, and their
+  // amounts come from a policy page that hasn't been reachable (2026-12-01).
+  // Until then, say they aren't checked (issue #49, the team's option 3).
+  if (program.requirements.some((g) => g.section === "geneed"))
+    caveats.push({
+      code: "rule_not_modeled",
+      message:
+        "Gen Ed International (N) credits and the Writing Requirement are not checked yet. UF's degree audit checks both: compare with it before relying on gen ed being done.",
+    });
   const aaGroups = program.requirements.filter((g) => g.logic.waived_by === "aa_or_60_credits");
   if (aaGroups.length && record.facts.hasFloridaAA !== true)
     caveats.push({

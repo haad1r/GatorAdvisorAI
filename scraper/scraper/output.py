@@ -20,6 +20,7 @@ from typing import Iterable
 
 from . import catalog, examcredit, ids, soc
 from .fetch import Page
+from .overrides import Reasons
 
 COURSE_HEADER = [
     "id", "code", "name", "credits_min", "credits_max", "description", "grading",
@@ -85,24 +86,25 @@ def _json(value: object) -> str:
 # ============================================================================
 
 def write_catalog(out_dir: Path, courses: Iterable[catalog.Course], pages: dict[str, Page],
-                  reasons: dict[str, str], catalog_year: str, manifest: dict) -> None:
+                  reasons: Reasons, catalog_year: str, manifest: dict) -> None:
     """data/catalog/courses.csv, requisites.csv and manifest.json.
-    `pages` maps dept_slug -> the Page each course was parsed from."""
+    `pages` maps dept_slug -> the Page each course was parsed from. Each file
+    carries the override reasons for what it holds (see overrides.Reasons)."""
     courses = sorted(courses, key=lambda c: c.id)
 
-    def provenance(course: catalog.Course) -> list[str]:
+    def provenance(course: catalog.Course, why: dict[str, str]) -> list[str]:
         page = pages[course.dept_slug]
-        return [reasons.get(course.id, ""), catalog_year, page.url, page.fetched_at.isoformat()]
+        return [why.get(course.id, ""), catalog_year, page.url, page.fetched_at.isoformat()]
 
     course_count = write_csv(out_dir / "courses.csv", COURSE_HEADER, (
         [c.id, c.code, c.name, _num(c.credits_min), _num(c.credits_max), c.description,
          c.grading or "", "|".join(c.gen_ed), "|".join(c.quest), c.writing_words or "",
-         "|".join(c.other_attributes), c.dept_slug, *provenance(c)]
+         "|".join(c.other_attributes), c.dept_slug, *provenance(c, reasons.course)]
         for c in courses
     ))
 
     requisite_count = write_csv(out_dir / "requisites.csv", REQUISITE_HEADER, (
-        [c.id, kind, req.status, _json(req.tree), _json(req.mentions), req.raw_text, *provenance(c)]
+        [c.id, kind, req.status, _json(req.tree), _json(req.mentions), req.raw_text, *provenance(c, reasons.requisite)]
         for c in courses
         for kind, req in (("prereq", c.prereq), ("coreq", c.coreq))
         if req is not None

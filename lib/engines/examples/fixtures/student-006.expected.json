@@ -37,7 +37,7 @@
   "eligibility": [
     {"course": "FIN 3403", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
     {"course": "GEB 3373", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
-    {"course": "QMB 3250", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "QMB 3250", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
     {"course": "ENC 3312", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "not_scheduled"},
     {"course": "MAC 2234", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
     {"course": "FIN 4504", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
