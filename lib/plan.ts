@@ -42,6 +42,9 @@ export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined):
   const prefer = r?.prefer
   if (prefer !== undefined && (!Array.isArray(prefer) || prefer.length > MAX_PREFER || prefer.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
     add("prefer", "Swapped courses need a course code.")
+  const programs = r?.programs
+  if (programs !== undefined && (!Array.isArray(programs) || programs.length > 3 || programs.some((id) => typeof id !== "string" || !/^[a-z0-9_-]+$/.test(id))))
+    add("programs", "Choose up to 3 programs to add.")
   const avoid = r?.avoid
   if (avoid !== undefined && (!Array.isArray(avoid) || avoid.length > MAX_PREFER || avoid.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
     add("avoid", "Removed courses need a course code.")

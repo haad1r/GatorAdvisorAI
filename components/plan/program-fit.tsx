@@ -21,7 +21,16 @@ const CHOICES: { id: Choice; label: string; mode: WhatIfMode; kind: "minor" | "m
 ]
 
 /** "Can I fit a minor?" answered against this plan: same load, same graduation term. Nothing is saved. */
-export function ProgramFit({ request, onChange }: { request: PlanRequest; onChange: (next: PlanRequest, message: string) => void }) {
+export function ProgramFit({
+  request,
+  onChange,
+  onNewPlan,
+}: {
+  request: PlanRequest
+  onChange: (next: PlanRequest, message: string) => void
+  /** Starts a new plan (a tab) from this one with the program added. */
+  onNewPlan: (programId: string) => void
+}) {
   const api = useApi()
   const [choice, setChoice] = React.useState<Choice>("minor")
   const [programId, setProgramId] = React.useState("")
@@ -120,12 +129,22 @@ export function ProgramFit({ request, onChange }: { request: PlanRequest; onChan
       </form>
 
       {error && <ErrorPanel {...toErrorPanel(error)} />}
-      {result && <FitResult result={result} request={request} onChange={onChange} />}
+      {result && <FitResult result={result} request={request} onChange={onChange} onNewPlan={onNewPlan} />}
     </section>
   )
 }
 
-function FitResult({ result, request, onChange }: { result: WhatIfView; request: PlanRequest; onChange: (next: PlanRequest, message: string) => void }) {
+function FitResult({
+  result,
+  request,
+  onChange,
+  onNewPlan,
+}: {
+  result: WhatIfView
+  request: PlanRequest
+  onChange: (next: PlanRequest, message: string) => void
+  onNewPlan: (programId: string) => void
+}) {
   const f = result.fit
   const name = result.mode === "add" ? `A ${f.programName} ${f.kind}` : `Switching to ${f.programName}`
   const credits = Math.abs(f.extraCredits)
@@ -176,6 +195,14 @@ function FitResult({ result, request, onChange }: { result: WhatIfView; request:
             )}
           </div>
           <p className="text-xs text-muted-foreground">These change your plan; the {f.kind} itself isn&apos;t added until you declare it.</p>
+        </div>
+      )}
+      {result.mode === "add" && (
+        <div className="flex flex-col items-start gap-1">
+          <Button onClick={() => onNewPlan(result.scenario.find((p) => !result.baseline.some((b) => b.programId === p.programId))?.programId ?? "")}>
+            Make a plan with {f.programName}
+          </Button>
+          <p className="text-xs text-muted-foreground">It opens as a new tab, so this plan stays as it is.</p>
         </div>
       )}
       {(result.coursesAdded.length > 0 || result.coursesDropped.length > 0) && (

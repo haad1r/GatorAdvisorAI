@@ -32,6 +32,7 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term, ...(l.forHours && { forHours: l.forHours }) })),
       prefer: [...new Set(b.prefer ?? [])],
       avoid: [...new Set(b.avoid ?? [])],
+      programs: [...new Set(b.programs ?? [])],
     },
   }
 }
@@ -53,6 +54,11 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
     return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
   const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.avoid ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
+  const added = request.programs ?? []
+  if (added.some((id) => !engine.catalog.programs[id]))
+    return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["One of the added programs isn't in the catalog."] })
+  if (added.some((id) => record.programs.some((p) => p.programId === id)))
+    return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["That program is already yours."] })
   const chosen = request.targetMode === "chosen"
   const early = request.locks.filter((l) => termIndex(l.term) <= termIndex(termName(record.currentTerm)) || (chosen && termIndex(l.term) > termIndex(request.targetTerm)))
   if (early.length)
@@ -327,6 +333,10 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
   const engine = getEngine()
+  // A plan that adds a second major or minor is built on a copy of the record with it declared.
+  const added = (request.programs ?? []).filter((id) => engine.catalog.programs[id])
+  if (added.length)
+    record = { ...structuredClone(record), programs: [...structuredClone(record.programs), ...added.map((programId) => ({ programId }))], recordVersion: `${record.recordVersion}+plan` }
   try {
     const { result, shared, held: takenFor, pinned, registered } = computePlan(record, request, createBalancer(engine, record), inputs)
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
@@ -343,6 +353,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
       chosenFor: new Map(request.locks.filter((l) => l.forHours).map((l) => [toCourseId(l.courseCode), l.forHours!])),
       ...timeline(record, engine.catalog),
     })
+    view.adds = added.map((id) => ({ id, name: engine.catalog.programs[id].name.split(" — ")[0], kind: engine.catalog.programs[id].kind }))
     return { plan: result.plan, view }
   } catch {
     return { response: fail("SERVER", "We couldn't build a plan from these choices.") }
@@ -408,6 +419,9 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
 
 type SavedRow = {
   id: string
+  name: string
+  is_primary: boolean
+  extra_programs: string[]
   target_graduation: string
   max_credits: number
   summer: boolean
@@ -421,20 +435,25 @@ type SavedRow = {
 type CourseRow = { id: string; term: string; course_code: string; locked: boolean; reason: string | null }
 /** A pinned course chosen for credits described in words saves which requirement in `reason`. */
 const FILLS = "fills:"
+export const MAX_PLANS = 5
+const PLAN_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
 
-async function savedPlan(userId: string) {
-  const plan = await db()
-    .from("plans")
-    .select("id, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (plan.error) return { error: plan.error }
-  if (!plan.data) return { saved: null }
-  const courses = await db().from("plan_courses").select("id, term, course_code, locked, reason").eq("user_id", userId).eq("plan_id", (plan.data as SavedRow).id)
+/** One plan with its courses: the one asked for, else the main one, else the newest. */
+async function savedPlan(userId: string, planId?: string) {
+  const all = await db().from("plans").select(PLAN_COLUMNS).eq("user_id", userId).order("created_at", { ascending: true })
+  if (all.error) return { error: all.error }
+  const rows = (all.data ?? []) as SavedRow[]
+  const row = planId ? rows.find((r) => r.id === planId) : (rows.find((r) => r.is_primary) ?? rows.at(-1))
+  if (planId && !row) return { missing: true as const }
+  if (!row) return { saved: null, rows }
+  const courses = await db().from("plan_courses").select("id, term, course_code, locked, reason").eq("user_id", userId).eq("plan_id", row.id)
   if (courses.error) return { error: courses.error }
-  return { saved: { row: plan.data as SavedRow, courses: (courses.data ?? []) as CourseRow[] } }
+  return { saved: { row, courses: (courses.data ?? []) as CourseRow[] }, rows }
+}
+
+function tabsOf(rows: SavedRow[]): PlanResponse["plans"] {
+  const { catalog } = getEngine()
+  return rows.map((r) => ({ id: r.id, name: r.name, primary: r.is_primary, adds: (r.extra_programs ?? []).map((id) => catalog.programs[id]?.name.split(" — ")[0] ?? id) }))
 }
 
 const keysOf = (courses: { term: string; code: string }[]) => courses.map((c) => `${c.term}|${c.code}`).sort().join()
@@ -448,11 +467,12 @@ async function expectedGraduation(userId: string, record: AcademicRecord) {
   return wanted && termIndex(wanted) >= termIndex(first) ? wanted : first
 }
 
-export async function planResponse(userId: string): Promise<{ data: PlanResponse } | { response: Response }> {
+export async function planResponse(userId: string, planId?: string): Promise<{ data: PlanResponse } | { response: Response }> {
   const student = await studentRecord(userId)
   if ("response" in student) return student
-  const read = await savedPlan(userId)
+  const read = await savedPlan(userId, planId)
   if ("error" in read) return { response: dbError(read.error, "We couldn't load your plan.") }
+  if ("missing" in read) return { response: fail("NOT_FOUND", "That plan doesn't exist anymore.") }
   const defaults: PlanRequest = {
     targetTerm: await expectedGraduation(userId, student.record),
     targetMode: "earliest",
@@ -463,7 +483,7 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
     avoid: [],
   }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
-  if (!read.saved) return { data: { saved: null, plan: null, defaults, termOptions } }
+  if (!read.saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions } }
 
   const { row, courses } = read.saved
   // Locks for terms that have passed since saving no longer apply.
@@ -481,6 +501,7 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
     locks: mode === "earliest" ? locks : locks.filter((l) => termIndex(l.term) <= termIndex(row.target_graduation)),
     prefer: row.prefer ?? [],
     avoid: row.avoid ?? [],
+    programs: row.extra_programs ?? [],
   }
   const built = buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built
@@ -491,7 +512,9 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
   const stale =
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
-  return { data: { saved: { version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions } }
+  return {
+    data: { plans: tabsOf(read.rows), saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions },
+  }
 }
 
 const STALE = () => fail("STALE_WRITE", "Your plan was changed somewhere else. Reload to see the latest before saving.")
@@ -526,18 +549,31 @@ export async function addToPlan(userId: string, courseCode: string, term: string
     const why = broken.length ? broken : (built.view.unplaced.find((u) => u.label.replace(/\s+/g, "") === courseCode)?.reasons ?? built.view.blockers)
     return fail("VALIDATION_ERROR", `${courseCode} can't go in your plan for ${term}${why.length ? `: ${why.join(" ")}` : "."}`)
   }
-  return savePlan(userId, saved?.version ?? 0, request)
+  const savedTo = await savePlan(userId, saved?.version ?? 0, request, { planId: saved?.id })
+  return savedTo instanceof Response ? savedTo : null
 }
 
-/** Saves the choices and their courses. `version` is the saved plan's version, 0 when none is saved. */
-export async function savePlan(userId: string, version: number, request: PlanRequest): Promise<Response | null> {
+/**
+ * Saves the choices and their courses into one plan (the main one when no id
+ * is given). `version` is that plan's version, 0 when none is saved. With
+ * `create`, adds a new plan instead; the first plan is the main one.
+ */
+export async function savePlan(
+  userId: string,
+  version: number,
+  request: PlanRequest,
+  { planId, create }: { planId?: string; create?: { name: string } } = {}
+): Promise<{ planId: string } | Response> {
   const student = await studentRecord(userId)
   if ("response" in student) return student.response
   const built = buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built.response
-  const read = await savedPlan(userId)
+  const read = create ? await savedPlan(userId) : await savedPlan(userId, planId)
   if ("error" in read) return dbError(read.error, "We couldn't save your plan.")
-  if ((read.saved?.row.version ?? 0) !== version) return STALE()
+  if ("missing" in read) return fail("NOT_FOUND", "That plan doesn't exist anymore.")
+  if (create && read.rows.length >= MAX_PLANS) return fail("VALIDATION_ERROR", `You can keep up to ${MAX_PLANS} plans. Delete one first.`)
+  const target = create ? null : read.saved
+  if (!create && (target?.row.version ?? 0) !== version) return STALE()
 
   const values = {
     program_id: built.view.program.id,
@@ -549,21 +585,27 @@ export async function savePlan(userId: string, version: number, request: PlanReq
     target_mode: request.targetMode ?? "chosen",
     prefer: request.prefer ?? [],
     avoid: request.avoid ?? [],
+    extra_programs: request.programs ?? [],
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.
-  const claimed = read.saved
-    ? await db().from("plans").update({ ...values, version: version + 1 }).eq("user_id", userId).eq("id", read.saved.row.id).eq("version", version).select("id").maybeSingle()
-    : await db().from("plans").insert({ ...values, user_id: userId }).select("id").single()
+  const first = read.rows.length === 0
+  const claimed = target
+    ? await db().from("plans").update({ ...values, version: version + 1 }).eq("user_id", userId).eq("id", target.row.id).eq("version", version).select("id").maybeSingle()
+    : await db()
+        .from("plans")
+        .insert({ ...values, user_id: userId, is_primary: first, ...(create && { name: create.name }) })
+        .select("id")
+        .single()
   if (claimed.error) return dbError(claimed.error, "We couldn't save your plan.")
   if (!claimed.data) return STALE()
-  const planId = (claimed.data as { id: string }).id
+  const savedId = (claimed.data as { id: string }).id
 
   // A lock the planner couldn't place is still the student's choice, so keep it.
   const rows = new Map(
     [...planned(built.view), ...request.locks.map((l) => ({ term: l.term, code: l.courseCode, locked: true, why: l.forHours ? `${FILLS}${l.forHours}` : "locked" }))].map((c) => [
       `${c.term}|${c.code}`,
-      { plan_id: planId, user_id: userId, term: c.term, course_code: c.code, locked: c.locked, reason: c.why },
+      { plan_id: savedId, user_id: userId, term: c.term, course_code: c.code, locked: c.locked, reason: c.why },
     ])
   )
   // Write the new courses before removing the old ones, so a failure never loses a lock.
@@ -571,10 +613,66 @@ export async function savePlan(userId: string, version: number, request: PlanReq
     const written = await db().from("plan_courses").upsert([...rows.values()], { onConflict: "plan_id,term,course_code" })
     if (written.error) return dbError(written.error, "We couldn't save your plan's courses. Try saving again.")
   }
-  const old = (read.saved?.courses ?? []).filter((c) => !rows.has(`${c.term}|${c.course_code}`)).map((c) => c.id)
+  const old = (target?.courses ?? []).filter((c) => !rows.has(`${c.term}|${c.course_code}`)).map((c) => c.id)
   if (old.length) {
     const removed = await db().from("plan_courses").delete().eq("user_id", userId).in("id", old)
     if (removed.error) return dbError(removed.error, "We couldn't finish saving your plan. Try saving again.")
+  }
+  return { planId: savedId }
+}
+
+/**
+ * A new plan, copied from another (the main one by default), optionally adding
+ * a program on top of the major: "CS + Statistics" from the fit check.
+ */
+export async function createPlan(userId: string, { name, copyFrom, addProgram }: { name?: string; copyFrom?: string; addProgram?: string }): Promise<{ planId: string } | Response> {
+  const source = await planResponse(userId, copyFrom)
+  if ("response" in source) return source.response
+  const base = source.data.saved?.request ?? source.data.defaults
+  const { catalog } = getEngine()
+  if (addProgram && !catalog.programs[addProgram]) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
+  const programs = [...new Set([...(base.programs ?? []), ...(addProgram ? [addProgram] : [])])]
+  const request: PlanRequest = { ...base, programs }
+  const short = (id: string) => catalog.programs[id].name.split(" — ")[0]
+  const student = await studentRecord(userId)
+  const major = "response" in student ? null : student.record.programs[0]?.programId
+  const label = name?.trim().slice(0, 60) || (addProgram ? `${major && catalog.programs[major] ? short(major) : "Plan"} + ${short(addProgram)}` : "New plan")
+  return savePlan(userId, 0, request, { create: { name: label } })
+}
+
+/** Renames a plan, or makes it the main one. */
+export async function updatePlan(userId: string, planId: string, { name, primary }: { name?: string; primary?: boolean }): Promise<Response | null> {
+  const exists = await db().from("plans").select("id").eq("user_id", userId).eq("id", planId).maybeSingle()
+  if (exists.error) return dbError(exists.error, "We couldn't change that plan.")
+  if (!exists.data) return fail("NOT_FOUND", "That plan doesn't exist anymore.")
+  if (name !== undefined) {
+    const named = await db().from("plans").update({ name: name.trim().slice(0, 60) || "My plan" }).eq("user_id", userId).eq("id", planId)
+    if (named.error) return dbError(named.error, "We couldn't rename that plan.")
+  }
+  if (primary) {
+    // One main plan per student (a unique index): clear the old one first.
+    const cleared = await db().from("plans").update({ is_primary: false }).eq("user_id", userId).eq("is_primary", true)
+    if (cleared.error) return dbError(cleared.error, "We couldn't change your main plan.")
+    const set = await db().from("plans").update({ is_primary: true }).eq("user_id", userId).eq("id", planId)
+    if (set.error) return dbError(set.error, "We couldn't change your main plan.")
+  }
+  return null
+}
+
+/** Deletes a plan. The last one can't go, and a deleted main plan hands that role to the oldest left. */
+export async function deletePlan(userId: string, planId: string): Promise<Response | null> {
+  const all = await db().from("plans").select("id, is_primary").eq("user_id", userId).order("created_at", { ascending: true })
+  if (all.error) return dbError(all.error, "We couldn't delete that plan.")
+  const rows = (all.data ?? []) as { id: string; is_primary: boolean }[]
+  const row = rows.find((r) => r.id === planId)
+  if (!row) return fail("NOT_FOUND", "That plan doesn't exist anymore.")
+  if (rows.length === 1) return fail("VALIDATION_ERROR", "This is your only plan, so it can't be deleted.")
+  const removed = await db().from("plans").delete().eq("user_id", userId).eq("id", planId)
+  if (removed.error) return dbError(removed.error, "We couldn't delete that plan.")
+  if (row.is_primary) {
+    const next = rows.find((r) => r.id !== planId)!
+    const set = await db().from("plans").update({ is_primary: true }).eq("user_id", userId).eq("id", next.id)
+    if (set.error) return dbError(set.error, "We couldn't change your main plan.")
   }
   return null
 }

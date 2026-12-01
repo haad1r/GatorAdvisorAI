@@ -172,6 +172,18 @@ export type PlanRequest = {
   prefer?: string[]
   /** Electives the student removed: the planner picks another option for the same requirement instead. */
   avoid?: string[]
+  /** Programs this plan adds on top of the declared major (a second major or a minor), by id. At most 3. */
+  programs?: string[]
+}
+
+/** One of the student's plans, for the tabs. */
+export type PlanTab = {
+  id: string
+  name: string
+  /** The plan the dashboard and "Add to plan" use. */
+  primary: boolean
+  /** Names of the programs it adds on top of the major. */
+  adds: string[]
 }
 
 /** One thing to check about a plan, with the engine's reason code so the page can group it. */
@@ -268,6 +280,8 @@ export type PlanView = {
   history: PlanHistoryTerm[]
   /** Transfer, dual enrollment and exam credit from before the first UF term. */
   earlier: { credits: number; courses: number } | null
+  /** Programs this plan adds on top of the major. */
+  adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
 }
 
 /** One place a course could move to, and what that would change. */
@@ -285,8 +299,12 @@ export type PlanMoveOption = {
 }
 
 export type PlanResponse = {
+  /** Every plan the student has, oldest first. Empty until the first one is saved. */
+  plans: PlanTab[]
   /** The student's saved choices, or null when nothing is saved. */
   saved: {
+    id: string
+    name: string
     version: number
     savedAt: string
     request: PlanRequest
@@ -844,7 +862,7 @@ export type DataFreshness = {
 }
 
 export type ApiRequest = {
-  method: "GET" | "POST" | "PUT" | "DELETE"
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   path: string
   body?: unknown
 }

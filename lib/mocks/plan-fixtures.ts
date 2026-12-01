@@ -331,6 +331,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     room: a.terms.filter((t) => !t.summer).reduce((n, t) => n + Math.max(0, request.creditCap - t.credits), 0),
     checks,
     history: HISTORY,
+    adds: (request.programs ?? []).map((id) => ({ id, name: minorsFixture.programs.find((p) => p.id === id)?.name ?? programsFixture.programs.find((p) => p.id === id)?.name ?? id, kind: minorsFixture.programs.some((p) => p.id === id) ? "minor" as const : "major" as const })),
     earlier: { credits: 9, courses: 2 },
     shared: extra.length ? { credits: sharedFor(extra), requirement: "Interdisciplinary electives", needsApproval: false } : null,
   }

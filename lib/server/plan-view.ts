@@ -230,6 +230,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     ],
     shared: context.shared ?? null,
     history: context.history ?? [],
+    adds: [],
     earlier: context.earlier ?? null,
   }
 }

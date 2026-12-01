@@ -14,6 +14,7 @@ import { PlanYears, type CourseActions } from "@/components/plan/plan-years"
 import { PlanChecks } from "@/components/plan/plan-checks"
 import { AddCourseDialog, CourseDetailsDialog, MoveDialog, SwapDialog } from "@/components/plan/plan-dialogs"
 import { ProgramFit } from "@/components/plan/program-fit"
+import { PlanTabs, type TabActions } from "@/components/plan/plan-tabs"
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, PlanCourse, PlanRequest, PlanResponse } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
@@ -25,15 +26,22 @@ const SAVE_DELAY_MS = 400
 
 export function PlanView() {
   const api = useApi()
-  const fetcher = React.useCallback(() => api.getPlan(), [api])
+  // Which tab is open; undefined is the main plan. A response from creating or changing plans is shown as is.
+  const [open, setOpen] = React.useState<{ id?: string; data?: PlanResponse; nonce: number }>({ nonce: 0 })
+  const fetcher = React.useCallback(
+    () => (open.data ? Promise.resolve({ ok: true as const, data: open.data }) : api.getPlan(open.id)),
+    [api, open]
+  )
   const { state, retry } = useLoad<PlanResponse>(fetcher)
+  const show = React.useCallback((id?: string, data?: PlanResponse) => setOpen((o) => ({ id, data, nonce: o.nonce + 1 })), [])
 
   if (state.kind === "loading") return <LoadingBlock />
   if (state.kind === "error") {
+    if (state.error.code === "NOT_FOUND" && open.id) return <LoadFailed error={state.error} onRetry={() => show()} />
     if (state.error.code === "NOT_FOUND") return <EmptyState size="lg" title="A plan needs your major" description={state.error.message} />
     return <LoadFailed error={state.error} onRetry={retry} />
   }
-  return <Planner key={state.data.saved?.savedAt ?? "new"} initial={state.data} onReload={retry} />
+  return <Planner key={`${state.data.saved?.id ?? "new"}-${open.nonce}`} initial={state.data} onReload={retry} onShow={show} />
 }
 
 export type SaveStatus = "saving" | "saved" | "failed"
@@ -47,8 +55,12 @@ type Dialog =
  * Every change rebuilds the plan on the server and saves it. Saves run one at
  * a time; changes made while one is running are saved together after it.
  */
-function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () => void }) {
+function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReload: () => void; onShow: (id?: string, data?: PlanResponse) => void }) {
   const api = useApi()
+  const [plans, setPlans] = React.useState(initial.plans)
+  const [activeId, setActiveId] = React.useState(initial.saved?.id ?? null)
+  const planId = React.useRef(initial.saved?.id)
+  const [tabBusy, setTabBusy] = React.useState(false)
   const [request, setRequest] = React.useState<PlanRequest>(initial.saved?.request ?? initial.defaults)
   const [plan, setPlan] = React.useState(initial.plan)
   const [status, setStatus] = React.useState<SaveStatus>(initial.saved && !initial.saved.stale ? "saved" : "saving")
@@ -70,13 +82,16 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
         const next = queued.current
         queued.current = null
         setStatus("saving")
-        const result = await api.savePlan(version.current, next)
+        const result = await api.savePlan(version.current, next, planId.current)
         if (!result.ok) {
           setError(result.error)
           setStatus("failed")
           return
         }
         version.current = result.data.saved?.version ?? version.current
+        planId.current = result.data.saved?.id ?? planId.current
+        setActiveId(planId.current ?? null)
+        setPlans(result.data.plans)
         setLastSaved(next)
         if (queued.current) continue
         setError(null)
@@ -137,6 +152,29 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
     },
   }
 
+  // Tab actions wait for pending saves: switching away mid-save would drop that change.
+  const pending = () => !!queued.current || running.current
+  async function tabAction(run: () => Promise<{ ok: true; data: PlanResponse } | { ok: false; error: ApiError }>, message: string) {
+    if (pending()) return setAnnounce("Wait for your plan to save, then try again.")
+    setTabBusy(true)
+    const result = await run()
+    setTabBusy(false)
+    if (!result.ok) return setError(result.error)
+    setAnnounce(message)
+    onShow(result.data.saved?.id, result.data)
+  }
+
+  const tabActions: TabActions = {
+    onOpen: (id) => {
+      if (pending()) return setAnnounce("Wait for your plan to save, then try again.")
+      onShow(id)
+    },
+    onNew: () => tabAction(() => api.createPlan({ copyFrom: planId.current }), "New plan made from this one."),
+    onRename: (id, name) => tabAction(() => api.updatePlan(id, { name }), `Plan renamed to ${name}.`),
+    onMakeMain: (id) => tabAction(() => api.updatePlan(id, { primary: true }), "This is now your main plan."),
+    onDelete: (id) => tabAction(() => api.deletePlan(id), "Plan deleted."),
+  }
+
   const updating = status === "saving"
   const termOptions = initial.termOptions
 
@@ -145,6 +183,8 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>
+
+      <PlanTabs plans={plans} active={activeId} busy={tabBusy} actions={tabActions} />
 
       {plan ? (
         <PlanSummary plan={plan} request={request} status={status} onChange={change} />
@@ -188,7 +228,13 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
 
           <PlanChecks plan={plan} />
 
-          <ProgramFit request={request} onChange={change} />
+          <ProgramFit
+            request={request}
+            onChange={change}
+            onNewPlan={(programId) =>
+              tabAction(() => api.createPlan({ copyFrom: planId.current, addProgram: programId }), "New plan made with that program added.")
+            }
+          />
 
           <p className="text-sm text-muted-foreground">
             <Link href="/audit" className="text-brand-orange-text underline-offset-4 hover:underline">

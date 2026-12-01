@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { CheckIcon, CloudAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { PlanRequest, PlanView } from "@/lib/api/types"
@@ -55,6 +56,30 @@ export function PlanSummary({
           {save.text}
         </p>
       </div>
+
+      {plan.adds.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <span>
+            This plan adds{" "}
+            {plan.adds.map((a, i) => (
+              <React.Fragment key={a.id}>
+                {i > 0 && " and "}
+                <strong className="font-semibold">
+                  {a.name} ({a.kind})
+                </strong>
+              </React.Fragment>
+            ))}{" "}
+            to your major.
+          </span>
+          <Button
+            variant="link"
+            className="h-8 px-0"
+            onClick={() => onChange({ ...request, programs: [] }, `Removed ${plan.adds.map((a) => a.name).join(" and ")} from this plan.`)}
+          >
+            Take {plan.adds.length === 1 ? "it" : "them"} off this plan
+          </Button>
+        </p>
+      )}
 
       {fits ? (
         <p className="max-w-[62ch] text-base text-pretty text-muted-foreground sm:text-lg">

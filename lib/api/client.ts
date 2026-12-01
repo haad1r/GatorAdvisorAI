@@ -72,12 +72,19 @@ export function createApiClient(transport: Transport) {
     /** #8 answer 4. Provisional shape. */
     getTracking: () => call<TrackingResult>({ method: "GET", path: "/api/tracking" }),
 
-    getPlan: () => call<PlanResponse>({ method: "GET", path: "/api/plan" }),
+    /** The main plan, or one of the student's plans by id. */
+    getPlan: (id?: string) => call<PlanResponse>({ method: "GET", path: id ? `/api/plan?id=${encodeURIComponent(id)}` : "/api/plan" }),
     /** A plan for these choices, without saving it. */
     generatePlan: (request: PlanRequest) => call<PlanView>({ method: "POST", path: "/api/plan/generate", body: request }),
     /** Saves the choices; `version` is the saved plan's (0 for the first save). */
-    savePlan: (version: number, request: PlanRequest) =>
-      call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request } }),
+    savePlan: (version: number, request: PlanRequest, id?: string) =>
+      call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request, ...(id && { id }) } }),
+    /** A new plan, copied from the main one (or `copyFrom`), optionally adding a program on top of the major. */
+    createPlan: (body: { name?: string; copyFrom?: string; addProgram?: string }) => call<PlanResponse>({ method: "POST", path: "/api/plans", body }),
+    /** Rename a plan, or make it the main one. */
+    updatePlan: (id: string, body: { name?: string; primary?: true }) =>
+      call<PlanResponse>({ method: "PATCH", path: `/api/plans/${encodeURIComponent(id)}`, body }),
+    deletePlan: (id: string) => call<PlanResponse>({ method: "DELETE", path: `/api/plans/${encodeURIComponent(id)}` }),
     /** Adds a course to the saved plan in that term, only if the planner can place it there. */
     addToPlan: (courseCode: string, term: string) => call<PlanResponse>({ method: "POST", path: "/api/plan/add", body: { courseCode, term } }),
     /** Where a planned course could move, term by term, and what each move changes. Saves nothing. */

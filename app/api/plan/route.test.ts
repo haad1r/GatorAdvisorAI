@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+// Each case plans a whole degree against the real catalog, several times over; under a busy parallel run that can pass 5 s.
+vi.setConfig({ testTimeout: 30_000 })
 import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 import type { PlanRequest, PlanResponse, PlanView, WhatIfView } from "@/lib/api/types"
 
@@ -13,6 +16,9 @@ const validate = await import("./validate/route")
 const whatIf = await import("../what-if/route")
 const move = await import("./move/route")
 const programs = await import("../programs/route")
+const plansRoute = await import("../plans/route")
+const planById = await import("../plans/[id]/route")
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) }) as never
 
 const request: PlanRequest = { targetTerm: "Spring 2030", creditCap: 15, summer: false, locks: [] }
 const send = (handler: (r: Request) => Promise<Response>, body: unknown, method = "POST") =>
@@ -20,12 +26,19 @@ const send = (handler: (r: Request) => Promise<Response>, body: unknown, method 
 
 type Saved = { plan: Record<string, unknown> | null; courses: Record<string, unknown>[] }
 function student(saved: Saved = { plan: null, courses: [] }) {
+  // A plan inserted during the test is there for the reads after it.
+  let inserted: Record<string, unknown> | null = null
   return (q: Query): Result => {
     if (q.table === "profiles") return { data: { program_id: "ugeng-cps_bscs", catalog_year: "2026-2027", entry_term: "Fall 2026", expected_graduation: "Spring 2030" } }
     if (q.table === "plans") {
-      if (argsOf(q, "insert")) return { data: { id: "plan-1" } }
+      const insert = argsOf(q, "insert")
+      if (insert) {
+        inserted = { id: "00000000-0000-4000-8000-000000000001", name: "My plan", is_primary: true, extra_programs: [], version: 1, updated_at: "2026-11-30T00:00:00Z", ...(insert[0] as Record<string, unknown>) }
+        return { data: { id: inserted.id } }
+      }
       if (argsOf(q, "update")) return { data: { id: "plan-1" } }
-      return { data: saved.plan }
+      if (inserted) return { data: [inserted] }
+      return { data: saved.plan ? [{ name: "My plan", is_primary: true, extra_programs: [], ...saved.plan }] : [] }
     }
     if (q.table === "plan_courses") return { data: argsOf(q, "select") ? saved.courses : null }
     if (q.table === "coursework_records") return { data: null }
@@ -169,7 +182,7 @@ describe("plan routes", () => {
     })
     const rows = argsOf(wrote("upsert", "plan_courses")!, "upsert")![0] as { user_id: string; plan_id: string; course_code: string }[]
     expect(rows.length).toBeGreaterThan(10)
-    expect(rows.every((r) => r.user_id === "user_a" && r.plan_id === "plan-1" && /^[A-Z]{3}\d{4}[A-Z]?$/.test(r.course_code))).toBe(true)
+    expect(rows.every((r) => r.user_id === "user_a" && r.plan_id === "00000000-0000-4000-8000-000000000001" && /^[A-Z]{3}\d{4}[A-Z]?$/.test(r.course_code))).toBe(true)
     for (const q of database.queries.filter((q) => argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
   })
 
@@ -249,6 +262,29 @@ describe("plan routes", () => {
     expect(database.queries.some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update"))).toBe(false)
     expect((await send(move.POST, { ...request, courseCode: "nope" })).status).toBe(400)
     expect((await send(move.POST, { ...request, courseCode: "ABC1234" })).status).toBe(400)
+  })
+
+  it("makes a new plan tab that adds a second major, without touching the main plan", async () => {
+    const res = await send(plansRoute.POST, { addProgram: "uglas-sta_bs" })
+    expect(res.status).toBe(201)
+    const body = (await res.json()) as PlanResponse
+    expect(body.saved).toMatchObject({ name: "Computer Science + Statistics", request: { programs: ["uglas-sta_bs"] } })
+    expect(body.plan!.adds).toEqual([{ id: "uglas-sta_bs", name: "Statistics", kind: "major" }])
+    expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({ user_id: "user_a", extra_programs: ["uglas-sta_bs"] })
+    expect((await send(plansRoute.POST, { addProgram: "nope" })).status).toBe(400)
+  })
+
+  it("renames, picks the main plan and deletes by id, only for the signed-in student", async () => {
+    const id = "00000000-0000-4000-8000-000000000009"
+    const patch = (body: unknown, planId = id) => planById.PATCH(new Request("http://test/api/plans/x", { method: "PATCH", body: JSON.stringify(body) }), ctx(planId))
+    expect((await patch({ name: "Stats" }, "bad")).status).toBe(400)
+    expect((await patch({})).status).toBe(400)
+    expect((await patch({ name: "Stats" })).status).toBe(404)
+    expect((await planById.DELETE(new Request("http://test"), ctx(id))).status).toBe(404)
+    for (const q of database.queries.filter((q) => q.table === "plans" && argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
+    clerk.userId = null
+    expect((await patch({ name: "Stats" })).status).toBe(401)
+    expect((await send(plansRoute.POST, {})).status).toBe(401)
   })
 
   it("lists minors when asked, and majors by default", async () => {
