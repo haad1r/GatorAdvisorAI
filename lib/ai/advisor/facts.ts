@@ -6,7 +6,8 @@ import type { AdvisorStatus, CourseEligibility, DegreeAudit, PlanView, SourceRef
  * Grades, GPA values, names and record ids are left out.
  */
 
-export type Draft = { status: AdvisorStatus; text: string; sources?: SourceReference[] }
+/* `required`: the answer shows this fact even if the model doesn't pick it. */
+export type Draft = { status: AdvisorStatus; text: string; sources?: SourceReference[]; required?: true }
 
 /** Most facts one tool may add. */
 const MAX_PER_TOOL = 60
@@ -29,8 +30,9 @@ function cap(facts: Draft[]): Draft[] {
 }
 
 const LABEL = { met: "Met", in_progress: "In progress", not_met: "Not met", at_risk: "At risk", unknown: "Unknown" } as const
-const PRIORITY = ["not_met", "at_risk", "unknown", "in_progress", "met"]
-const byPriority = <T extends { status: string }>(list: T[]) => [...list].sort((a, b) => PRIORITY.indexOf(a.status) - PRIORITY.indexOf(b.status))
+const PRIORITY = ["not_met", "not_eligible", "at_risk", "unknown", "pending", "in_progress", "met", "eligible"]
+/** Problems before what's done. Statuses not listed (plain information) stay first. */
+export const byPriority = <T extends { status: string }>(list: T[]) => [...list].sort((a, b) => PRIORITY.indexOf(a.status) - PRIORITY.indexOf(b.status))
 
 export function auditFacts(audit: DegreeAudit): Draft[] {
   const { program, credits } = audit
@@ -88,7 +90,7 @@ const TAKEN = { passed: "passed", in_progress: "in progress", no_grade: "complet
 
 export function eligibilityFacts(code: string, e: CourseEligibility, sources: SourceReference[]): Draft[] {
   const taken = e.taken ? ` Your record shows ${code} as ${TAKEN[e.taken]}.` : ""
-  return cap([{ status: e.status, text: `${code} for ${e.term}: ${ELIGIBILITY[e.status]}. ${e.reasons.join(" ")}${taken} ${e.offering}`, sources }])
+  return cap([{ status: e.status, text: `${code} for ${e.term}: ${ELIGIBILITY[e.status]}. ${e.reasons.join(" ")}${taken} ${e.offering}`, sources, required: true }])
 }
 
 export function planFacts(plan: PlanView, saved: boolean): Draft[] {
