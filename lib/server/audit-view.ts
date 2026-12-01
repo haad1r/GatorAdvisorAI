@@ -7,10 +7,12 @@ import type { SourceReference as EngineSource, Term } from "@/lib/engines/schema
 import type { AppliedCourse, MilestoneResult } from "@/lib/engines/schemas/results"
 import type { StudentAudit, StudentTracking } from "@/lib/engines/schemas/student"
 import type { LeftOut } from "@/lib/server/academic-record"
+import { getEngine } from "@/lib/server/engine"
 import type {
   AuditStatus,
   CountedCourse,
   DegreeAudit,
+  GenEdProgress,
   GpaKind,
   RequirementResult,
   SourceReference,
@@ -79,6 +81,44 @@ export function termCredits(record: AcademicRecord): DegreeAudit["terms"] {
   return [...byTerm.entries()].sort(([, x], [, y]) => compareTerms(x.at, y.at)).map(([term, t]) => ({ term, passed: t.passed, inProgress: t.inProgress }))
 }
 
+const GEN_ED: [GenEdProgress["areas"][number]["area"], string][] = [
+  ["composition", "Composition"],
+  ["humanities", "Humanities"],
+  ["mathematics", "Mathematics"],
+  ["biological", "Biological Sciences"],
+  ["physical", "Physical Sciences"],
+  ["social", "Social and Behavioral Sciences"],
+  ["international", "International"],
+]
+const NO_CREDIT = new Set(["E", "F", "U", "W", "WF", "I", "NG"])
+
+/**
+ * Gen Ed credit by area, from the designation the catalog gives each course a
+ * student passed, is taking or registered for (transfer courses count by their
+ * UF code) and from exam credit. A course in two areas counts in both.
+ */
+export function genEdProgress(record: AcademicRecord, leftOut: LeftOut[]): GenEdProgress {
+  const { catalog } = getEngine()
+  const areas = new Map(GEN_ED.map(([area, label]) => [area, { area, label, credits: 0, inProgress: 0, courses: [] as string[] }]))
+  let writingWords = 0
+  const add = (courseId: string, credits: number, pending: boolean) => {
+    const course = catalog.courses[courseId]
+    if (!course) return
+    if (!pending) writingWords += course.writingWords ?? 0
+    for (const g of course.genEd) {
+      const a = areas.get(g as GenEdProgress["areas"][number]["area"])
+      if (!a) continue
+      if (pending) a.inProgress += credits
+      else a.credits += credits
+      a.courses.push(toDisplayCode(courseId))
+    }
+  }
+  for (const a of record.attempts) if (!(a.grade && NO_CREDIT.has(a.grade))) add(a.courseId, a.credits, a.status === "in_progress")
+  for (const e of record.examCredits) for (const id of e.courseIds) add(id, catalog.courses[id]?.creditsMin ?? 0, false)
+  for (const l of leftOut) if (l.reason.startsWith("Registered for")) add(l.courseCode.toLowerCase(), catalog.courses[l.courseCode.toLowerCase()]?.creditsMin ?? 0, true)
+  return { areas: [...areas.values()], writingWords, floridaAA: record.facts?.hasFloridaAA ?? false }
+}
+
 export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date): DegreeAudit {
   const program = audit.programs[0]
   const unknowns: DegreeAudit["unknowns"] = audit.unknowns
@@ -142,6 +182,7 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       .map((s) => ({ courseCode: s.courseId.toUpperCase(), requirementIds: s.countedIn.filter((c) => c.programId === program.programId).map((c) => c.requirementKey) }))
       .filter((s) => s.requirementIds.length > 1),
     unknowns,
+    genEd: genEdProgress(record, leftOut),
   }
 }
 

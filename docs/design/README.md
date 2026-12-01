@@ -106,8 +106,12 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Plan, desktop](screens/plan-1280.png) | ![Plan, phone](screens/plan-375.png) |
 
-- "No workable plan" is a main state with its blockers, not an error.
-- Terms are cards in a grid: one column on phones, two from `sm`, three from `xl`. Each course says why it's there and whether its offering is confirmed.
+- The answer comes first: "Graduate in Spring 2029", in the hero size, then one sentence (terms left, average load, room for a minor). When a plan doesn't fit, the same spot reads "Doesn't fit by …" with buttons that fix it, not an error.
+- Three settings, no Build or Save buttons: credits per term (a stepper, which moves the graduation term), summers (a switch; summers stay near 6 credits), and graduation ("As soon as possible" or a term). Every change saves on its own; "Saving…" and "Saved" show beside the headline.
+- Terms sit in school-year rows, fall, spring and summer side by side, with a thin load bar (blue, orange for summer). On phones they stack and only the next term is open; the rest fold to one line.
+- A course line is its code, title and credits. Small flags appear only for what a student wouldn't assume: an orange flag beside the credits for Critical Tracking (its deadline shows on hover, focus or tap), "Take with" a corequisite, "N later courses need this", and "You placed this here". Offering notes are left off; "How this plan was made" says it once.
+- Each course has a menu: Move (a dialog listing every term, which ones won't work and why, and what a move pushes back), Swap (for requirements with a choice), Remove (only courses the student added), and Why it's here.
+- "Things to know" groups the checks in plain-language disclosures; problems start open, background starts closed.
 
 ### Schedule
 

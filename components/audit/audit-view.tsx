@@ -115,7 +115,10 @@ export function AuditView() {
               <TrackingList tracking={tracking.state.data} filter={filter} />
             )
           ) : (
-            <RequirementList audit={data} category={tab} filter={filter} />
+            <>
+              {tab === "gen_ed" && <GenEdSection genEd={data.genEd} />}
+              <RequirementList audit={data} category={tab} filter={filter} />
+            </>
           )}
         </div>
       </section>
@@ -170,8 +173,8 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
         </p>
         {credits.notCounted > 0 && (
           <p className="max-w-prose text-sm text-muted-foreground">
-            You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by any requirement below, such as extra
-            transfer, exam or elective credit.
+            You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by any requirement below. Many of them
+            still count toward UF Gen Ed (see the Gen Ed tab) or toward your degree&apos;s total credits as electives.
           </p>
         )}
       </div>
@@ -394,3 +397,57 @@ function MilestoneCard({ milestone: m, next }: { milestone: TrackingMilestone; n
 
 /* Shown on /preview. */
 export { RequirementCard, Sources }
+
+/**
+ * UF Gen Ed credit by area, from each course's catalog designation. The
+ * program's requirements check only some areas, and UF's own per-area totals
+ * aren't in our data yet, so this shows what counts where without a verdict.
+ */
+function GenEdSection({ genEd }: { genEd: DegreeAudit["genEd"] }) {
+  return (
+    <section aria-labelledby="gen-ed-progress" className="mb-6 flex flex-col gap-3">
+      <h3 id="gen-ed-progress" className="text-base font-semibold">
+        UF Gen Ed credit on your record
+      </h3>
+      {genEd.floridaAA ? (
+        <p className="text-sm">Your Florida AA meets UF&apos;s General Education requirement.</p>
+      ) : (
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Where your courses count, by the Gen Ed area the catalog gives each one, including transfer and exam credit. How many
+          credits UF requires in each area isn&apos;t checked here yet; your advisor or the catalog&apos;s General Education page has the totals.
+        </p>
+      )}
+      <table className="w-full max-w-2xl text-sm">
+        <caption className="sr-only">Gen Ed credit by area</caption>
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground">
+            <th scope="col" className="py-2 pr-4 font-medium">
+              Area
+            </th>
+            <th scope="col" className="py-2 pr-4 font-medium">
+              Credits
+            </th>
+            <th scope="col" className="py-2 font-medium">
+              Courses
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {genEd.areas.map((a) => (
+            <tr key={a.area} className="border-b border-border/70 align-top">
+              <th scope="row" className="py-2 pr-4 font-medium">
+                {a.label}
+              </th>
+              <td className="py-2 pr-4 tabular-nums">
+                {a.credits}
+                {a.inProgress > 0 && <span className="text-muted-foreground"> + {a.inProgress} in progress</span>}
+              </td>
+              <td className="py-2 text-muted-foreground">{a.courses.length ? a.courses.join(", ") : "None yet"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-sm text-muted-foreground">Writing requirement words so far: {genEd.writingWords.toLocaleString()}.</p>
+    </section>
+  )
+}

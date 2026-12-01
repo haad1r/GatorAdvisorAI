@@ -17,7 +17,6 @@ for (const theme of ["light", "dark"] as const) {
 
 // axe only sees the resting state, so the two hover fills that were under 4.5:1 are checked on their own.
 for (const [theme, path, name] of [
-  ["dark", "/plan", "Build my plan"],
   ["light", "/settings", "Delete account"],
 ] as const) {
   test(`${name} keeps its contrast on hover (${theme})`, async ({ page, isMobile }) => {

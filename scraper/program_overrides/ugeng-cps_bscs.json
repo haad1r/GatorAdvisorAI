@@ -1,5 +1,5 @@
 {
-  "reason": "CPS BSCS, reviewed by hand 2026-07-06 against https://catalog.ufl.edu/UGRD/colleges-schools/UGENG/CPS_BSCS/. The Interdisciplinary Electives options (A: formal minor / B: concentration outside CISE / C: arranged with a department) are prose outside the requirement table, so the parser correctly emits an empty chooser and flags an error; this override records the requirement as an advisory placeholder and publishes the program. Calibration vs the hand-curated requirements.csv: tests/calibrate_cps.py (9/9 groups, 100%). [Ported from UF Planner, whose reviewer checked the 2025-2026 page. 2026-10-12: this parse of the 2026-2027 page lists exactly the requirement courses that reviewer accepted, so the review carries over.]",
+  "reason": "CPS BSCS, reviewed by hand 2026-07-06 against https://catalog.ufl.edu/UGRD/colleges-schools/UGENG/CPS_BSCS/. The Interdisciplinary Electives options (A: formal minor / B: concentration outside CISE / C: arranged with a department) are prose outside the requirement table, so the parser correctly emits an empty chooser and flags an error; this override records the requirement as an advisory placeholder and publishes the program. Calibration vs the hand-curated requirements.csv: tests/calibrate_cps.py (9/9 groups, 100%). [Ported from UF Planner, whose reviewer checked the 2025-2026 page. 2026-10-12: this parse of the 2026-2027 page lists exactly the requirement courses that reviewer accepted, so the review carries over.] [2026-11-30: Major Electives is worded \"Any 4000-level or higher CISE course, beyond the Core Requirements\" with \"CISE Technical Electives (14 credits minimum)\"; the parser kept only the 9 courses printed as examples, so plans picked every one of them, 0-1 credit research and co-op courses included. The pool is now those 9 plus every CAP/CDA/CEN/CIS/CNT/COP/COT course at 4000+ not in the core, with a 14-credit CISE count rule. Taken from the scraped page text in qa.csv; catalog.ufl.edu was down, so re-stamp when it's back.]",
   "reviewed": {
     "date": "2026-10-12",
     "catalog_year": "2026-2027",
@@ -15,6 +15,132 @@
           "14 credits via one option: (A) courses toward a formal minor; (B) a 3000+ concentration outside CISE, prearranged with a CISE advisor; (C) arranged with a department that offers no formal minor (CISE approval required)"
         ]
       }
+    },
+    "major-electives": {
+      "logic": {
+        "from": [
+          "cis4905",
+          "cis4930",
+          "cis4940",
+          "cis4949",
+          "egn4912",
+          "egn4951",
+          "ein3354",
+          "eel3701c",
+          "eel4744c",
+          "cap4053",
+          "cap4112",
+          "cap4136",
+          "cap4174",
+          "cap4410",
+          "cap4613",
+          "cap4621",
+          "cap4641",
+          "cap4730",
+          "cap4770",
+          "cap4773",
+          "cap4792c",
+          "cda4102",
+          "cda4324c",
+          "cda4630",
+          "cen4072",
+          "cen4721",
+          "cen4722",
+          "cen4725",
+          "cen4730",
+          "cen4907c",
+          "cen4908c",
+          "cen4914",
+          "cis4204",
+          "cis4213",
+          "cis4360",
+          "cis4362",
+          "cis4715",
+          "cis4912c",
+          "cis4913c",
+          "cis4956",
+          "cnt4520",
+          "cnt4731",
+          "cop4331",
+          "cop4554",
+          "cop4620",
+          "cop4720",
+          "cot4501"
+        ],
+        "credits": 18.0,
+        "placeholders": [
+          "CISE Technical Electives (14 credits minimum)",
+          "Any 4000-level or higher CISE course, beyond the Core Requirements"
+        ]
+      },
+      "eligible_course_ids": [
+        "cis4905",
+        "cis4930",
+        "cis4940",
+        "cis4949",
+        "egn4912",
+        "egn4951",
+        "ein3354",
+        "eel3701c",
+        "eel4744c",
+        "cap4053",
+        "cap4112",
+        "cap4136",
+        "cap4174",
+        "cap4410",
+        "cap4613",
+        "cap4621",
+        "cap4641",
+        "cap4730",
+        "cap4770",
+        "cap4773",
+        "cap4792c",
+        "cda4102",
+        "cda4324c",
+        "cda4630",
+        "cen4072",
+        "cen4721",
+        "cen4722",
+        "cen4725",
+        "cen4730",
+        "cen4907c",
+        "cen4908c",
+        "cen4914",
+        "cis4204",
+        "cis4213",
+        "cis4360",
+        "cis4362",
+        "cis4715",
+        "cis4912c",
+        "cis4913c",
+        "cis4956",
+        "cnt4520",
+        "cnt4731",
+        "cop4331",
+        "cop4554",
+        "cop4620",
+        "cop4720",
+        "cot4501"
+      ]
     }
+  },
+  "count_rules": {
+    "major-electives": [
+      {
+        "at_least": 14,
+        "unit": "credits",
+        "prefixes": [
+          "cap",
+          "cda",
+          "cen",
+          "cis",
+          "cnt",
+          "cop",
+          "cot"
+        ],
+        "min_level": 4000,
+        "text": "CISE Technical Electives (14 credits minimum)"
+      }
+    ]
   }
 }

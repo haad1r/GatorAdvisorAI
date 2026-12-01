@@ -35,16 +35,18 @@ import {
 import { auditFixture, trackingFixture } from "./audit-fixtures"
 import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
-import { mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
+import { minorsFixture, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
+
+type MockPlan = { id: string; name: string; primary: boolean; version: number; request: PlanRequest }
 
 type Store = {
   profile: Profile
   coursework: Coursework
   survey: SurveySubmission | null
-  plan: { version: number; request: PlanRequest } | null
+  plans: MockPlan[]
   dismissed: Set<string>
   conversations: (Conversation & { messages: ChatMessage[] })[]
   /** Seeded on first use (the fixture loads lazily). */
@@ -58,7 +60,7 @@ function freshStore(): Store {
     profile: profileFixture,
     coursework: courseworkFixture,
     survey: surveyFixture,
-    plan: null,
+    plans: [],
     dismissed: new Set<string>(),
     conversations: [],
     schedules: null,
@@ -95,6 +97,35 @@ function invalid(fieldErrors: FieldErrors): ApiResult<never> {
 /** Path params (":id") arrive in query. Handlers may be async (e.g. lazy-loaded fixtures). */
 type Handler = (body: unknown, query: URLSearchParams) => ApiResult<unknown> | Promise<ApiResult<unknown>>
 
+const mainPlan = () => store.plans.find((p) => p.primary) ?? store.plans.at(-1)
+let planCounter = 0
+const mockPlanId = () => `00000000-0000-4000-8000-${String(++planCounter).padStart(12, "0")}`
+
+function mockPlanResponse(id: string | null) {
+  const plan = (id && store.plans.find((p) => p.id === id)) || mainPlan()
+  return {
+    plans: store.plans.map((p) => ({ id: p.id, name: p.name, primary: p.primary, adds: mockPlan(p.request).adds.map((a) => a.name) })),
+    saved: plan ? { id: plan.id, name: plan.name, version: plan.version, savedAt: "2026-11-29T12:00:00Z", request: plan.request, stale: false } : null,
+    plan: plan ? mockPlan(plan.request) : null,
+    defaults: planDefaults,
+    termOptions: planTermOptions,
+  }
+}
+
+/** Saves into a plan, or makes the first one; a version mismatch is a stale write. */
+function savePlanMock(id: string | undefined, version: number, request: PlanRequest): { id: string } | { error: { code: "STALE_WRITE"; message: string } } {
+  const plan = id ? store.plans.find((p) => p.id === id) : undefined
+  if ((plan?.version ?? 0) !== version) return { error: { code: "STALE_WRITE", message: "Your plan was changed somewhere else." } }
+  if (plan) {
+    plan.version = version + 1
+    plan.request = structuredClone(request)
+    return { id: plan.id }
+  }
+  const created: MockPlan = { id: mockPlanId(), name: "My plan", primary: store.plans.length === 0, version: 1, request: structuredClone(request) }
+  store.plans.push(created)
+  return { id: created.id }
+}
+
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
@@ -128,7 +159,7 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/profile": () => ok(store.profile),
 
-  "GET /api/programs": () => ok(programsFixture),
+  "GET /api/programs": (_body, query) => ok(query.get("kind") === "minor" ? minorsFixture : programsFixture),
 
   "PUT /api/profile": (body) => {
     const profile = body as Profile
@@ -156,7 +187,7 @@ export const routes: Record<string, Handler> = {
       profile: structuredClone(emptyProfile),
       coursework: { ...emptyCoursework(), version: store.coursework.version + 1 },
       survey: null,
-      plan: null,
+      plans: [],
       dismissed: new Set(),
       conversations: [],
       schedules: [],
@@ -232,13 +263,7 @@ export const routes: Record<string, Handler> = {
     return ok({ question, answer })
   },
 
-  "GET /api/plan": () =>
-    ok({
-      saved: store.plan ? { version: store.plan.version, savedAt: "2026-11-29T12:00:00Z", request: store.plan.request, stale: false } : null,
-      plan: store.plan ? mockPlan(store.plan.request) : null,
-      defaults: planDefaults,
-      termOptions: planTermOptions,
-    }),
+  "GET /api/plan": (_body, query) => ok(mockPlanResponse(query.get("id"))),
 
   "POST /api/plan/generate": (body) => {
     const errors = validatePlanRequest(body as PlanRequest)
@@ -247,21 +272,63 @@ export const routes: Record<string, Handler> = {
 
   "POST /api/plan/add": (body) => {
     const { courseCode, term } = body as { courseCode: string; term: string }
-    const base = store.plan?.request ?? planDefaults
+    const main = mainPlan()
+    const base = main?.request ?? planDefaults
     const request = { ...base, locks: [...base.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] }
     const errors = validatePlanRequest(request)
     if (hasErrors(errors)) return fail({ code: "VALIDATION_ERROR", message: errors.locks?.[0] ?? "That can't be added to your plan.", fieldErrors: errors })
-    store.plan = { version: (store.plan?.version ?? 0) + 1, request }
-    return routes["GET /api/plan"](undefined, new URLSearchParams())
+    const saved = savePlanMock(main?.id, main?.version ?? 0, request)
+    return "error" in saved ? fail(saved.error) : ok(mockPlanResponse(saved.id))
   },
 
   "PUT /api/plan": (body) => {
-    const { version, ...request } = body as PlanRequest & { version: number }
-    if (version !== (store.plan?.version ?? 0)) return fail({ code: "STALE_WRITE", message: "Your plan was changed somewhere else." })
+    const { version, id, ...request } = body as PlanRequest & { version: number; id?: string }
     const errors = validatePlanRequest(request)
     if (hasErrors(errors)) return invalid(errors)
-    store.plan = { version: version + 1, request: structuredClone(request) }
-    return routes["GET /api/plan"](undefined, new URLSearchParams())
+    const saved = savePlanMock(id ?? mainPlan()?.id, version, request)
+    return "error" in saved ? fail(saved.error) : ok(mockPlanResponse(saved.id))
+  },
+
+  "POST /api/plans": (body) => {
+    const { name, copyFrom, addProgram } = (body ?? {}) as { name?: string; copyFrom?: string; addProgram?: string }
+    if (store.plans.length >= 5) return fail({ code: "VALIDATION_ERROR", message: "You can keep up to 5 plans. Delete one first." })
+    const source = store.plans.find((p) => p.id === copyFrom) ?? mainPlan()
+    const base = source?.request ?? planDefaults
+    const programs = [...new Set([...(base.programs ?? []), ...(addProgram ? [addProgram] : [])])]
+    const added = addProgram ? (minorsFixture.programs.find((p) => p.id === addProgram) ?? programsFixture.programs.find((p) => p.id === addProgram))?.name : null
+    const plan: MockPlan = {
+      id: mockPlanId(),
+      name: name?.trim() || (added ? `Computer Science + ${added}` : "New plan"),
+      primary: store.plans.length === 0,
+      version: 1,
+      request: structuredClone({ ...base, programs }),
+    }
+    store.plans.push(plan)
+    return ok(mockPlanResponse(plan.id))
+  },
+
+  "PATCH /api/plans/:id": (body, query) => {
+    const plan = store.plans.find((p) => p.id === query.get("id"))
+    if (!plan) return fail({ code: "NOT_FOUND", message: "That plan doesn't exist anymore." })
+    const { name, primary } = (body ?? {}) as { name?: string; primary?: boolean }
+    if (name !== undefined) plan.name = name.trim().slice(0, 60) || "My plan"
+    if (primary) for (const p of store.plans) p.primary = p.id === plan.id
+    return ok(mockPlanResponse(plan.id))
+  },
+
+  "DELETE /api/plans/:id": (_body, query) => {
+    const plan = store.plans.find((p) => p.id === query.get("id"))
+    if (!plan) return fail({ code: "NOT_FOUND", message: "That plan doesn't exist anymore." })
+    if (store.plans.length === 1) return fail({ code: "VALIDATION_ERROR", message: "This is your only plan, so it can't be deleted." })
+    store.plans = store.plans.filter((p) => p.id !== plan.id)
+    if (plan.primary) store.plans[0].primary = true
+    return ok(mockPlanResponse(null))
+  },
+
+  "POST /api/plan/move": (body) => {
+    const { courseCode, ...request } = body as PlanRequest & { courseCode: string }
+    const errors = validatePlanRequest(request)
+    return hasErrors(errors) ? invalid(errors) : ok(mockMoveOptions(request, courseCode))
   },
 
   "POST /api/what-if": (body) => ok(mockWhatIf(body as WhatIfRequest)),

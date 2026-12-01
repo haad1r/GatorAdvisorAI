@@ -66,6 +66,17 @@ describe("toDegreeAudit", () => {
   })
 })
 
+describe("Gen Ed progress", () => {
+  it("counts transfer credit by its UF course's Gen Ed area, with in-progress work apart", () => {
+    const math = audit.genEd.areas.find((a) => a.area === "mathematics")!
+    expect(math.credits).toBe(5)
+    expect(math.courses).toContain("MAC 2311")
+    expect(audit.genEd.areas.map((a) => a.area)).toEqual(["composition", "humanities", "mathematics", "biological", "physical", "social", "international"])
+    expect(audit.genEd.floridaAA).toBe(true)
+    expect(audit.genEd.writingWords).toBeGreaterThan(0)
+  })
+})
+
 describe("toTrackingView", () => {
   it("uses the four words and says when each milestone is due", () => {
     expect(tracking.milestones.length).toBeGreaterThan(5)

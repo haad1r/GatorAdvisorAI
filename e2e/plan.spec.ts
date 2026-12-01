@@ -1,40 +1,204 @@
-import { expect, test } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+import { expect, test, type Page } from "@playwright/test"
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/plan?mock=off")
+  await expect(saved(page)).toBeVisible()
 })
 
-test("building a plan shows terms, and a short deadline says why there is no workable plan", async ({ page }) => {
-  await expect(page.getByText("No plan yet")).toBeVisible()
-  await page.getByRole("button", { name: "Build my plan" }).click()
-  await expect(page.getByRole("heading", { name: "Your terms" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Not included in any plan" })).toBeVisible()
+const saved = (page: Page) => page.getByText("Saved", { exact: true })
+const headline = (page: Page) => page.getByRole("heading", { level: 2, name: /^(Graduate in|Doesn't fit by) / })
+const term = (page: Page, name: string) => page.locator("ol > li > ul > li", { has: page.getByRole("heading", { level: 4, name }) })
+const graduate = (page: Page) => page.getByLabel("Graduate", { exact: true })
 
-  await page.getByLabel("Graduate by").selectOption("Spring 2027")
-  await expect(page.getByText("Choices changed: update the plan")).toBeVisible()
-  await page.getByRole("button", { name: "Update plan" }).click()
-  await expect(page.getByRole("heading", { name: "No workable plan with these choices" })).toBeVisible()
+/** On phones later terms are folded; open one before using what's inside it. */
+async function open(page: Page, name: string) {
+  const toggle = term(page, name).getByRole("button", { name, exact: true })
+  if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click()
+}
+const creditsIn = async (page: Page, name: string) => Number((await term(page, name).getByText(/^\d+ credits$/).first().textContent())!.split(" ")[0])
+
+async function courseMenu(page: Page, code: string, item: string, inTerm?: string) {
+  if (inTerm) await open(page, inTerm)
+  await page.getByRole("button", { name: `Change ${code}` }).click()
+  await page.getByRole("menuitem", { name: item }).click()
+}
+
+test("a first visit builds and saves a plan that graduates as soon as the load allows", async ({ page }) => {
+  await expect(headline(page)).toHaveText(/^Graduate in (Spring|Fall) \d{4}$/)
+  await expect(graduate(page)).toHaveValue("earliest")
+  await expect(page.getByText(/more fall or spring terms at about \d+ credits each/)).toBeVisible()
 })
 
-test("locking a course keeps it, and the plan saves", async ({ page }) => {
-  await page.getByRole("button", { name: "Build my plan" }).click()
-  await page.getByRole("button", { name: "Lock COP 3530 to Spring 2027" }).click()
-  await expect(page.getByRole("button", { name: /Unlock COP 3530 \(Spring 2027\)/ })).toBeVisible()
-  await page.getByRole("button", { name: "Save plan" }).click()
-  await expect(page.getByRole("button", { name: "Save plan" })).toBeDisabled()
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+test("a Critical Tracking course has a flag by its credits that explains itself on focus", async ({ page }) => {
+  const flag = page.getByRole("img", { name: "Critical Tracking: finish by Fall 2027" })
+  await flag.focus()
+  await expect(flag).toBeFocused()
+  await expect(flag.getByText("Critical Tracking: finish by Fall 2027")).toBeVisible()
 })
 
-test("comparing another major shows both sides without changing the plan", async ({ page }) => {
-  await page.getByLabel("Major to compare").selectOption("uglas-soc_ba")
-  await page.getByRole("button", { name: "Compare" }).click()
-  await expect(page.getByRole("heading", { name: "Courses the new plan adds" })).toBeVisible()
-  await expect(page.getByText("credits still needed unknown")).toBeVisible()
-  await expect(page.getByText("No plan yet")).toBeVisible()
+test("fewer credits per term moves graduation later, and terms stay even", async ({ page }) => {
+  const before = await headline(page).textContent()
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Fewer credits per term" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(headline(page)).not.toHaveText(before!)
+  for (const name of ["Spring 2027", "Fall 2027", "Spring 2028"]) expect(await creditsIn(page, name)).toBeLessThanOrEqual(12)
 })
 
-test("a plan fits a phone screen", async ({ page }) => {
-  await page.getByRole("button", { name: "Build my plan" }).click()
-  await expect(page.getByRole("heading", { name: "Your terms" })).toBeVisible()
+test("summer classes stay light, about 6 credits", async ({ page }) => {
+  await page.getByRole("switch", { name: /Take summer classes/ }).click()
+  await expect(term(page, "Summer 2027")).toBeVisible()
+  await expect(saved(page)).toBeVisible()
+  expect(await creditsIn(page, "Summer 2027")).toBeLessThanOrEqual(6)
+})
+
+test("moving a course says which terms work and what a move pushes back", async ({ page }) => {
+  await courseMenu(page, "COP 3530", "Move to another term…", "Fall 2027")
+  const dialog = page.getByRole("dialog", { name: "Move COP 3530" })
+  await expect(dialog.getByText(/later courses in your plan need COP 3530 first/)).toBeVisible()
+  await expect(dialog.getByRole("button", { name: /^Spring 2027 Its prerequisites won't be done by then/ })).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: /Fall 2028 Critical Tracking needs it done by Spring 2028/ })).toBeDisabled()
+  await dialog.getByRole("button", { name: /^Spring 2028 / }).click()
+  await expect(dialog).toBeHidden()
+  await expect(saved(page)).toBeVisible()
+  await open(page, "Spring 2028")
+  await expect(term(page, "Spring 2028").getByText("You placed this here")).toBeVisible()
+
+  await courseMenu(page, "COP 3530", "Let the planner place it")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByText("You placed this here")).toHaveCount(0)
+})
+
+test("a course with a choice can be swapped for another that fills the same requirement", async ({ page }) => {
+  await courseMenu(page, "ENC 3246", "Swap for another course…", "Fall 2027")
+  await page.getByRole("dialog", { name: "Swap ENC 3246" }).getByRole("button", { name: /ENC 2210/ }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("link", { name: "ENC 2210" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "ENC 3246" })).toHaveCount(0)
+})
+
+test("required courses can't be removed; a course you add is checked first and can be removed", async ({ page }) => {
+  await open(page, "Fall 2027")
+  await page.getByRole("button", { name: "Change COP 3530" }).click()
+  await expect(page.getByRole("menuitem", { name: "Move to another term…" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Remove from plan" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  await open(page, "Spring 2028")
+  await page.getByRole("button", { name: "Add a course to Spring 2028" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add a course to Spring 2028" })
+  await dialog.getByLabel("Course code or title").fill("COP4600")
+  await dialog.getByRole("button", { name: "Search" }).click()
+  await dialog.getByRole("button", { name: /COP 4600/ }).click()
+  await expect(dialog.getByText(/COP 4600 is already in/)).toBeVisible()
+
+  await dialog.getByLabel("Course code or title").fill("COP3275")
+  await dialog.getByRole("button", { name: "Search" }).click()
+  await dialog.getByRole("button", { name: /COP 3275/ }).click()
+  await expect(dialog).toBeHidden()
+  await expect(saved(page)).toBeVisible()
+  await expect(term(page, "Spring 2028").getByText("You added this")).toBeVisible()
+
+  await courseMenu(page, "COP 3275", "Remove from plan")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("link", { name: "COP 3275" })).toHaveCount(0)
+})
+
+test("an elective can be removed: another course fills its requirement, and it can be put back", async ({ page }) => {
+  await open(page, "Fall 2028")
+  await expect(term(page, "Fall 2028").getByText("Technical electives")).toBeVisible()
+  await courseMenu(page, "CAP 4630", "Remove from plan")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("link", { name: "CAP 4630" })).toHaveCount(0)
+  await open(page, "Fall 2028")
+  await expect(page.getByRole("link", { name: "CAP 4770" })).toBeVisible()
+  await page.getByRole("button", { name: "Put back CAP 4630" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Courses you removed" })).toHaveCount(0)
+})
+
+test("a course can be chosen for credits described in words, and takes their place", async ({ page }) => {
+  await open(page, "Spring 2029")
+  const spring = term(page, "Spring 2029")
+  const before = Number((await spring.getByText(/^\d+ credits to choose$/).textContent())!.split(" ")[0])
+  await spring.getByRole("button", { name: "Choose a course for Interdisciplinary electives in Spring 2029" }).click()
+  const dialog = page.getByRole("dialog", { name: "Choose a course for Interdisciplinary electives" })
+  await dialog.getByLabel("Course code or title").fill("COP3275")
+  await dialog.getByRole("button", { name: "Search" }).click()
+  await dialog.getByRole("button", { name: /COP 3275/ }).click()
+  await expect(saved(page)).toBeVisible()
+  await open(page, "Spring 2029")
+  await expect(spring.getByRole("link", { name: "COP 3275" })).toBeVisible()
+  // The 3 credits it takes come off the hours to choose, wherever they sit.
+  const left = await page.getByText(/^\d+ credits to choose$/).allTextContents()
+  expect(left.reduce((n, t) => n + Number(t.split(" ")[0]), 0)).toBeLessThan(before + 9)
+})
+
+test("a minor becomes its own plan tab; tabs can be switched, renamed and deleted", async ({ page }) => {
+  await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
+  await page.getByRole("button", { name: "Check" }).click()
+  await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
+  const tabs = page.getByRole("tablist", { name: "Your plans" })
+  await expect(tabs.getByRole("tab", { name: "Computer Science + Mathematics", selected: true })).toBeVisible()
+  await expect(page.getByText(/This plan adds\s+Mathematics \(minor\)\s+to your major\./)).toBeVisible()
+
+  await tabs.getByRole("tab", { name: /My plan/ }).click()
+  await expect(tabs.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await expect(page.getByText(/This plan adds/)).toHaveCount(0)
+
+  await tabs.getByRole("tab", { name: "Computer Science + Mathematics" }).click()
+  await page.getByRole("button", { name: "Change the plan Computer Science + Mathematics" }).click()
+  await page.getByRole("menuitem", { name: "Rename…" }).click()
+  await page.getByLabel("Name", { exact: true }).fill("Math minor")
+  await page.getByRole("button", { name: "Save name" }).click()
+  await expect(tabs.getByRole("tab", { name: "Math minor", selected: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Change the plan Math minor" }).click()
+  await page.getByRole("menuitem", { name: "Delete this plan" }).click()
+  await expect(tabs.getByRole("tab")).toHaveCount(1)
+})
+
+test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {
+  await graduate(page).selectOption("Spring 2028")
+  await expect(headline(page)).toHaveText("Doesn't fit by Spring 2028")
+  await expect(page.getByText("What doesn't fit")).toBeVisible()
+  await page.getByRole("button", { name: /^Graduate in .+ instead$/ }).click()
+  await expect(headline(page)).toHaveText(/^Graduate in /)
+})
+
+test("things to know are grouped: background starts closed", async ({ page }) => {
+  const how = page.locator("details", { hasText: "How this plan was made" })
+  await expect(how).not.toHaveAttribute("open")
+  await how.locator("summary").click()
+  await expect(how.getByText(/Not covered: Class times, seats/)).toBeVisible()
+})
+
+test("a minor's fit is checked against this plan's load and graduation term", async ({ page }) => {
+  await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
+  await page.getByRole("button", { name: "Check" }).click()
+  const result = page.getByRole("status").filter({ hasText: "Mathematics minor" })
+  await expect(result).toContainText(/A Mathematics minor (fits|doesn't fit) by (Spring|Fall) \d{4}\./)
+  await expect(result).toContainText(/It adds \d+ credits to your plan, and you have room for \d+ at 15 a term\./)
+  await expect(result).toContainText(/\d+ of its credits also count as your interdisciplinary electives, so they aren't planned twice\./)
+})
+
+test("the plan's primary button keeps its contrast on hover in dark mode", async ({ page, isMobile }) => {
+  test.skip(isMobile, "touch has no hover")
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
+  await graduate(page).selectOption("Spring 2028")
+  const fix = page.getByRole("button", { name: /^Graduate in .+ instead$/ })
+  await fix.hover()
+  await page.waitForTimeout(300)
+  const { violations } = await new AxeBuilder({ page }).include("main").withRules(["color-contrast"]).analyze()
+  expect(violations).toEqual([])
+})
+
+test("a plan fits a phone screen, with later terms folded", async ({ page, isMobile }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  test.skip(!isMobile, "terms fold only on phones")
+  const later = page.getByRole("button", { name: "Spring 2028", exact: true })
+  await expect(later).toHaveAttribute("aria-expanded", "false")
+  await later.click()
+  await expect(later).toHaveAttribute("aria-expanded", "true")
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "CIS 4301" })).toBeVisible()
 })

@@ -156,13 +156,43 @@ export type ImportPreview = {
 /* Plan and What-if (#21 /plan): the engine's planner results, ready to show. */
 
 export type PlanRequest = {
-  /** Last planned term, "Spring 2029". */
+  /** Last planned term, "Spring 2029". With targetMode "earliest" it's only the fallback when nothing fits. */
   targetTerm: string
-  /** Credits per fall or spring term, 1-18. */
+  /** earliest: graduate as soon as the load allows. chosen: graduate in targetTerm, with lighter terms when there's time. Default chosen. */
+  targetMode?: "earliest" | "chosen"
+  /** Most credits per fall or spring term, 6-18. Loads are spread evenly up to it; summers stay near 6, never over 12. */
   creditCap: number
   summer: boolean
-  /** Courses the student pinned to a term. They survive regeneration. */
-  locks: { courseCode: string; term: string }[]
+  /**
+   * Courses the student pinned to a term. They survive regeneration.
+   * forHours: the requirement whose "to choose" credits this course fills ("ugeng-cps_bscs/interdisciplinary-electives").
+   */
+  locks: { courseCode: string; term: string; forHours?: string }[]
+  /** Courses to pick first where a requirement offers a choice (a swap). */
+  prefer?: string[]
+  /** Electives the student removed: the planner picks another option for the same requirement instead. */
+  avoid?: string[]
+  /** Programs this plan adds on top of the declared major (a second major or a minor), by id. At most 3. */
+  programs?: string[]
+}
+
+/** One of the student's plans, for the tabs. */
+export type PlanTab = {
+  id: string
+  name: string
+  /** The plan the dashboard and "Add to plan" use. */
+  primary: boolean
+  /** Names of the programs it adds on top of the major. */
+  adds: string[]
+}
+
+/** One thing to check about a plan, with the engine's reason code so the page can group it. */
+export type PlanCheckItem = {
+  code: string
+  severity: "error" | "warning" | "info"
+  message: string
+  term: string | null
+  courseCodes: string[]
 }
 
 export type PlanWhy = "requirement" | "prerequisite" | "corequisite" | "tracking" | "locked" | "placeholder"
@@ -184,9 +214,33 @@ export type PlanCourse = {
   /** The Critical Tracking term it must be done by. */
   deadline: string | null
   notes: string[]
+  /** Later courses in this plan that need it first, directly or through others. */
+  unlocks: number
+  /** Other courses that can fill the same requirement, for a swap. Empty when it's the only one. */
+  options: { courseCode: string; title: string | null }[]
+  /** Corequisites planned in the same term. */
+  takeWith: string[]
+  /** The student added it and no requirement needs it, so it can be removed. */
+  removable: boolean
+  /** An elective the planner chose: removing it makes the planner pick another option for the same requirement. */
+  replaceable: boolean
+  /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
+  requirement: string | null
+  /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
+  registered: boolean
+  /** For credits to choose: the requirement they belong to, for "Choose a course". For a chosen course: the requirement it fills. */
+  hoursFor: string | null
 }
 
-export type PlanTerm = { term: string; credits: number; creditCap: number; courses: PlanCourse[] }
+/** A term already taken or under way, from the student's record. */
+export type PlanHistoryTerm = {
+  term: string
+  status: "done" | "now"
+  credits: number
+  courses: { courseCode: string; title: string | null; credits: number; grade: string | null; transfer: boolean }[]
+}
+
+export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }
 
 export type PlanView = {
   /** infeasible: no plan meets every requirement under these choices; see blockers. */
@@ -204,11 +258,53 @@ export type PlanView = {
   /** What no plan here covers, so it never looks more complete than it is. */
   notIncluded: string[]
   credits: { planned: number; earned: number; inProgress: number }
+  targetMode: "earliest" | "chosen"
+  /** Most credits per fall or spring term the plan was built with. */
+  load: number
+  /** Earliest graduation at this load; null when no term in the next eight years works. */
+  earliestTerm: string | null
+  /** Ways to make an infeasible plan fit; null when it fits. */
+  suggestions: { earliestTerm: string | null; loadForTarget: number | null; summer: boolean } | null
+  /** Credits still free in fall and spring terms at this load, for electives or a minor. */
+  room: number
+  /** Everything worth checking, with codes, for grouping. Includes the blockers, issues and assumptions above. */
+  checks: PlanCheckItem[]
+  /**
+   * Credits of hours the major describes in words (CS's interdisciplinary
+   * electives) that a minor's or second major's own courses fill instead, so
+   * they aren't planned twice. needsApproval: only with an advisor's OK (a
+   * second major used as the "concentration" route).
+   */
+  shared: { credits: number; requirement: string; needsApproval: boolean } | null
+  /** Terms from the student's first UF term through the current one, oldest first. */
+  history: PlanHistoryTerm[]
+  /** Transfer, dual enrollment and exam credit from before the first UF term. */
+  earlier: { credits: number; courses: number } | null
+  /** Programs this plan adds on top of the major. */
+  adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
+}
+
+/** One place a course could move to, and what that would change. */
+export type PlanMoveOption = {
+  term: string
+  /** Where it is now. */
+  current: boolean
+  ok: boolean
+  /** Why it can't go there. */
+  reason: string | null
+  /** Graduation with the course there; null when it doesn't fit. */
+  graduation: string | null
+  /** Other courses that would move to a later term. */
+  delayed: number
 }
 
 export type PlanResponse = {
+  /** Every plan the student has, oldest first. Empty until the first one is saved. */
+  plans: PlanTab[]
   /** The student's saved choices, or null when nothing is saved. */
   saved: {
+    id: string
+    name: string
     version: number
     savedAt: string
     request: PlanRequest
@@ -234,10 +330,14 @@ export type ProgramOutlook = {
   requirements: { met: number; inProgress: number; notMet: number; unknown: number }
 }
 
-export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string }
+/** add: take another program on top (a minor, a second major). switch: replace the major. Default switch. */
+export type WhatIfMode = "add" | "switch"
 
-/** Another major on a copy of the record. Nothing is saved. */
+export type WhatIfRequest = Omit<PlanRequest, "locks"> & { programId: string; mode?: WhatIfMode }
+
+/** Another program on a copy of the record, planned with the same choices. Nothing is saved. */
 export type WhatIfView = {
+  mode: WhatIfMode
   baseline: ProgramOutlook[]
   scenario: ProgramOutlook[]
   currentPlan: PlanView
@@ -245,6 +345,20 @@ export type WhatIfView = {
   coursesAdded: string[]
   coursesDropped: string[]
   caveats: string[]
+  /** Whether it fits the current plan's graduation term at the same load. */
+  fit: {
+    programName: string
+    kind: "major" | "minor" | "certificate"
+    /** Credits it adds to the plan (negative when a switch needs fewer). */
+    extraCredits: number
+    /** Free credits in the current plan at this load. */
+    room: number
+    fits: boolean
+    /** The current plan's graduation term. */
+    by: string
+    /** Ways to make it fit when it doesn't. */
+    suggestions: { earliestTerm: string | null; loadForTarget: number | null; summer: boolean } | null
+  }
 }
 
 /** "Can I take this?" for the signed-in student, decided only by the engine. */
@@ -605,6 +719,23 @@ export type GpaResult = {
   note?: string
 }
 
+/** UF General Education credit on the student's record, by the catalog's designation on each course. */
+export type GenEdProgress = {
+  areas: {
+    area: "composition" | "humanities" | "mathematics" | "biological" | "physical" | "social" | "international"
+    label: string
+    /** Passed (or exam) credit with this designation. */
+    credits: number
+    /** Credit in progress or registered with it. */
+    inProgress: number
+    courses: string[]
+  }[]
+  /** Words toward UF's writing requirement, from courses that carry a word count. */
+  writingWords: number
+  /** A Florida AA meets UF's Gen Ed. */
+  floridaAA: boolean
+}
+
 export type DegreeAudit = {
   program: { id: string; name: string; catalogYear: string }
   /** Coursework version the audit was run against. */
@@ -639,6 +770,8 @@ export type DegreeAudit = {
   sharedCourses: { courseCode: string; requirementIds: string[] }[]
   /** Everything the engine couldn't decide. */
   unknowns: { requirementId: string | null; message: string }[]
+  /** UF Gen Ed by area, which the program's own requirements only partly check. */
+  genEd: GenEdProgress
 }
 
 /** #8 answer 4. */
@@ -751,7 +884,7 @@ export type DataFreshness = {
 }
 
 export type ApiRequest = {
-  method: "GET" | "POST" | "PUT" | "DELETE"
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   path: string
   body?: unknown
 }

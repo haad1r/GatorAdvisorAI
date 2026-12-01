@@ -417,7 +417,7 @@ Response:
 
 ### GET /api/audit
 
-`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade.
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
 
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
@@ -684,9 +684,36 @@ Body: a `SurveySubmission` (see `lib/api/types.ts`): `surveyVersion: "survey_v1"
 
 Errors: 401, 400 (`fieldErrors` by question id, or `survey`), 404 ("Finish setting up your profile first."), 500. Until #39 merges, the check covers the shape (versions, every question once, statuses, value types, no topic in both lists); #39's `validateSurvey()` adds its option lists.
 
+### How plans are built
+
+The engine's planner fills each term up to its cap before the next, which front-loads. The server (`lib/server/plan-balance.ts`) sets the engine's per-term caps so plans come out even:
+
+- **Load.** `creditCap` (6–18) is the most in a fall or spring term. The server finds the lightest even load that still fits, then evens the terms out one at a time, so the last terms aren't left with one class. Fall and spring stay at 12 or more (UF's full-time load, or the student's own load if lower); only the last terms, where a prerequisite chain can't go sooner, come out lighter.
+- **Graduation.** `targetMode: "earliest"` (the default for a new plan) graduates as soon as that load allows, so changing the load moves the graduation term. `"chosen"` graduates in `targetTerm`; a later term than needed makes every term lighter. Missing `targetMode` means `"chosen"`.
+- **Summers.** With `summer: true`, summers are filled after fall and spring at about 6 credits. A chosen graduation term that needs more raises them to 9, then 12, never higher.
+- **Hours described in words** (a 14-credit "approved electives" block) are spread in 3-credit pieces over the terms with the most room, instead of one block in one term.
+- **Pins.** A pinned course whose prerequisites are planned before it is no longer reported as a conflict: the server keeps only conflicts the engine's validator confirms on the finished plan.
+- **Shared hours.** CS's 14 interdisciplinary elective credits can be "courses toward a formal minor" or "a 3000+ concentration outside CISE, prearranged with a CISE advisor" (catalog wording, read from the requirement). With a minor or second major declared, or added in a what-if, that program's own courses fill those hours instead of being planned on top (`shared`, with `needsApproval` for the second-major route).
+- **Senior projects last.** Courses titled senior project, senior design, capstone, senior thesis or Integrated Product and Process Design are pinned by the server as late as they fit without moving graduation, the later part of a sequence first. These pins aren't the student's (`locked: false`), and a course the student placed stays where they put it.
+- **Regular courses first.** In any requirement list, courses a student arranges with a sponsor (individual study, research, practical work, co-op, internships, study abroad), 0-credit courses and ones the student removed (`avoid`) are only chosen when nothing else fills it.
+- **Registered courses.** Courses the student is registered for in a later term are fixed in that term (`registered: true`), whether or not a requirement needs them.
+- **Labs with lectures.** A course whose corequisite is planned later moves into that term, so "PHY 2049L, coreq PHY 2049 or the equivalent" sits with PHY 2049.
+- **Credits described in words.** A course the student picks for them (`locks[].forHours`, the requirement id) takes their place. A course already taken that the words describe (an SPC course for "Writing or public speaking course") fills them too, with a "confirm with your department" check (`placeholder_filled`).
+- **Things no choice can fix**, such as a Critical Tracking milestone that has already passed, are reported (`checks[].code: "tracking_missed"`) but don't stop the plan from being built.
+
+### Plans as tabs
+
+A student can keep up to 5 plans. One is the main plan (`plans[].primary`), which the dashboard and `POST /api/plan/add` use. A plan can add up to 3 programs on top of the major (`programs`, e.g. `["uglas-sta_bs"]`); it's planned on a copy of the record with them declared, and `plan.adds` names them.
+
+- `GET /api/plan?id=<plan id>` opens one plan (the main one without `id`). `PUT /api/plan` takes `id` to save into that plan.
+- `POST /api/plans` `{ name?, copyFrom?, addProgram? }` makes a new plan from the main one (or `copyFrom`), optionally adding a program; 201 with the new plan as `GET /api/plan?id=` returns it.
+- `PATCH /api/plans/:id` `{ name?, primary?: true }` renames a plan or makes it the main one. `DELETE /api/plans/:id` deletes one (not the last; a deleted main plan hands the role to the oldest left). Both return a plan as `GET /api/plan` does.
+
+Every plan response also carries `plans` (the tabs: `id`, `name`, `primary`, `adds`), and `saved` carries the plan's `id` and `name`. The plan view carries `history` (terms from the first UF term through the current one, with grades) and `earlier` (credit from before it).
+
 ### GET /api/plan
 
-Saved choices (or null), their plan, defaults and plannable terms.
+Saved choices (or null), their plan, defaults and plannable terms. The page saves the defaults on a first visit, so a plan exists from then on.
 Errors: 401, 500, 404.
 
 Response:
@@ -697,9 +724,11 @@ Response:
   "plan": null,
   "defaults": {
     "targetTerm": "Spring 2029",
+    "targetMode": "earliest",
     "creditCap": 15,
     "summer": false,
-    "locks": []
+    "locks": [],
+    "prefer": []
   },
   "termOptions": [
     "Spring 2027"
@@ -712,19 +741,22 @@ Response:
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request:
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `avoid`: electives the student removed, which the planner only falls back on when nothing else fills their requirement):
 
 ```json
 {
   "targetTerm": "Spring 2029",
+  "targetMode": "earliest",
   "creditCap": 15,
   "summer": false,
   "locks": [
     {
       "courseCode": "COP3530",
-      "term": "Spring 2027"
+      "term": "Fall 2027"
     }
-  ]
+  ],
+  "prefer": ["ENC2210"],
+  "avoid": ["CIS4930"]
 }
 ```
 
@@ -740,9 +772,10 @@ Response:
   "targetTerm": "Spring 2029",
   "terms": [
     {
-      "term": "Spring 2027",
-      "credits": 9,
-      "creditCap": 15,
+      "term": "Fall 2027",
+      "credits": 13,
+      "creditCap": 13,
+      "summer": false,
       "courses": [
         {
           "courseCode": "COP3530",
@@ -755,8 +788,14 @@ Response:
           ],
           "locked": true,
           "offering": "confirmed",
-          "deadline": "Fall 2028",
-          "notes": []
+          "deadline": "Spring 2028",
+          "notes": [],
+          "unlocks": 8,
+          "options": [],
+          "takeWith": [],
+          "removable": false,
+          "replaceable": false,
+          "requirement": "Computing Core"
         }
       ]
     }
@@ -777,12 +816,32 @@ Response:
     "Free electives: you may need more courses to reach your program's total credits."
   ],
   "credits": {
-    "planned": 18,
+    "planned": 72,
     "earned": 31,
     "inProgress": 13
-  }
+  },
+  "targetMode": "earliest",
+  "load": 15,
+  "earliestTerm": "Spring 2029",
+  "suggestions": null,
+  "room": 12,
+  "checks": [
+    {
+      "code": "placeholder",
+      "severity": "info",
+      "message": "9 credits: Interdisciplinary electives",
+      "term": null,
+      "courseCodes": []
+    }
+  ]
 }
 ```
+
+Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for a course the student added that no requirement needs; `replaceable` for an elective the planner chose whose requirement has other options (Remove adds it to `avoid`). `requirement` is what it counts toward, by the requirement's own name ("Major Electives"; a second program's name goes first), or "Prerequisite", "Corequisite" or "Your pick". Offering notes ("not confirmed") are left off courses; the assumptions say it once.
+
+`shared` (null unless a second program fills hours the major describes in words): `{ "credits": 12, "requirement": "Interdisciplinary Electives", "needsApproval": false }`.
+
+`suggestions` (when `status` is `infeasible`): `earliestTerm` that fits at this load, the smallest `loadForTarget` that fits the graduation term, and whether turning on `summer` would. `room` is the credits still free in fall and spring terms at this load, for electives or a minor. `checks` holds every blocker, issue and assumption with the engine's reason code, for grouping. `blockers`, `issues` and `assumptions` stay for the advisor.
 
 ### PUT /api/plan
 
@@ -795,8 +854,10 @@ Request:
 {
   "version": 0,
   "targetTerm": "Spring 2029",
+  "targetMode": "earliest",
   "creditCap": 15,
   "summer": false,
+  "prefer": [],
   "locks": [
     {
       "courseCode": "COP3530",
@@ -806,7 +867,25 @@ Request:
 }
 ```
 
-Response: same shape as GET /api/plan.
+Response: same shape as GET /api/plan. With `targetMode: "earliest"` the saved `target_graduation` is the term the plan worked out.
+
+### POST /api/plan/move
+
+Where one planned course could go instead, term by term. Saves nothing. Body: the plan request plus `courseCode`.
+Errors: 401, 400 (bad code, or not in the plan), 404, 500.
+
+```json
+{
+  "options": [
+    { "term": "Spring 2027", "current": false, "ok": false, "reason": "Its prerequisites won't be done by then. Prerequisite not met: COP 3503C; COT 3100.", "graduation": null, "delayed": 0 },
+    { "term": "Fall 2027", "current": true, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 0 },
+    { "term": "Spring 2028", "current": false, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 7 },
+    { "term": "Fall 2028", "current": false, "ok": false, "reason": "Critical Tracking needs it done by Spring 2028.", "graduation": null, "delayed": 0 }
+  ]
+}
+```
+
+`delayed` counts other courses that would move to a later term. Moving is a lock in that term, saved with PUT.
 
 ### POST /api/plan/add
 
@@ -850,24 +929,37 @@ Response:
 
 ### POST /api/what-if
 
-Another major on a copy of the record; nothing is saved.
-Errors: 401, 500, 400, 404.
+Another program on a copy of the record, planned with the student's own choices; nothing is saved. `mode: "add"` takes a minor or second major on top (keeping the student's pins); `"switch"` (the default) replaces the major. The scenario is held to the current plan's graduation term at the same load, so `fit.fits` answers "does it fit". Minors come from `GET /api/programs?kind=minor` (also `certificate`; majors by default).
+Errors: 401, 500, 400 (unknown program, or adding one the student already has), 404.
 
 Request:
 
 ```json
 {
-  "programId": "uglas-soc_ba",
+  "programId": "uglas-mat_umn",
+  "mode": "add",
   "targetTerm": "Spring 2029",
+  "targetMode": "earliest",
   "creditCap": 15,
-  "summer": false
+  "summer": false,
+  "locks": []
 }
 ```
 
-Response:
+Response (abridged; `currentPlan` and `scenarioPlan` are plan views as above):
 
 ```json
 {
+  "mode": "add",
+  "fit": {
+    "programName": "Mathematics",
+    "kind": "minor",
+    "extraCredits": 11,
+    "room": 12,
+    "fits": false,
+    "by": "Spring 2029",
+    "suggestions": { "earliestTerm": "Fall 2029", "loadForTarget": 16, "summer": true }
+  },
   "baseline": [
     {
       "programId": "ugeng-cps_bscs",
