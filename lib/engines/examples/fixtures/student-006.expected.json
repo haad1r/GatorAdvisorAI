@@ -4,7 +4,7 @@
   "audit": {
     "ugbus-fin_bsba": {
       "overallStatus": "not_satisfied",
-      "totals": {"required": null, "completed": 7, "inProgress": 15, "remaining": 71},
+      "totals": {"required": 89, "completed": 7, "inProgress": 12, "remaining": 71},
       "requirements": {
         "core-courses": {"status": "not_satisfied", "applied": [], "pending": ["man3025", "mar3023"], "remainingTotal": 6},
         "major-courses": {"status": "not_satisfied", "applied": [], "pending": [], "remainingTotal": 5},

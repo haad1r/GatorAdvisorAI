@@ -2,7 +2,7 @@ import { CourseHistory } from "../history";
 import type { Reason, SourceReference } from "../schemas/common";
 import type { Catalog, Program, RequirementGroup } from "../schemas/catalog";
 import type { AcademicRecord } from "../schemas/record";
-import { AuditResult, type GpaResult, type RequirementResult, remainingCredits } from "../schemas/results";
+import { AuditResult, type GpaResult, type RequirementResult, countedCredits, remainingCredits, requiredCredits } from "../schemas/results";
 import { type RequirementStatus, type RequisiteValue, combineRequirementStatuses } from "../status";
 import { resultVersions } from "../versions";
 import { type GroupOutcome, type Need, type Substitute, evaluateGroup, fullNeed } from "./group";
@@ -109,7 +109,7 @@ export function auditProgramDetailed(
     program.status === "needs_review",
   );
   const counted = new Set(counting.flatMap((r) => r.appliedCourses.map((a) => a.courseId)));
-  const requiredCredits = counting.map((r) => r.required.credits);
+  const credits = countedCredits(counting);
 
   const result = AuditResult.parse({
     versions: resultVersions(catalog, record),
@@ -121,9 +121,9 @@ export function auditProgramDetailed(
     reasons: overallReasons(program, counting, overallStatus),
     caveats: caveatsFor(program, record),
     totals: {
-      required: { credits: requiredCredits.some((c) => c === null) ? null : sum(requiredCredits as number[]) },
-      completed: { credits: sum(counting.map((r) => r.completed.credits)) },
-      inProgress: { credits: sum(counting.map((r) => r.inProgress.credits)) },
+      required: { credits: requiredCredits(counting) },
+      completed: { credits: credits.completed },
+      inProgress: { credits: credits.inProgress },
       remaining: { credits: remainingCredits(counting) },
     },
     requirements,

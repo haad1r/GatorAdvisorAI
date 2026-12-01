@@ -138,6 +138,43 @@ describe("rows the engine's record can't hold (#40)", () => {
     expect(leftOut[0].reason).toMatch(/^Still marked in progress for Spring 2025/)
   })
 
+  it("doesn't let a forgotten in-progress row pull the current term back before the calendar", () => {
+    // Spring 2026 never got a grade; by November it's stale, not current.
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "COP3502C", "Fall 2025", "completed", "A"), uf("a2", "COP3503C", "Spring 2026", "in_progress")],
+      now: new Date(2026, 10, 30),
+    })
+    expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(leftOut).toEqual([expect.objectContaining({ attemptId: "a2", reason: expect.stringMatching(/^Still marked in progress for Spring 2026/) })])
+  })
+
+  it("keeps transfer credit dated this term without moving the current term past the student's classes", () => {
+    // A new transfer student's AA courses can carry the term UF posted them in.
+    const transfer = { ...uf("t1", "ENC1101", "Fall 2026", "completed", "A"), source: "transfer" as const, institution: "Santa Fe College" }
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [transfer, uf("a1", "MAC2311", "Fall 2026", "in_progress"), uf("a2", "CHM2045", "Fall 2026", "in_progress")],
+      now: new Date(2026, 10, 30),
+    })
+    expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["t1", "a1", "a2"])
+    expect(record.attempts[0].term).toBeUndefined()
+    expect(leftOut).toEqual([])
+  })
+
+  it("doesn't end a term because one of its courses already has a grade", () => {
+    // A first-half (A-term) course graded while the rest of the term is still running.
+    const { record, leftOut } = prepareRecord({
+      ...base,
+      attempts: [uf("a1", "MAC2311", "Fall 2026", "completed", "B"), uf("a2", "PHY2048", "Fall 2026", "in_progress")],
+      now: new Date(2026, 10, 30),
+    })
+    expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a2"])
+    expect(leftOut).toEqual([expect.objectContaining({ attemptId: "a1", reason: expect.stringMatching(/hasn't finished yet/) })])
+  })
+
   it("leaves nothing out of an ordinary record", () => {
     expect(prepareRecord(base).leftOut).toEqual([])
   })

@@ -34,8 +34,6 @@ const STATUS: Record<string, AuditStatus> = {
 
 const GPA_KIND: Record<string, GpaKind | undefined> = {
   uf_cumulative: "overall",
-  major: "major",
-  upper_division: "upper_division",
 }
 
 /** How many remaining options to list before "and N more". */
@@ -128,7 +126,8 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       remaining: remaining ?? 0,
       counted: program.totals.completed.credits,
       countedInProgress: program.totals.inProgress.credits,
-      // A course shared by two requirements counts in each, so this can't go below 0.
+      // The engine counts each course once in totals; the floor guards a
+      // record whose applied credits exceed its earned ones (ungraded rows).
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
     },
     terms: termCredits(record),

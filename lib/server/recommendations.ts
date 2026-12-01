@@ -9,6 +9,7 @@ import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
 import { latestSurvey } from "@/lib/server/survey"
+import { ARRANGED_COURSES, ARRANGED_VERSION } from "@/lib/engines/recommendations/arranged-courses"
 import { COURSE_TAGS, TAG_VERSION } from "@/lib/engines/recommendations/course-tags"
 import { courseFeatures, FEATURE_VERSION, SIMILARITY_FEATURE_VERSION } from "@/lib/engines/recommendations/features"
 import { surveyForScoring } from "@/lib/engines/recommendations/inputs"
@@ -87,6 +88,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
   const ranked = recommendCourses(engine, record, pool, term, survey, COURSE_TAGS, dismissed, {
     requirementsKnown: declared,
     similarity: vectors ? (courseId) => vectors.match(courseId, picked) : undefined,
+    arranged: (courseId) => courseId in ARRANGED_COURSES,
   })
 
   const results = ranked.results.slice(0, LIST_SIZE).map((row): RecommendationList["results"][number] => {
@@ -143,6 +145,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
       survey: used ? "survey_v1" : null,
       interestList: "interests_v1",
       tags: TAG_VERSION,
+      arranged: ARRANGED_VERSION,
       engine: ranked.versions.engineVersion,
       contract: ranked.versions.contractVersion,
       data: ranked.versions.dataVersion,

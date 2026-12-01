@@ -57,11 +57,8 @@ describe("toDegreeAudit", () => {
     for (const u of audit.unknowns) expect(u.message.length).toBeGreaterThan(0)
   })
 
-  it("labels GPAs and leaves unknown ones without a value", () => {
-    expect(audit.gpa.find((g) => g.kind === "overall")?.value).toBe(4)
-    const upper = audit.gpa.find((g) => g.kind === "upper_division")!
-    expect(upper.value).toBeNull()
-    expect(upper.note).toBeTruthy()
+  it("shows only the overall GPA, the one the engine computes", () => {
+    expect(audit.gpa).toEqual([{ kind: "overall", value: 4 }])
   })
 
   it("links every requirement to its catalog page", () => {

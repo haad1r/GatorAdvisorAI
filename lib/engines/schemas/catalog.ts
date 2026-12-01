@@ -39,6 +39,7 @@ export type RequisiteNode =
   | { type: "program"; code?: string; name?: string; kind?: string }
   | { type: "gpa"; min: number; scope?: string }
   | { type: "permission"; who?: string; text?: string }
+  | { type: "exam"; exam: string; subject: string; min_score: number }
   | { type: "placement"; text: string }
   | { type: "equivalent" }
   | { type: "unparsed"; text: string; mentions?: string[] };
@@ -84,6 +85,15 @@ export const RequisiteNode: z.ZodType<RequisiteNode> = z.lazy(() =>
       type: z.literal("permission"),
       who: z.string().optional(),
       text: z.string().optional(),
+    }),
+    // A named exam at a named score ("AP statistics score of 4 or 5"): exam is
+    // AP, IB, AICE or CLEP; subject is the page's word ("statistics", "chem"),
+    // matched against the start of exam_credit/awards.csv's exam names.
+    z.strictObject({
+      type: z.literal("exam"),
+      exam: z.enum(["AP", "IB", "AICE", "CLEP"]),
+      subject: z.string().min(1),
+      min_score: z.number(),
     }),
     z.strictObject({ type: z.literal("placement"), text: z.string() }),
     z.strictObject({ type: z.literal("equivalent") }),

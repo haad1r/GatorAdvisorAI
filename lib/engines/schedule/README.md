@@ -136,7 +136,7 @@ meeting data, travel time, and the credit limit when none was given).
 
 | check | error | unknown | warning |
 |---|---|---|---|
-| term | `term_mismatch`, `term_out_of_range` (not after `currentTerm`) | | |
+| term | `term_mismatch`, `term_out_of_range` (a term that has ended; the current term is checked as drop/add, with the current registrations set aside) | | |
 | courses | `duplicate_course`, `unknown_course`, `not_offered` | `offering_unconfirmed` (not seen) | `offering_unconfirmed` (historical), `already_held` |
 | eligibility (`evaluateEligibility`, other chosen courses concurrent) | `not_eligible` | `eligibility_unknown` | `eligibility_pending` |
 | times | `time_conflict`, `blocked_time` | `meeting_time_unknown`, `possible_conflict` | |

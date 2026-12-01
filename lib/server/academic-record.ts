@@ -67,30 +67,39 @@ function termAfter(t: Term): Term {
   return { season: "spring", year: t.year + 1 }
 }
 
-type Dated = { status: string; grade?: string; term?: Term }
+/** source defaults to "uf" so callers that only know status and term still work. */
+type Dated = { status: string; grade?: string; term?: Term; source?: string }
 
 const isWithdrawal = (a: Dated) => a.status === "completed" && a.grade === "W"
+const isUf = (a: Dated) => (a.source ?? "uf") === "uf"
 
 /**
- * The engine never reads the clock, so "now" is decided here: the earliest
- * term the student is enrolled in that comes after everything they've
- * finished, otherwise the calendar term moved past any term they've already
- * completed (a fall course finished in December is completed while the
- * calendar still says fall). A W doesn't count as finishing a term: a student
- * can withdraw from one class and keep taking the others.
+ * The engine never reads the clock, so "now" is decided here: the calendar
+ * term, moved past any term the student has finished at UF (a fall course
+ * finished in December is completed while the calendar still says fall), or
+ * the earliest term they're enrolled in after that, whichever is later.
+ *
+ * A term counts as finished only if it has a UF grade and nothing still in
+ * progress. A W doesn't finish a term (a student can withdraw from one class
+ * and keep taking the others); nor does an early grade beside courses still in
+ * progress; nor does transfer credit, whose term can be the one UF posted it
+ * in. Enrollment never pulls "now" back before the calendar: an in-progress
+ * row from a term that has ended is stale, not current.
  */
 export function currentTermFor(attempts: Dated[], now: Date): Term {
-  const done = attempts.filter((a) => a.status === "completed" && !isWithdrawal(a) && a.term).map((a) => a.term!)
-  const lastDone = done.reduce<Term | null>((max, t) => (!max || compareTerms(t, max) > 0 ? t : max), null)
-  const enrolled = attempts
-    .filter((a) => a.status === "in_progress" && a.term && (!lastDone || compareTerms(a.term, lastDone) > 0))
+  const enrolledIn = new Set(attempts.filter((a) => a.status === "in_progress" && a.term).map((a) => termName(a.term!)))
+  const done = attempts
+    .filter((a) => a.status === "completed" && !isWithdrawal(a) && isUf(a) && a.term && !enrolledIn.has(termName(a.term)))
     .map((a) => a.term!)
-    .sort(compareTerms)
-  if (enrolled.length) return enrolled[0]
 
   let current = calendarTerm(now)
-  for (const t of done) if (compareTerms(t, current) >= 0) current = termAfter(t)
-  return current
+  for (const t of [...done].sort(compareTerms)) if (compareTerms(t, current) >= 0) current = termAfter(t)
+
+  const enrolled = attempts
+    .filter((a) => a.status === "in_progress" && a.term && compareTerms(a.term, current) >= 0)
+    .map((a) => a.term!)
+    .sort(compareTerms)
+  return enrolled[0] ?? current
 }
 
 /** A saved row the engine can't take as it stands, with why, so the audit can list it as unknown. */
@@ -105,6 +114,12 @@ function leftOutReason(a: Dated, current: Term): string | null {
   if (isWithdrawal(a) && order === 0) return `Withdrawn this term (W), so it earns no credit and doesn't count in the GPA.`
   if (a.status === "completed" && order >= 0) return `Dated ${term}, which hasn't finished yet. Check its term.`
   return null
+}
+
+function withoutTerm(a: CourseAttempt): CourseAttempt {
+  const rest = { ...a }
+  delete rest.term
+  return rest
 }
 
 function termName(t: Term) {
@@ -139,11 +154,17 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
 
   const currentTerm = currentTermFor(all, input.now ?? new Date())
   const leftOut: LeftOut[] = []
-  const attempts = all.filter((a, i) => {
-    const reason = leftOutReason(a, currentTerm)
-    if (reason) leftOut.push({ attemptId: a.attemptId, courseCode: input.attempts[i].course_code, term: input.attempts[i].term, reason })
-    return !reason
-  })
+  const attempts = all
+    // Transfer credit already on the record counts even when it's dated this
+    // term or later (the term UF posted it). The engine's record only allows
+    // completed work before currentTerm, and it uses a transfer course's term
+    // for display only, so the course is kept without its term.
+    .map((a) => (a.source !== "uf" && a.status === "completed" && a.term && compareTerms(a.term, currentTerm) >= 0 ? withoutTerm(a) : a))
+    .filter((a, i) => {
+      const reason = leftOutReason(a, currentTerm)
+      if (reason) leftOut.push({ attemptId: a.attemptId, courseCode: input.attempts[i].course_code, term: input.attempts[i].term, reason })
+      return !reason
+    })
 
   const examCredits: ExamCredit[] = input.examCredits.map((row) => ({
     examCreditId: row.id,

@@ -53,7 +53,7 @@ default; data captured before that default changed is `features_v1`.
 Before **PASS**, confirm:
 
 - [ ] **Idempotency:** repeated feedback does not duplicate training rows (per #11).
-- [ ] **Deletion:** exported data respects account deletion within agreed latency.
+- [ ] **Deletion:** exported data respects account deletion within the 30 days in [model-lifecycle.md](model-lifecycle.md#training-data-deletion) (each run exports again; a served model expires 30 days after its snapshot).
 - [ ] **Version fields:** `survey_version`, `interest_list_version`, `scoring_version` present on impressions where required.
 - [ ] **No training on ineligible:** candidate pool in export matches pre-rank filters, or eval script re-applies engine rules.
 - [ ] **Label integrity:** not-interested and dismissals reflected in labels used for ranking eval; the latest feedback is the label.
@@ -80,7 +80,9 @@ Notes:
 Add `Inputs SHA-256:` when an `--inputs` file is used. The runner prints both
 hashes in a run without a decision, and refuses a decision for other files,
 another cutoff or another export schema. Keep the export and its salt until the
-comparison is reviewed, then delete the export.
+comparison is reviewed, then delete the export and any student-level file built
+from it. Keep the aggregate report, configuration and hashes
+([model-lifecycle.md](model-lifecycle.md#training-data-deletion)).
 
 The `Ryan:` line names who decided. While Ryan is unavailable, who may record a
 decision is for the team lead to say; this document appoints nobody.
@@ -94,8 +96,8 @@ decision is for the team lead to say; this document appoints nobody.
 ## After PASS (out of scope for gate doc)
 
 - Ryan: one real-data comparison and written **deploy / do not deploy** recommendation.
-- Sid: serving and model version only if promoted.
-- Retraining cadence and production ML infra remain future scope unless explicitly opened.
+- Sid: serving and model version only if promoted ([model-lifecycle.md](model-lifecycle.md), [model-artifact.md](model-artifact.md)).
+- Manual retraining and expiry are in [model-lifecycle.md](model-lifecycle.md#retraining); scheduled retraining and production ML infra remain future scope unless explicitly opened.
 
 ---
 

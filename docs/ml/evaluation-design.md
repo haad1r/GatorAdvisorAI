@@ -78,7 +78,7 @@ Report a **small fixed set** each run; add exploratory metrics in an appendix, n
 
 ### Comparison reports (Haadi / Alan)
 
-Each report records: `dataset_version`, `scoring_version`, `survey_version`, `interest_list_version`, `tag_version`, split definition, metric table, and **failure examples** (courses ranked too high/low with reasons).
+Each report records: `dataset_version`, `scoring_version`, `survey_version`, `interest_list_version`, `tag_version`, split definition, metric table, and **failure examples** (courses ranked too high/low with reasons). A report kept after review holds nothing about one student: failure examples are per course and listed only when they come from at least 5 students; per-request examples stay in the working report, deleted with the export ([model-lifecycle.md](model-lifecycle.md#training-data-deletion)). Evaluation applies the arranged-course rule to each ranker's order before taking the top results, as serving does. Training and evaluation data leave out every exposure served by a learned model (`model` not null).
 
 ---
 
@@ -132,7 +132,8 @@ Promotion requires **all** of the following. The runner checks the first group (
 And, checked by people:
 
 - Failure modes documented (cold start, sparse tags, Q2 having no reviewed tags).
-- Rollback path: serve the deterministic `scoring_v*` baseline (Sid).
+- Rollback path: serve the deterministic `scoring_v*` baseline (Sid), with the switch, fallback and switch-off rules in [model-lifecycle.md](model-lifecycle.md#serving-fallback-and-version-propagation).
+- A valid, compatible, unexpired artifact ([model-artifact.md](model-artifact.md)).
 - The model review. Who gives it while Ryan is unavailable is for the team lead to decide.
 
 A small pilot will probably not reach 20 held-out students. That outcome is "keep the baseline", not a reason to lower the bar after seeing results.

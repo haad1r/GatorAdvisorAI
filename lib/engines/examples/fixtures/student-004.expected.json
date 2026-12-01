@@ -4,7 +4,7 @@
   "audit": {
     "uglas-csc_bs": {
       "overallStatus": "not_satisfied",
-      "totals": {"required": 114, "completed": 30, "inProgress": 17, "remaining": 60},
+      "totals": {"required": 114, "completed": 26, "inProgress": 14, "remaining": 60},
       "requirements": {
         "required-foundational-coursework": {"status": "in_progress", "applied": [], "pending": ["enc3246"]},
         "required-foundational-coursework-2": {"status": "not_satisfied", "applied": ["mac2311", "mac2312", "mac2313"], "pending": [], "remainingTotal": 2},

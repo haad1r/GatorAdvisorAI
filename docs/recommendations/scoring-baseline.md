@@ -1,4 +1,4 @@
-# GatorAdvisor scoring baseline: scoring_v9 and scoring_v10 (preliminary)
+# GatorAdvisor scoring baseline: scoring_v11 and scoring_v12 (preliminary)
 
 Issue #11, step 5. Follows [survey.md](survey.md) (`survey_v1`) and
 [interest-list.md](interest-list.md) (`interests_v1`).
@@ -35,8 +35,12 @@ All six survey answers are preferences. None removes a course.
 
 | Version | Interest matching |
 |---|---|
-| `scoring_v10` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v10-on-by-default). What is served by default when the student picked interests |
-| `scoring_v9` | Subject tags alone: no picks, the switch off, or no usable vectors |
+| `scoring_v12` | Subject tags, refined by [model similarity](#model-based-interest-matching-scoring_v10-on-by-default). What is served by default when the student picked interests |
+| `scoring_v11` | Subject tags alone: no picks, the switch off, or no usable vectors |
+
+`scoring_v11` and `scoring_v12` score exactly like `scoring_v9` and `scoring_v10`;
+the only change is the order of [individually arranged courses](#individually-arranged-courses-scoring_v11-and-scoring_v12).
+Where this document says v9 or v10 about scores, the same holds for v11 or v12.
 
 Earlier versions, which stored events may name: `scoring_v7` (tags) and
 `scoring_v8` (blend) had a diversity step of 0.1; `scoring_v4` and `scoring_v6`
@@ -332,12 +336,39 @@ vector artifact, the same two students, three surveys with interests),
 and a known requirement flag, so there was no missing evidence to treat
 differently.
 
-Not changed, found in the signed-in demo ([demo.md](../demo.md)) and visible in
-the same check: individual study, practical work and co-op courses (for example
-CIS 4905, CIS 4940, CIS 4949) can lead a list. They do fill requirements and
-carry their subject's default tag, so they tie with ordinary courses and win on
-course code. Demoting them needs a reviewed list or a catalog attribute, not a
-guess from titles.
+Found in the signed-in demo ([demo.md](../demo.md)) and visible in the same
+check: individual study, practical work and co-op courses (for example CIS 4905,
+CIS 4940, CIS 4949) could lead a list. They fill requirements and carry their
+subject's default tag, so they tied with ordinary courses and won on course code.
+Fixed in `scoring_v11` and `scoring_v12`, below.
+
+### Individually arranged courses (scoring_v11 and scoring_v12)
+
+Independent study, supervised research and theses, internships, practicums and
+co-ops are listed **after every regular course**. Within each group the order is
+unchanged (score, spreading, then course code). Their scores are not changed and
+they are never hidden; their card gives the reason ("Listed after regular courses:
+arranged individually with an instructor, placement or employer").
+
+Why order instead of a score penalty: a student can't simply register for these, so
+they shouldn't compete with regular courses at all, and a penalty would be one more
+unvalidated number.
+
+The catalog has no attribute for them, so `scripts/build-arranged-courses.ts` builds
+`data/recommendations/arranged-courses-v1.json` (`arranged_v1`, 442 courses) from
+the catalog with two rules:
+
+1. **Title** names arranged work (for example "Individual Study", "Undergraduate
+   Research", "Honors Thesis", "Internship", "Practicum", "Co-op").
+2. **Course-number ending** used for arranged work at UF (x905, x906, x910–x918,
+   x940–x949, x970, x971), only when the course also has variable credits or S/U
+   grading, because some of those numbers hold ordinary design or seminar classes.
+
+Seminars, ensembles and fixed-credit lab (L) or combined (C) sections are left out
+even when their title says "practicum" (for example ANS 3246L, SUR 4940C): they
+are scheduled classes. The rules and list were reviewed by AI at the #11 owner's
+request, not by a person. Run the script with `--check` after a catalog refresh.
+The list version is returned as `versions.arranged`.
 
 Seen with the real catalog and a synthetic student under `scoring_v2`: with one
 interest picked and `settled`, many courses tie at the top and are listed by

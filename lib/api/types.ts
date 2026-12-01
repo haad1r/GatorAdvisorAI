@@ -334,6 +334,8 @@ export type RecommendationList = {
     interestList: string | null
     /** The course tag set used; null if none was. */
     tags: string | null
+    /** The list of individually arranged courses ranked after regular ones; null if none was used. */
+    arranged: string | null
     /** The embedding artifact used to match interests (model-made, unreviewed); null: subject tags only. */
     vectors: string | null
     engine: string
@@ -593,7 +595,8 @@ export type RequirementResult = {
   sources: SourceReference[]
 }
 
-export type GpaKind = "overall" | "major" | "upper_division"
+/** Only the UF cumulative GPA: the engine doesn't compute major or upper-division GPAs. */
+export type GpaKind = "overall"
 
 export type GpaResult = {
   kind: GpaKind
