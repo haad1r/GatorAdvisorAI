@@ -57,6 +57,8 @@ export type PlanContext = {
   earlier?: PlanView["earlier"]
   /** Courses the student chose for credits described in words, and which requirement's. */
   chosenFor?: Map<string, string>
+  /** Taken courses counted for credits described in words, as sentences. */
+  heldNotes?: string[]
 }
 
 const POOL_OPTIONS = 25
@@ -222,7 +224,10 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
       summer: context.suggestions.summer,
     },
     room,
-    checks: checksOf(plan, check, new Set(context.standing ?? [])),
+    checks: [
+      ...(context.heldNotes ?? []).map((message): PlanCheckItem => ({ code: "placeholder_filled", severity: "info", message, term: null, courseCodes: [] })),
+      ...checksOf(plan, check, new Set(context.standing ?? [])),
+    ],
     shared: context.shared ?? null,
     history: context.history ?? [],
     earlier: context.earlier ?? null,

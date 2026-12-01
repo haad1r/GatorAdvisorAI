@@ -103,6 +103,7 @@ export function regularFirst(record: AcademicRecord, catalog: Catalog, programId
 }
 
 const slotProgram = (slotId: string) => slotId.split("/")[0]
+const formatCode = (code: string) => code.replace(/^([A-Z]{3})(\d)/, "$1 $2")
 const slotGroup = (catalog: Catalog, slotId: string) => {
   const [programId, rest] = slotId.split("/")
   return catalog.programs[programId]?.requirements.find((g) => g.key === rest.split("#")[0])
@@ -209,6 +210,33 @@ function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog): Shape["loc
  */
 type PlanInputs = { programIds?: string[]; leftOut?: LeftOut[] }
 
+/**
+ * Credits described in words that a course the student already took fills,
+ * when the words name its kind: "Writing or public speaking course, as
+ * approved by department" and a finished SPC (speaking) or 2000+ ENC (writing)
+ * course no requirement list already uses. The department still approves it,
+ * so the plan says so.
+ */
+export function heldHours(record: AcademicRecord, plan: Plan, catalog: Catalog): { group: string; credits: number; courseCode: string; requirement: string }[] {
+  const primary = record.programs[0]?.programId
+  const listed = new Set((catalog.programs[primary]?.requirements ?? []).flatMap((g) => [...g.eligibleCourseIds, ...(g.logic.from ?? [])]))
+  const passed = record.attempts.filter((a) => a.status === "completed" && a.grade && !["W", "E", "F", "U", "I", "NG", "WF"].includes(a.grade) && !listed.has(a.courseId))
+  const used = new Set<string>()
+  const out: { group: string; credits: number; courseCode: string; requirement: string }[] = []
+  const hours = [...plan.terms.flatMap((t) => t.courses.filter((c) => c.why === "placeholder")), ...plan.unplacedCourses.filter((u) => u.courseId === null)]
+  for (const h of hours) {
+    const group = slotGroup(catalog, h.slotIds[0])
+    if (!group || slotProgram(h.slotIds[0]) !== primary) continue
+    const words = (group.logic.placeholders ?? []).join(" ")
+    const fits = (id: string) => (/public speaking/i.test(words) && id.startsWith("spc")) || (/writing/i.test(words) && id.startsWith("enc") && Number(id[3]) >= 2)
+    const match = passed.find((a) => !used.has(a.courseId) && fits(a.courseId))
+    if (!match) continue
+    used.add(match.courseId)
+    out.push({ group: h.slotIds[0].split("#")[0], credits: Math.min(h.credits, match.credits), courseCode: match.courseId.toUpperCase(), requirement: (group.logic.placeholders ?? [group.name])[0] })
+  }
+  return out
+}
+
 /** Courses the student is already registered for in a later term: fixed in their term. */
 function registeredLocks(leftOut: LeftOut[] = [], catalog: Catalog): Shape["locks"] {
   return leftOut
@@ -240,6 +268,12 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
     shape = { ...shape, covered: [...(shape.covered ?? []), ...groups.map((group) => ({ group, credits: shared.credits }))] }
     result = balancer.plan(shape, mode, target, { smooth })
   }
+  // A course already taken that the words describe (public speaking) fills those credits.
+  const held = heldHours(record, result.plan, catalog)
+  if (held.length) {
+    shape = { ...shape, covered: [...(shape.covered ?? []), ...held.map((h) => ({ group: h.group, credits: h.credits }))] }
+    result = balancer.plan(shape, mode, target, { smooth })
+  }
   const together = corequisitePins(shape, result.plan, catalog)
   if (together.length) {
     const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...together] }, "chosen", result.plan.targetTerm, { smooth })
@@ -253,7 +287,7 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
     const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins.slice(together.length)] }, "chosen", result.plan.targetTerm, { smooth })
     if (pinned.plan.status === "feasible") result = { ...pinned, earliest: result.earliest, suggestions: null }
   }
-  return { result, shared, pinned: new Set(pins.map((p) => toCourseId(p.course))), registered: new Set(registered.map((l) => l.course)) }
+  return { result, shared, held, pinned: new Set(pins.map((p) => toCourseId(p.course))), registered: new Set(registered.map((l) => l.course)) }
 }
 
 /**
@@ -294,7 +328,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   if (refused) return { response: refused }
   const engine = getEngine()
   try {
-    const { result, shared, pinned, registered } = computePlan(record, request, createBalancer(engine, record), inputs)
+    const { result, shared, held: takenFor, pinned, registered } = computePlan(record, request, createBalancer(engine, record), inputs)
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
       mode: request.targetMode ?? "chosen",
       load: request.creditCap,
@@ -305,6 +339,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
       shared: shared && { credits: shared.credits, requirement: shared.requirement, needsApproval: shared.needsApproval },
       pinned,
       registered,
+      heldNotes: takenFor.map((h) => `${formatCode(h.courseCode)} counts as your "${h.requirement}". Confirm it with your department.`),
       chosenFor: new Map(request.locks.filter((l) => l.forHours).map((l) => [toCourseId(l.courseCode), l.forHours!])),
       ...timeline(record, engine.catalog),
     })

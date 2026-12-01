@@ -16,6 +16,7 @@ const input: RecordInput = {
   attempts: [
     row("a1", "MAC2311", "Summer 2026", "completed", "B", 4, "transfer"),
     row("a2", "MAC2312", "Summer 2026", "completed", "A", 4, "transfer"),
+    row("a7", "SPC2608", "Summer 2026", "completed", "A", 3, "transfer"),
     row("a3", "COP3502C", "Fall 2026", "in_progress", null, 4),
     row("a4", "MAC2313", "Fall 2026", "in_progress", null, 4),
     row("a5", "COP3503C", "Spring 2027", "in_progress", null, 4),
@@ -39,7 +40,7 @@ describe("the plan's timeline", () => {
   })
 
   it("sums what came before the first UF term", () => {
-    expect(view.earlier).toEqual({ credits: 8, courses: 2 })
+    expect(view.earlier).toEqual({ credits: 11, courses: 3 })
   })
 
   it("keeps next term's registrations in that term, even a course no requirement needs", () => {
@@ -49,5 +50,13 @@ describe("the plan's timeline", () => {
     expect(acg).toMatchObject({ registered: true, locked: false, removable: false, replaceable: false })
     expect(cop).toMatchObject({ registered: true, locked: false })
     expect(spring.credits).toBeGreaterThanOrEqual(8)
+  })
+})
+
+describe("credits described in words", () => {
+  it("count a public speaking course already taken as the writing or public speaking course, and say to confirm it", () => {
+    const foundational = view.terms.flatMap((t) => t.courses).filter((c) => !c.courseCode && /speaking/i.test(c.label))
+    expect(foundational).toEqual([])
+    expect(view.checks).toContainEqual(expect.objectContaining({ code: "placeholder_filled", message: expect.stringMatching(/^SPC 2608 counts as your "Writing or public speaking course/) }))
   })
 })

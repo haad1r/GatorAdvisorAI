@@ -69,7 +69,7 @@ const PREREQS = new Set(["prerequisite_chain", "requisite_unparsed", "requisite_
 
 function groupOf(item: PlanCheckItem): CheckGroupId {
   if (item.code === "tracking_missed") return "missed"
-  if (item.code === "placeholder") return "advisor"
+  if (item.code === "placeholder" || item.code === "placeholder_filled") return "advisor"
   if (item.severity === "info") return "how"
   if (item.code === "locked_conflict") return "pins"
   if (item.severity === "error" && FIT.has(item.code)) return "fit"

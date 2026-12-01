@@ -43,7 +43,6 @@ const REGULAR: Season[] = ["Spring", "Fall"]
 
 const CORE: MockCourse[] = [
   { code: "COT3100", title: "Applications of Discrete Structures", credits: 3, seasons: ALL, deadline: "Fall 2027", fills: "Critical Tracking", why: "tracking" },
-  { code: "COP3503C", title: "Programming Fundamentals 2", credits: 4, seasons: ALL, fills: "Computing core" },
   { code: "MAS3114", title: "Computational Linear Algebra", credits: 3, seasons: ALL, fills: "Foundational math" },
   { code: "PHY2049", title: "Physics with Calculus 2", credits: 3, seasons: ALL, fills: "Foundational science", coreq: "PHY2049L" },
   { code: "PHY2049L", title: "Laboratory for Physics with Calculus 2", credits: 1, seasons: ALL, fills: "Foundational science", why: "corequisite" },
@@ -122,9 +121,9 @@ const HISTORY: PlanView["history"] = [
     courses: [
       { courseCode: "PHY2048", title: "Physics with Calculus 1", credits: 3, grade: null, transfer: false },
       { courseCode: "PHY2048L", title: "Laboratory for Physics with Calculus 1", credits: 1, grade: null, transfer: false },
-      { courseCode: "ENC2210", title: "Technical Writing", credits: 3, grade: null, transfer: false },
+      { courseCode: "ECO2013", title: "Principles of Macroeconomics", credits: 3, grade: null, transfer: false },
       { courseCode: "PHI1680", title: "Ethics, Data, and Technology", credits: 3, grade: null, transfer: false },
-      { courseCode: "STA3032", title: "Engineering Statistics", credits: 3, grade: null, transfer: false },
+      { courseCode: "HUM2305", title: "What Is the Good Life", credits: 3, grade: null, transfer: false },
     ],
   },
 ]
