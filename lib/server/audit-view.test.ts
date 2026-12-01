@@ -38,7 +38,7 @@ describe("toDegreeAudit", () => {
     const { counted, countedInProgress, notCounted, earned, required } = audit.credits
     expect(counted).toBeGreaterThanOrEqual(0)
     expect(countedInProgress).toBeGreaterThanOrEqual(0)
-    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required) * 100)))
+    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required!) * 100)))
     expect(notCounted).toBe(Math.max(0, earned - counted))
   })
 
@@ -66,6 +66,27 @@ describe("toDegreeAudit", () => {
   })
 })
 
+describe("a program whose credit total the catalog doesn't give", () => {
+  // This degree states no credit total: the engine says null, and the view must not turn that into 0.
+  const unknownId = "ugdcp-sub_bsub_bsub01"
+  const unknownInput: RecordInput = { ...input, profile: { ...input.profile, program_id: unknownId }, attempts: [], electiveCredits: [] }
+  const prepared = prepareRecord(unknownInput)
+  const engineAudit = engine.audit(prepared.record)
+  const view = toDegreeAudit(engineAudit, prepared.record, prepared.leftOut, new Date("2026-11-29T12:00:00Z"))
+
+  it("starts from an engine result with unknown totals", () => {
+    expect(engineAudit.programs[0].totals.required.credits).toBeNull()
+    expect(engineAudit.programs[0].totals.remaining.credits).toBeNull()
+  })
+
+  it("keeps the total, the remaining credits and the percentage unknown instead of 0", () => {
+    expect(view.credits.required).toBeNull()
+    expect(view.credits.remaining).toBeNull()
+    expect(view.percentComplete).toBeNull()
+    expect(view.unknowns.some((u) => u.requirementId === null && /total credits/.test(u.message))).toBe(true)
+  })
+})
+
 describe("Gen Ed progress", () => {
   it("counts transfer credit by its UF course's Gen Ed area, with in-progress work apart", () => {
     const math = audit.genEd.areas.find((a) => a.area === "mathematics")!
@@ -81,10 +102,20 @@ describe("toTrackingView", () => {
   it("uses the four words and says when each milestone is due", () => {
     expect(tracking.milestones.length).toBeGreaterThan(5)
     for (const m of tracking.milestones) {
-      expect(["met", "at_risk", "not_met", "unknown"]).toContain(m.status)
+      expect(["met", "at_risk", "not_met", "upcoming", "unknown"]).toContain(m.status)
       expect(m.deadlineTerm).toMatch(/^(Spring|Summer|Fall) \d{4}$/)
     }
     expect(tracking.milestones[0]).toMatchObject({ semester: 1, deadlineTerm: "Fall 2026" })
+  })
+
+  it("shows a milestone that isn't due yet as upcoming, never not met", () => {
+    const engineTracking = engine.tracking(record).programs[0]
+    const upcoming = engineTracking.milestones.map((m, i) => ({ m, i })).filter(({ m }) => m.status === "upcoming")
+    expect(upcoming.length).toBeGreaterThan(0)
+    for (const { m, i } of upcoming) {
+      expect(tracking.milestones[i]).toMatchObject({ status: "upcoming", semester: m.semester })
+      expect(tracking.milestones[i].status).not.toBe("not_met")
+    }
   })
 
   it("keeps the critical-tracking GPA unknown, not met", () => {

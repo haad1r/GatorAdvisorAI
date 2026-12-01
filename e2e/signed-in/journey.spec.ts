@@ -96,6 +96,56 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await shot("06-dashboard")
   })
 
+  await test.step("recommendations: like, dislike and not interested are saved, and the dismissed course stays gone after a reload", async () => {
+    await page.goto("/recommendations")
+    await expect(page.getByRole("heading", { level: 2, name: /^Courses for / })).toBeVisible({ timeout: 60_000 })
+    const groups = page.getByRole("group", { name: /^Feedback on / })
+    expect(await groups.count(), "need at least three recommendations").toBeGreaterThanOrEqual(3)
+    const codeOf = async (i: number) => ((await groups.nth(i).getAttribute("aria-label")) ?? "").replace("Feedback on ", "")
+    const [liked, disliked, dismissed] = [await codeOf(0), await codeOf(1), await codeOf(2)]
+    await shot("06a-recommendations")
+
+    await page.getByRole("button", { name: `Like ${liked}`, exact: true }).click()
+    await expect(page.getByRole("button", { name: `Like ${liked}`, exact: true })).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: `Dislike ${disliked}`, exact: true }).click()
+    await expect(page.getByRole("button", { name: `Dislike ${disliked}`, exact: true })).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: `Not interested in ${dismissed}`, exact: true }).click()
+    await expect(page.getByRole("link", { name: dismissed, exact: true })).toHaveCount(0)
+
+    // Reload: the course marked not interested is left out and the list says so.
+    await page.reload()
+    await expect(page.getByRole("heading", { level: 2, name: /^Courses for / })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole("button", { name: `Like ${liked}`, exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: `Not interested in ${dismissed}`, exact: true })).toHaveCount(0)
+    await expect(page.getByText("Courses you marked not interested are left out (1).")).toBeVisible()
+
+    // The like and the dislike aren't shown again on screen, so check they were stored.
+    const events = await database().from("recommendation_events").select("course_code, event").eq("user_id", user.id).in("event", ["liked", "disliked", "not_interested"])
+    expect(events.error).toBeNull()
+    // The database keeps "COP3503C"; the page says "COP 3503C".
+    const norm = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, "")
+    const stored = (events.data ?? []).map((e) => `${e.event}:${norm(e.course_code)}`).sort()
+    expect(stored).toEqual([`disliked:${norm(disliked)}`, `liked:${norm(liked)}`, `not_interested:${norm(dismissed)}`].sort())
+  })
+
+  await test.step("the advisor answers one question from engine results, with AI off, and keeps the conversation", async () => {
+    await page.goto("/advisor")
+    const log = page.getByRole("log", { name: "Conversation" })
+    await page.getByRole("button", { name: "Am I on track with Critical Tracking?" }).click()
+    await expect(log.getByText("Engine results, no AI used")).toBeVisible({ timeout: 60_000 })
+    // The signed-in config blanks GEMINI_API_KEY: if this fails, a paid model answered.
+    await expect(log.getByText("AI is off")).toBeVisible()
+    await expect(log.getByRole("link", { name: /catalog 2026-2027/ }).first()).toBeVisible()
+    await shot("06b-advisor")
+
+    const before = await database().from("chat_messages").select("role").eq("user_id", user.id)
+    expect(before.error).toBeNull()
+    expect((before.data ?? []).map((m) => m.role).sort()).toEqual(["assistant", "user"])
+
+    await page.reload()
+    await expect(page.getByRole("log", { name: "Conversation" }).getByText("Am I on track with Critical Tracking?")).toBeVisible({ timeout: 60_000 })
+  })
+
   await test.step("the schedule builder saves a class", async () => {
     await page.goto("/schedule/build")
     await page.getByRole("button", { name: "New schedule" }).click()
@@ -125,7 +175,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(page.getByRole("heading", { name: "Your account was deleted" })).toBeVisible()
     await shot("08-deleted")
     const db = database()
-    for (const table of ["profiles", "coursework", "schedules", "plans"]) {
+    for (const table of ["profiles", "coursework", "schedules", "plans", "recommendation_events", "chat_conversations", "chat_messages", "ai_usage"]) {
       const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).eq("user_id", user.id)
       expect(error).toBeNull()
       expect(count, `${table} rows left`).toBe(0)
