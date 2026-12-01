@@ -112,6 +112,13 @@ describe("plan routes", () => {
     expect(electives.reduce((n, c) => n + c.credits, 0)).toBeGreaterThanOrEqual(18)
   })
 
+  it("puts the senior project in the last term, as the planner's choice", async () => {
+    const view = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    const last = view.terms.filter((t) => !t.summer).at(-1)!
+    const senior = last.courses.find((c) => c.courseCode === "CIS4914")
+    expect(senior).toMatchObject({ locked: false, why: "requirement" })
+  })
+
   it("labels every chosen course with what it counts toward, and replaces an elective the student removes", async () => {
     const first = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
     const courses = first.terms.flatMap((t) => t.courses).filter((c) => c.courseCode)

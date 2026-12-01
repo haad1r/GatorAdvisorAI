@@ -49,6 +49,8 @@ export type PlanContext = {
   /** Blocker messages no choice can fix, reported as "tracking_missed". */
   standing?: string[]
   shared?: PlanView["shared"]
+  /** Courses the server pinned (senior projects at the end), shown as the planner's choice, not the student's. */
+  pinned?: Set<string>
 }
 
 const POOL_OPTIONS = 25
@@ -158,27 +160,31 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
       credits: t.credits,
       creditCap: t.creditCap,
       summer: t.term.season === "summer",
-      courses: t.courses.map((c) => ({
-        courseCode: c.courseId ? code(c.courseId) : null,
-        label: c.label,
-        title: c.courseId ? (catalog.courses[c.courseId]?.name ?? null) : null,
-        credits: c.credits,
-        why: c.why,
-        fills: unique(c.slotIds.map((id) => slotLabel.get(id)).filter((l): l is string => !!l)),
-        locked: c.locked,
-        offering: c.offering,
-        deadline: c.deadline ? termName(c.deadline) : null,
-        // "Might not be offered" is true of every future term; the plan's assumptions say it once.
-        notes: unique(c.notes.filter((n) => n.code !== "offering_unconfirmed").map((n) => n.message)),
-        unlocks: c.courseId ? (unlocks.get(c.courseId) ?? 0) : 0,
-        options: c.courseId ? swapOptions(plan, catalog, c.courseId, c.slotIds, taken) : [],
-        takeWith: c.courseId
-          ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
-          : [],
-        removable: c.locked && c.slotIds.length === 0,
-        replaceable: false,
-        requirement: requirementOf(plan, catalog, c),
-      })),
+      courses: t.courses.map((planned) => {
+        const ours = !!planned.courseId && !!context.pinned?.has(planned.courseId)
+        const c = ours ? { ...planned, locked: false, why: (planned.slotIds.length ? "requirement" : "prerequisite") as PlannedCourse["why"] } : planned
+        return {
+          courseCode: c.courseId ? code(c.courseId) : null,
+          label: c.label,
+          title: c.courseId ? (catalog.courses[c.courseId]?.name ?? null) : null,
+          credits: c.credits,
+          why: c.why,
+          fills: unique(c.slotIds.map((id) => slotLabel.get(id)).filter((l): l is string => !!l)),
+          locked: c.locked,
+          offering: c.offering,
+          deadline: c.deadline ? termName(c.deadline) : null,
+          // "Might not be offered" is true of every future term; the plan's assumptions say it once.
+          notes: unique(c.notes.filter((n) => n.code !== "offering_unconfirmed").map((n) => n.message)),
+          unlocks: c.courseId ? (unlocks.get(c.courseId) ?? 0) : 0,
+          options: c.courseId ? swapOptions(plan, catalog, c.courseId, c.slotIds, taken) : [],
+          takeWith: c.courseId
+            ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
+            : [],
+          removable: c.locked && c.slotIds.length === 0,
+          replaceable: false,
+          requirement: requirementOf(plan, catalog, c),
+        }
+      }),
     })),
     blockers: unique(plan.blockers.map((b) => b.message)),
     unplaced: [

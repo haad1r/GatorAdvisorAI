@@ -9,7 +9,7 @@ import { createBalancer, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
-import { nextRegularTerm } from "@/lib/engines/schemas/common"
+import { compareTerms, nextRegularTerm, toCourseId } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan } from "@/lib/engines/schemas/plan"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
@@ -142,33 +142,89 @@ export function sharedHours(record: AcademicRecord, plan: Plan, catalog: Catalog
   return null
 }
 
+/** Senior projects, senior design (IPPD), capstones and senior theses: the last thing a student takes. */
+const CAPSTONE = /senior (project|design|capstone|thesis|seminar)|capstone|integrated product and process design/i
+export const isCapstone = (catalog: Catalog, id: string) => CAPSTONE.test(catalog.courses[id]?.name ?? "")
+
+type Balancer = ReturnType<typeof createBalancer>
+
+/**
+ * The planner puts each course in the earliest term it fits, which puts a
+ * senior project a year early. Pin each one the student didn't place as late
+ * as it goes without moving graduation, the later part of a sequence first
+ * (IPPD 2, then IPPD 1 before it).
+ */
+function latePins(balancer: Balancer, shape: Shape, plan: Plan, catalog: Catalog): Shape["locks"] {
+  if (plan.status !== "feasible") return []
+  const mine = new Set(shape.locks.map((l) => toCourseId(l.course)))
+  const regular = plan.terms.filter((t) => t.term.season !== "summer").map((t) => t.term)
+  const found = plan.terms
+    .flatMap((t) => t.courses.filter((c) => c.courseId && !mine.has(c.courseId) && isCapstone(catalog, c.courseId)).map((c) => ({ id: c.courseId!, term: t.term })))
+    .sort((a, b) => compareTerms(b.term, a.term))
+  const pins: Shape["locks"] = []
+  let limit = regular.length - 1
+  for (const f of found) {
+    let at = -1
+    for (let i = limit; i >= 0 && compareTerms(regular[i], f.term) > 0; i--) {
+      const trial = balancer.plan({ ...shape, locks: [...shape.locks, ...pins, { course: f.id, term: regular[i] }] }, "chosen", plan.targetTerm, { smooth: false })
+      if (trial.plan.status === "feasible") {
+        pins.push({ course: f.id, term: regular[i] })
+        at = i
+        break
+      }
+    }
+    // An earlier part of a sequence can't go after this one; the same term is checked by the planner.
+    limit = at >= 0 ? at : regular.findIndex((t) => compareTerms(t, f.term) === 0)
+  }
+  return pins
+}
+
+/**
+ * Everything that shapes a plan, in one place so the page and the Move
+ * previews agree: the student's swaps, regular courses ahead of arranged or
+ * removed ones, a minor's courses as interdisciplinary electives, and senior
+ * projects at the end.
+ */
+function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Balancer, { programIds, smooth = true }: { programIds?: string[]; smooth?: boolean } = {}) {
+  const { catalog } = getEngine()
+  const mode = request.targetMode ?? "chosen"
+  const target = parseTermName(request.targetTerm)
+  const programs = programIds ?? record.programs.map((p) => p.programId)
+  const base = shapeOf(request, programIds)
+  const avoid = new Set(request.avoid ?? [])
+  const prefer = [...base.prefer.filter((c) => !avoid.has(c)), ...regularFirst(record, catalog, programs, request.avoid)]
+  let shape: Shape = { ...base, prefer: [...new Set(prefer)] }
+  let result = balancer.plan(shape, mode, target, { smooth })
+  // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
+  const shared = sharedHours(record, result.plan, catalog)
+  if (shared) {
+    shape = { ...shape, covered: { slotIds: shared.slotIds, credits: shared.credits } }
+    result = balancer.plan(shape, mode, target, { smooth })
+  }
+  const pins = latePins(balancer, shape, result.plan, catalog)
+  if (pins.length) {
+    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins] }, "chosen", result.plan.targetTerm, { smooth })
+    if (pinned.plan.status === "feasible") result = { ...pinned, earliest: result.earliest, suggestions: null }
+  }
+  return { result, shared, pinned: new Set(pins.map((p) => toCourseId(p.course))) }
+}
+
 /** The balanced plan for these choices. With programIds, plans those programs instead (a what-if). */
 export function buildPlan(record: AcademicRecord, request: PlanRequest, programIds?: string[]): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
   const engine = getEngine()
   try {
-    const mode = request.targetMode ?? "chosen"
-    const balancer = createBalancer(engine, record)
-    const programs = programIds ?? record.programs.map((p) => p.programId)
-    // The student's own swaps come first; then regular courses ahead of arranged ones.
-    const base = shapeOf(request, programIds)
-    // Removed electives go last too, so the planner picks another option for their requirement.
-    const avoid = new Set(request.avoid ?? [])
-    const prefer = [...base.prefer.filter((c) => !avoid.has(c)), ...regularFirst(record, engine.catalog, programs, request.avoid)]
-    const shape = { ...base, prefer: [...new Set(prefer)] }
-    let result = balancer.plan(shape, mode, parseTermName(request.targetTerm))
-    // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
-    const shared = sharedHours(record, result.plan, engine.catalog)
-    if (shared) result = balancer.plan({ ...shape, covered: { slotIds: shared.slotIds, credits: shared.credits } }, mode, parseTermName(request.targetTerm))
+    const { result, shared, pinned } = computePlan(record, request, createBalancer(engine, record), { programIds })
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
-      mode,
+      mode: request.targetMode ?? "chosen",
       load: request.creditCap,
       earliest: result.earliest,
       suggestions: result.suggestions,
       held: held(record),
       standing: result.standing,
       shared: shared && { credits: shared.credits, requirement: shared.requirement, needsApproval: shared.needsApproval },
+      pinned,
     })
     return { plan: result.plan, view }
   } catch {
@@ -205,7 +261,7 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   const options = terms.map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0 }
     const moved: PlanRequest = { ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] }
-    const result = balancer.plan(shapeOf(moved), mode, parseTermName(request.targetTerm), { smooth: false })
+    const { result } = computePlan(record, moved, balancer, { smooth: false })
     const id = courseCode.toLowerCase()
     const conflict = result.plan.blockers.find((b) => b.code === "locked_conflict" && (b.courseIds ?? []).includes(id))
     const late = result.plan.blockers.find((b) => b.code === "deadline_unreachable" && (b.courseIds ?? []).includes(id))

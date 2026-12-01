@@ -694,6 +694,8 @@ The engine's planner fills each term up to its cap before the next, which front-
 - **Hours described in words** (a 14-credit "approved electives" block) are spread in 3-credit pieces over the terms with the most room, instead of one block in one term.
 - **Pins.** A pinned course whose prerequisites are planned before it is no longer reported as a conflict: the server keeps only conflicts the engine's validator confirms on the finished plan.
 - **Shared hours.** CS's 14 interdisciplinary elective credits can be "courses toward a formal minor" or "a 3000+ concentration outside CISE, prearranged with a CISE advisor" (catalog wording, read from the requirement). With a minor or second major declared, or added in a what-if, that program's own courses fill those hours instead of being planned on top (`shared`, with `needsApproval` for the second-major route).
+- **Senior projects last.** Courses titled senior project, senior design, capstone, senior thesis or Integrated Product and Process Design are pinned by the server as late as they fit without moving graduation, the later part of a sequence first. These pins aren't the student's (`locked: false`), and a course the student placed stays where they put it.
+- **Regular courses first.** In any requirement list, courses a student arranges with a sponsor (individual study, research, practical work, co-op, internships, study abroad), 0-credit courses and ones the student removed (`avoid`) are only chosen when nothing else fills it.
 - **Things no choice can fix**, such as a Critical Tracking milestone that has already passed, are reported (`checks[].code: "tracking_missed"`) but don't stop the plan from being built.
 
 ### GET /api/plan
