@@ -4,17 +4,27 @@ import type { ImportPreview } from "@/lib/api/types"
 /*
  * The ONE.UF degree audit, printed to PDF. Each course is a block of labels
  * and values (Course, Credits, Term, Grade, Status), repeated under every
- * requirement it counts for, and blocks run across page breaks.
+ * requirement it counts for, and blocks run across page breaks. Printed wide,
+ * the labels become one header row and each course one row of values.
  */
 
 const LIST_START = "The following courses were used to satisfy this requirement:"
 const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
+const EXAM = "Credit by exam"
+
+/** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A"), spelled out as the narrow print's labelled block. */
+function unfold(line: string[]) {
+  if (line[0] === "Course" && line[1] === "Credits") return []
+  if (line.length < 3 || !COURSE.test(line[0]) || !/^\d+(\.\d+)?$/.test(line[1])) return line
+  const [course, credits, term, grade] = line
+  return ["Course", course, "Credits", credits, "Term", term, "Grade", ...(grade ? [grade] : []), "Status"]
+}
 
 /** Browser print header and footer, and the floating "Guide" button. */
 function tokens(lines: Lines) {
   return lines
     .filter((l) => !/^https?:\/\//.test(l[0] ?? "") && !l.some((t) => t.startsWith("Degree Audit - one.uf")))
-    .flat()
+    .flatMap(unfold)
     .map((t) => t.trim())
     .filter((t) => t && t !== "Guide")
 }
@@ -38,6 +48,7 @@ function readBlock(all: string[], at: number): Block | null {
   const between = all.slice(grade + 1, status)
   const inProgress = statusText === "In Progress" || between.includes("IP")
   const uf = statusText === "Completed at UF" || statusText === "In Progress"
+  const exam = statusText === "Exam or Test"
   const value = Number(all[credits + 1])
   if (!Number.isFinite(value)) return null
   return {
@@ -47,7 +58,7 @@ function readBlock(all: string[], at: number): Block | null {
     term: normalizeTerm(all[term + 1] ?? ""),
     grade: between.map(asGrade).find(Boolean) ?? null,
     source: uf ? "uf" : "transfer",
-    institution: uf ? null : NOT_LISTED,
+    institution: uf ? null : exam ? EXAM : NOT_LISTED,
     status: inProgress ? "in_progress" : "completed",
     statusText,
     ...(!KNOWN_STATUS.includes(statusText) && {
@@ -56,7 +67,7 @@ function readBlock(all: string[], at: number): Block | null {
   }
 }
 
-const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress"]
+const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress", "Exam or Test"]
 
 export function parseDegreeAudit(lines: Lines): ImportPreview {
   const all = tokens(lines)
@@ -85,8 +96,9 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   const warnings: string[] = []
   const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => `${f.code} (“${f.statusText}”)`))]
   if (odd.length) warnings.push(`Check these rows: we don't recognize how the audit lists them, so they're marked as transfer credit: ${odd.join(", ")}.`)
-  if (rows.some((r) => r.source !== "uf")) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
-  if (rows.some((r) => r.source !== "uf" && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
+  if (rows.some((r) => r.institution === NOT_LISTED)) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
+  if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as transfer credit for that UF course, with “${EXAM}” as the school.`)
+  if (rows.some((r) => r.institution === NOT_LISTED && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
   if (electiveCredits.length) warnings.push("Credit with no UF course number is listed as elective credit. It counts toward total credits only.")
   warnings.push("AP, IB and other exam credit may be listed as transfer courses here. Compare the list with your audit before saving.")
 

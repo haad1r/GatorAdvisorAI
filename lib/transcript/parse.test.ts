@@ -62,6 +62,51 @@ describe("degree audit", () => {
   })
 })
 
+/* The same audit printed wide: one header row per list, a row of values per course, the status underneath. */
+const HEADER = ["Course", "Credits", "Term", "Grade", "Status"]
+const wide = [
+  ...header,
+  ["Degree Audit"],
+  LIST,
+  HEADER,
+  ["MAC 2311 - Analyt Geom and Calc 1", "4", "Fall 2025", "P"],
+  ["Exam or Test"],
+  ["COP 3502C - Prog Fundamentals 1", "4", "Fall 2025", "A"],
+  ["Completed at UF"],
+  LIST,
+  HEADER,
+  ["COP 3502C - Prog Fundamentals 1", "4", "Fall 2025", "A"],
+  ["Completed at UF", "Guide"],
+  // "IP" can print just above its row instead of in it.
+  ["IP"],
+  ["COP 3530 - Data Struc/Algorithms", "3", "Fall 2026"],
+  ["In Progress"],
+  ["CIS L000 - Transfer CIS Course", "3", "Fall 2025", "P"],
+  ["Transfer Credit"],
+  ...footer,
+]
+
+describe("degree audit printed wide", () => {
+  const preview = parseDocument("degree_audit", wide)
+
+  it("reads each row once", () => {
+    expect(preview.rows.map((r) => r.courseCode)).toEqual(["MAC2311", "COP3502C", "COP3530"])
+    expect(preview.rows[1]).toMatchObject({ grade: "A", credits: 4, term: "Fall 2025", source: "uf", status: "completed", reviewStatus: "confirmed" })
+    expect(preview.rows[2]).toMatchObject({ status: "in_progress", grade: null, term: "Fall 2026", source: "uf" })
+    expect(preview.electiveCredits).toMatchObject([{ label: "CIS L000 - Transfer CIS Course", credits: 3 }])
+  })
+
+  it("saves exam credit as transfer credit for the UF course, without asking for a school", () => {
+    expect(preview.rows[0]).toMatchObject({ source: "transfer", institution: "Credit by exam", grade: null, reviewStatus: "confirmed" })
+    expect(preview.warnings.join(" ")).toMatch(/Exam or Test/)
+    expect(preview.warnings.join(" ")).not.toMatch(/doesn't name the school/)
+  })
+
+  it("produces rows the save accepts", () => {
+    expect(validateCoursework({ version: 0, rows: preview.rows, examCredits: [], electiveCredits: preview.electiveCredits, facts: { hasFloridaAA: null, languageProficiency: null } })).toEqual({})
+  })
+})
+
 const transcript = [
   ["Transcript Report"],
   ["Name:", "Sample Student"],
