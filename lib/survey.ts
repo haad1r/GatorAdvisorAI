@@ -146,12 +146,14 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
   },
   {
     id: "requirement_progress",
-    text: "Should we favor courses that also count toward Gen Ed or degree requirements?",
+    // Requirement courses already lead by default; "yes" only weighs them more (scoring-baseline.md).
+    text: "Courses that count toward your degree are already ranked first. Should we lean on that even more?",
     short: "Favor requirements",
+    help: "Pick \"Yes\" if finishing your degree matters more right now than exploring your interests.",
     type: "single_choice",
     options: [
-      { value: "yes", label: "Yes" },
-      { value: "no_preference", label: "No preference" },
+      { value: "yes", label: "Yes, even more" },
+      { value: "no_preference", label: "Keep the default" },
     ],
   },
   {
