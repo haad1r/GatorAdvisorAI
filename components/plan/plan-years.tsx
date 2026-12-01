@@ -2,11 +2,11 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertTriangleIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PinIcon, PlusIcon, WaypointsIcon } from "lucide-react"
+import { AlertTriangleIcon, CalendarCheckIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PinIcon, PlusIcon, WaypointsIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
-import type { PlanCourse, PlanTerm, PlanView } from "@/lib/api/types"
+import type { PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import { termProblems } from "@/lib/plan-checks"
 
@@ -31,51 +31,106 @@ function schoolYear(term: string) {
   return { key: start, label: `${start}–${String(start + 1).slice(2)}` }
 }
 
-/** One row per school year, fall, spring and summer side by side; one column on phones. */
+type Slot = { kind: "history"; term: PlanHistoryTerm } | { kind: "plan"; term: PlanTerm }
+
+/**
+ * One row per school year from the student's first UF term: the terms already
+ * taken (with grades), the current one, then the plan. Fall, spring and summer
+ * side by side; one column on phones.
+ */
 export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseActions }) {
-  const withSummer = plan.terms.some((t) => t.summer)
+  const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...plan.terms.map((term): Slot => ({ kind: "plan", term }))]
+  const withSummer = slots.some((s) => s.term.term.startsWith("Summer"))
   const columns = withSummer ? SEASONS : SEASONS.slice(0, 2)
-  const years = new Map<number, { label: string; terms: PlanTerm[] }>()
-  for (const t of plan.terms) {
-    const y = schoolYear(t.term)
-    if (!years.has(y.key)) years.set(y.key, { label: y.label, terms: [] })
-    years.get(y.key)!.terms.push(t)
+  const years = new Map<number, { label: string; slots: Slot[] }>()
+  for (const s of slots) {
+    const y = schoolYear(s.term.term)
+    if (!years.has(y.key)) years.set(y.key, { label: y.label, slots: [] })
+    years.get(y.key)!.slots.push(s)
   }
   const first = plan.terms.find((t) => t.credits > 0)?.term
-  // The term before the first planned one is the student's current term.
-  const [season, y] = (plan.terms[0]?.term ?? "Fall 0").split(" ")
-  const now = season === "Spring" ? `Fall ${Number(y) - 1}` : null
 
   return (
-    <ol className="flex flex-col gap-10">
-      {[...years.values()].map((year) => (
-        <li key={year.label} className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-muted-foreground">
-            <span className="sr-only">School year </span>
-            {year.label}
-          </h3>
-          <ul className={cn("grid gap-x-8 gap-y-4", withSummer ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-            {columns.map((season) => {
-              const term = year.terms.find((t) => t.term.startsWith(season))
-              if (term) return <TermColumn key={season} term={term} plan={plan} startOpen={term.term === first} actions={actions} />
-              if (now && season === "Fall" && schoolYear(now).label === year.label)
-                return (
-                  <li key={season} className="flex flex-col gap-2 border-t border-dashed border-border pt-3">
-                    <h4 className="flex min-h-10 items-center text-base font-semibold text-muted-foreground lg:min-h-0">{now}</h4>
-                    <p className="text-sm text-muted-foreground">
-                      {plan.credits.inProgress > 0 ? `This term: ${plan.credits.inProgress} credits in progress.` : "Nothing in progress this term."}{" "}
-                      <Link href="/schedule" className="text-brand-orange-text underline underline-offset-4">
-                        Your schedule
-                      </Link>
-                    </p>
-                  </li>
+    <div className="flex flex-col gap-6">
+      {plan.earlier && (
+        <p className="text-sm text-muted-foreground">
+          Before your first UF term: {plan.earlier.credits} credits from {plan.earlier.courses} transfer, dual enrollment or exam{" "}
+          {plan.earlier.courses === 1 ? "credit" : "credits"}.
+        </p>
+      )}
+      <ol className="flex flex-col gap-10">
+        {[...years.values()].map((year) => (
+          <li key={year.label} className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold text-muted-foreground">
+              <span className="sr-only">School year </span>
+              {year.label}
+            </h3>
+            <ul className={cn("grid gap-x-8 gap-y-4", withSummer ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+              {columns.map((season) => {
+                const slot = year.slots.find((s) => s.term.term.startsWith(season))
+                if (!slot) return <li key={season} aria-hidden="true" className="hidden lg:block" />
+                return slot.kind === "history" ? (
+                  <HistoryColumn key={season} term={slot.term} />
+                ) : (
+                  <TermColumn key={season} term={slot.term} plan={plan} startOpen={slot.term.term === first} actions={actions} />
                 )
-              return <li key={season} aria-hidden="true" className="hidden lg:block" />
-            })}
-          </ul>
-        </li>
-      ))}
-    </ol>
+              })}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** A term already taken or under way: what the record has, with grades. Nothing to change here. */
+function HistoryColumn({ term }: { term: PlanHistoryTerm }) {
+  const [open, setOpen] = React.useState(term.status === "now")
+  const id = `term-${term.term.replace(" ", "-").toLowerCase()}`
+  const state = term.status === "now" ? "This term" : "Done"
+  const codes = term.courses.map((c) => formatCourseCode(c.courseCode))
+  return (
+    <li className="flex flex-col gap-2 border-t border-border pt-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h4 className="text-base font-semibold">
+          <button
+            type="button"
+            className="flex min-h-10 items-center gap-1.5 text-left lg:hidden"
+            aria-expanded={open}
+            aria-controls={`${id}-courses`}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
+            {term.term}
+          </button>
+          <span className="hidden lg:inline">{term.term}</span>
+        </h4>
+        <span className="text-sm tabular-nums text-muted-foreground">
+          {state}, {term.credits} credits
+        </span>
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-track" aria-hidden="true">
+        <div className={cn("h-full rounded-full", term.status === "now" ? "bg-primary" : "bg-track-done")} style={{ width: "100%" }} />
+      </div>
+      {!open && codes.length > 0 && <p className="text-sm text-muted-foreground lg:hidden">{codes.join(", ")}</p>}
+      <ul id={`${id}-courses`} className={cn("flex flex-col", !open && "hidden lg:flex")}>
+        {term.courses.map((c) => (
+          <li key={c.courseCode} className="flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="flex items-baseline gap-2">
+                <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-code text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
+                  {formatCourseCode(c.courseCode)}
+                </Link>
+                <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
+              </p>
+              {c.title && <p className="text-sm leading-snug text-muted-foreground">{c.title}</p>}
+              {c.transfer && <p className="text-xs text-muted-foreground">Transfer</p>}
+            </div>
+            <span className={cn("shrink-0 text-sm font-medium tabular-nums", !c.grade && "text-muted-foreground")}>{c.grade ?? "In progress"}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
   )
 }
 
@@ -159,6 +214,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
   const flags: { icon: typeof FlagIcon; text: string }[] = []
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })
+  if (c.registered) flags.push({ icon: CalendarCheckIcon, text: "Registered" })
   if (c.locked) flags.push({ icon: PinIcon, text: c.removable ? "You added this" : "You placed this here" })
 
   return (
@@ -190,8 +246,8 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
             <EllipsisIcon aria-hidden="true" />
           </MenuTrigger>
           <MenuContent>
-            <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
-            {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
+            {!c.registered && <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>}
+            {c.options.length > 0 && !c.registered && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
             {c.locked && !c.removable && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
             {(c.removable || c.replaceable) && <MenuItem onClick={() => actions.onRemove(c)}>Remove from plan</MenuItem>}
             <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>

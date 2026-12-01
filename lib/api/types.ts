@@ -211,6 +211,16 @@ export type PlanCourse = {
   replaceable: boolean
   /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
   requirement: string | null
+  /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
+  registered: boolean
+}
+
+/** A term already taken or under way, from the student's record. */
+export type PlanHistoryTerm = {
+  term: string
+  status: "done" | "now"
+  credits: number
+  courses: { courseCode: string; title: string | null; credits: number; grade: string | null; transfer: boolean }[]
 }
 
 export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }
@@ -249,6 +259,10 @@ export type PlanView = {
    * second major used as the "concentration" route).
    */
   shared: { credits: number; requirement: string; needsApproval: boolean } | null
+  /** Terms from the student's first UF term through the current one, oldest first. */
+  history: PlanHistoryTerm[]
+  /** Transfer, dual enrollment and exam credit from before the first UF term. */
+  earlier: { credits: number; courses: number } | null
 }
 
 /** One place a course could move to, and what that would change. */

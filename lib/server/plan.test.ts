@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from "vitest"
+import { prepareRecord, type RecordInput } from "./academic-record"
+
+vi.mock("@/lib/server/db", () => ({ db: () => ({}) }))
+const { buildPlan } = await import("./plan")
+
+const row = (id: string, code: string, term: string, status: "completed" | "in_progress", grade: string | null, credits: number, source = "uf") => ({
+  id, course_code: code, grade, credits, term, source, institution: source === "uf" ? null : "Santa Fe College", status, original_label: null,
+})
+
+/** Transfer work the summer before UF, a current term, and next term's registration including a course no requirement needs. */
+const input: RecordInput = {
+  userId: "user_test",
+  profile: { program_id: "ugeng-cps_bscs", catalog_year: "2026-2027", entry_term: "Fall 2026" },
+  record: { version: 3, has_florida_aa: false, language_proficiency: null },
+  attempts: [
+    row("a1", "MAC2311", "Summer 2026", "completed", "B", 4, "transfer"),
+    row("a2", "MAC2312", "Summer 2026", "completed", "A", 4, "transfer"),
+    row("a3", "COP3502C", "Fall 2026", "in_progress", null, 4),
+    row("a4", "MAC2313", "Fall 2026", "in_progress", null, 4),
+    row("a5", "COP3503C", "Spring 2027", "in_progress", null, 4),
+    row("a6", "ACG2021", "Spring 2027", "in_progress", null, 4),
+  ],
+  examCredits: [],
+  electiveCredits: [],
+  now: new Date(2026, 10, 30),
+}
+
+const { record, leftOut } = prepareRecord(input)
+const built = buildPlan(record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], avoid: [] }, { leftOut })
+if ("response" in built) throw new Error("no plan")
+const view = built.view
+
+describe("the plan's timeline", () => {
+  it("starts at the first UF term, with the current term's courses", () => {
+    expect(view.history.map((t) => [t.term, t.status])).toEqual([["Fall 2026", "now"]])
+    expect(view.history[0].courses.map((c) => c.courseCode).sort()).toEqual(["COP3502C", "MAC2313"])
+    expect(view.history[0].credits).toBe(8)
+  })
+
+  it("sums what came before the first UF term", () => {
+    expect(view.earlier).toEqual({ credits: 8, courses: 2 })
+  })
+
+  it("keeps next term's registrations in that term, even a course no requirement needs", () => {
+    const spring = view.terms.find((t) => t.term === "Spring 2027")!
+    const acg = spring.courses.find((c) => c.courseCode === "ACG2021")
+    const cop = spring.courses.find((c) => c.courseCode === "COP3503C")
+    expect(acg).toMatchObject({ registered: true, locked: false, removable: false, replaceable: false })
+    expect(cop).toMatchObject({ registered: true, locked: false })
+    expect(spring.credits).toBeGreaterThanOrEqual(8)
+  })
+})

@@ -34,7 +34,7 @@ export function toPlanOptions(request: PlanRequest): PlanOptions {
 
 /** An elective the planner chose can be removed when its requirement has other options to fill it. */
 function markReplaceable(view: PlanView): PlanView {
-  for (const t of view.terms) for (const c of t.courses) c.replaceable = !!c.courseCode && !c.removable && c.options.length > 0
+  for (const t of view.terms) for (const c of t.courses) c.replaceable = !!c.courseCode && !c.removable && !c.registered && c.options.length > 0
   return view
 }
 
@@ -51,6 +51,10 @@ export type PlanContext = {
   shared?: PlanView["shared"]
   /** Courses the server pinned (senior projects at the end), shown as the planner's choice, not the student's. */
   pinned?: Set<string>
+  /** Courses the student is registered for in a later term. */
+  registered?: Set<string>
+  history?: PlanView["history"]
+  earlier?: PlanView["earlier"]
 }
 
 const POOL_OPTIONS = 25
@@ -161,7 +165,8 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
       creditCap: t.creditCap,
       summer: t.term.season === "summer",
       courses: t.courses.map((planned) => {
-        const ours = !!planned.courseId && !!context.pinned?.has(planned.courseId)
+        const registered = !!planned.courseId && !!context.registered?.has(planned.courseId)
+        const ours = registered || (!!planned.courseId && !!context.pinned?.has(planned.courseId))
         const c = ours ? { ...planned, locked: false, why: (planned.slotIds.length ? "requirement" : "prerequisite") as PlannedCourse["why"] } : planned
         return {
           courseCode: c.courseId ? code(c.courseId) : null,
@@ -182,7 +187,8 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
             : [],
           removable: c.locked && c.slotIds.length === 0,
           replaceable: false,
-          requirement: requirementOf(plan, catalog, c),
+          requirement: requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
+          registered,
         }
       }),
     })),
@@ -208,6 +214,8 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     room,
     checks: checksOf(plan, check, new Set(context.standing ?? [])),
     shared: context.shared ?? null,
+    history: context.history ?? [],
+    earlier: context.earlier ?? null,
   }
 }
 

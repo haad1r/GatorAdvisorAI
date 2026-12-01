@@ -13,6 +13,6 @@ export async function POST(request: Request) {
   if ("response" in choices) return choices.response
   const student = await studentRecord(user.userId)
   if ("response" in student) return student.response
-  const built = buildPlan(student.record, choices.request)
+  const built = buildPlan(student.record, choices.request, { leftOut: student.leftOut })
   return "response" in built ? built.response : ok(built.view)
 }

@@ -216,7 +216,9 @@ export function CourseDetailsDialog({ course, term, onClose }: { course: PlanCou
       <dl className="grid gap-3 text-sm">
         <div>
           <dt className="font-medium">Why it&apos;s in {term}</dt>
-          <dd className="text-muted-foreground">{WHY[course.why]}</dd>
+          <dd className="text-muted-foreground">
+            {course.registered ? `You're registered for it in ${term}. Changes to it happen in ONE.UF.` : WHY[course.why]}
+          </dd>
         </div>
         {course.fills.length > 0 && (
           <div>

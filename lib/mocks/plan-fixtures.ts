@@ -96,6 +96,39 @@ export const minorsFixture: ProgramList = {
   ],
 }
 
+/** The mock student is registered for one course next term; it stays there. */
+const REGISTERED = [{ courseCode: "COT3100", term: "Spring 2027" }]
+
+/** Matches courseworkFixture: Fall 2025 and Spring 2026 taken, Fall 2026 under way, AP credit before. */
+const HISTORY: PlanView["history"] = [
+  {
+    term: "Fall 2025", status: "done", credits: 11,
+    courses: [
+      { courseCode: "COP3502C", title: "Programming Fundamentals 1", credits: 4, grade: "A", transfer: false },
+      { courseCode: "MAC2311", title: "Analytic Geometry and Calculus 1", credits: 4, grade: "B+", transfer: false },
+      { courseCode: "ENC1101", title: "Expository and Argumentative Writing", credits: 3, grade: "A-", transfer: false },
+    ],
+  },
+  {
+    term: "Spring 2026", status: "done", credits: 11,
+    courses: [
+      { courseCode: "COP3503C", title: "Programming Fundamentals 2", credits: 4, grade: "B", transfer: false },
+      { courseCode: "MAC2312", title: "Analytic Geometry and Calculus 2", credits: 4, grade: "S", transfer: false },
+      { courseCode: "CHM2045", title: "General Chemistry 1", credits: 3, grade: "B-", transfer: false },
+    ],
+  },
+  {
+    term: "Fall 2026", status: "now", credits: 13,
+    courses: [
+      { courseCode: "PHY2048", title: "Physics with Calculus 1", credits: 3, grade: null, transfer: false },
+      { courseCode: "PHY2048L", title: "Laboratory for Physics with Calculus 1", credits: 1, grade: null, transfer: false },
+      { courseCode: "ENC2210", title: "Technical Writing", credits: 3, grade: null, transfer: false },
+      { courseCode: "PHI1680", title: "Ethics, Data, and Technology", credits: 3, grade: null, transfer: false },
+      { courseCode: "STA3032", title: "Engineering Statistics", credits: 3, grade: null, transfer: false },
+    ],
+  },
+]
+
 const SUMMER_STEPS = [6, 9, 12]
 const LIGHT_SUMMER = 6
 const label = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`
@@ -141,7 +174,7 @@ const sharedFor = (extra: MockCourse[]) => Math.min(HOURS.credits, extra.reduce(
 
 function attempt(request: PlanRequest, target: string, fallSpring: number, summerCap: number, extra: MockCourse[]): Attempt {
   const courses = coursesFor(request, extra)
-  const pins = new Map(request.locks.map((l) => [l.courseCode, l.term]))
+  const pins = new Map([...REGISTERED, ...request.locks].map((l) => [l.courseCode, l.term]))
   const termList = termsTo(target, request.summer)
   const capOf = (t: string) => Math.max(sum(courses.filter((c) => pins.get(c.code) === t)), seasonOf(t) === "Summer" ? summerCap : fallSpring)
   const placed = new Map<string, string>()
@@ -205,7 +238,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
   const terms: PlanTerm[] = termList.map((t) => {
     const here = courses.filter((c) => placed.get(c.code) === t)
     const list: PlanCourse[] = here.map((c) => {
-      const pinned = pins.get(c.code) === t
+      const registered = REGISTERED.some((r) => r.courseCode === c.code && r.term === t)
+      const pinned = pins.get(c.code) === t && !registered
       const options = c.choice ? CHOICES[c.choice].filter((o) => o.code !== c.code && !placed.has(o.code)).map((o) => ({ courseCode: o.code, title: o.title })) : []
       return {
         courseCode: c.code,
@@ -222,8 +256,9 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         options,
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
         removable: pinned && !c.fills,
-        replaceable: !pinned && options.length > 0,
+        replaceable: !pinned && !registered && options.length > 0,
         requirement: c.fills || (pinned ? "Your pick" : null),
+        registered,
       }
     })
     const hours = hoursIn.get(t)
@@ -231,7 +266,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       list.push({
         courseCode: null, label: HOURS.label, title: null, credits: hours, why: "placeholder", fills: ["Interdisciplinary electives"], locked: false,
         offering: "confirmed", deadline: null, notes: ["The catalog describes these in words; pick courses with your advisor."], unlocks: 0, options: [], takeWith: [], removable: false,
-        replaceable: false, requirement: "Interdisciplinary electives",
+        replaceable: false, requirement: "Interdisciplinary electives", registered: false,
       })
     return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list }
   })
@@ -293,6 +328,8 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     suggestions,
     room: a.terms.filter((t) => !t.summer).reduce((n, t) => n + Math.max(0, request.creditCap - t.credits), 0),
     checks,
+    history: HISTORY,
+    earlier: { credits: 9, courses: 2 },
     shared: extra.length ? { credits: sharedFor(extra), requirement: "Interdisciplinary electives", needsApproval: false } : null,
   }
 }

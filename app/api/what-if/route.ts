@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const student = await studentRecord(user.userId)
   if ("response" in student) return student.response
   try {
-    const result = whatIfView(student.record, choices.request, programId, mode)
+    const result = whatIfView(student.record, choices.request, programId, mode, student.leftOut)
     return "response" in result ? result.response : ok(result.data)
   } catch {
     return fail("SERVER", "We couldn't plan that program.")

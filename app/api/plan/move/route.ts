@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const student = await studentRecord(user.userId)
   if ("response" in student) return student.response
   try {
-    const result = moveOptions(student.record, choices.request, courseCode)
+    const result = moveOptions(student.record, choices.request, courseCode, student.leftOut)
     return "response" in result ? result.response : ok(result)
   } catch {
     return fail("SERVER", "We couldn't work out where that course can go.")

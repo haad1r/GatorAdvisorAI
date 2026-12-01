@@ -7,6 +7,7 @@ import { buildPlan } from "@/lib/server/plan"
 import { outlook } from "@/lib/server/plan-view"
 import { fail } from "@/lib/server/responses"
 import type { PlanRequest, WhatIfMode, WhatIfView } from "@/lib/api/types"
+import type { LeftOut } from "@/lib/server/academic-record"
 
 const needed = (p: Plan) => p.totals.planned + p.unplacedCourses.reduce((n, u) => n + u.credits, 0)
 const courses = (p: Plan) =>
@@ -17,13 +18,13 @@ const courses = (p: Plan) =>
  * choices and held to the current plan's graduation term, so "does it fit" has
  * one answer. Nothing is saved.
  */
-export function whatIfView(record: AcademicRecord, request: PlanRequest, programId: string, mode: WhatIfMode): { data: WhatIfView } | { response: Response } {
+export function whatIfView(record: AcademicRecord, request: PlanRequest, programId: string, mode: WhatIfMode, leftOut: LeftOut[] = []): { data: WhatIfView } | { response: Response } {
   const engine = getEngine()
   const program = engine.catalog.programs[programId]
   const declared = record.programs.map((p) => p.programId)
   if (mode === "add" && declared.includes(programId)) return { response: fail("VALIDATION_ERROR", `${program.name} is already one of your programs.`, { programId: ["Choose a program you don't have yet."] }) }
 
-  const now = buildPlan(record, request)
+  const now = buildPlan(record, request, { leftOut })
   if ("response" in now) return now
   const scenarioRecord: AcademicRecord = {
     ...structuredClone(record),
@@ -35,7 +36,7 @@ export function whatIfView(record: AcademicRecord, request: PlanRequest, program
     targetMode: "chosen",
     targetTerm: now.view.targetTerm,
     locks: mode === "add" ? request.locks : [],
-  })
+  }, { leftOut })
   if ("response" in then) return then
 
   const summary = engine.whatIf(record, mode === "add" ? { add: [programId] } : { programs: [{ programId }] })
