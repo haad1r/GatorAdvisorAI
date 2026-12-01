@@ -726,7 +726,7 @@ Response:
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request (`prefer`: courses picked first where a requirement offers a choice, from Swap):
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `avoid`: electives the student removed, which the planner only falls back on when nothing else fills their requirement):
 
 ```json
 {
@@ -740,7 +740,8 @@ Request (`prefer`: courses picked first where a requirement offers a choice, fro
       "term": "Fall 2027"
     }
   ],
-  "prefer": ["ENC2210"]
+  "prefer": ["ENC2210"],
+  "avoid": ["CIS4930"]
 }
 ```
 
@@ -777,7 +778,9 @@ Response:
           "unlocks": 8,
           "options": [],
           "takeWith": [],
-          "removable": false
+          "removable": false,
+          "replaceable": false,
+          "requirement": "Computing Core"
         }
       ]
     }
@@ -819,7 +822,7 @@ Response:
 }
 ```
 
-Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for a course the student added that no requirement needs. Offering notes ("not confirmed") are left off courses; the assumptions say it once.
+Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for a course the student added that no requirement needs; `replaceable` for an elective the planner chose whose requirement has other options (Remove adds it to `avoid`). `requirement` is what it counts toward, by the requirement's own name ("Major Electives"; a second program's name goes first), or "Prerequisite", "Corequisite" or "Your pick". Offering notes ("not confirmed") are left off courses; the assumptions say it once.
 
 `shared` (null unless a second program fills hours the major describes in words): `{ "credits": 12, "requirement": "Interdisciplinary Electives", "needsApproval": false }`.
 
