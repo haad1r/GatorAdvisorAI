@@ -163,8 +163,11 @@ export type PlanRequest = {
   /** Most credits per fall or spring term, 6-18. Loads are spread evenly up to it; summers stay near 6, never over 12. */
   creditCap: number
   summer: boolean
-  /** Courses the student pinned to a term. They survive regeneration. */
-  locks: { courseCode: string; term: string }[]
+  /**
+   * Courses the student pinned to a term. They survive regeneration.
+   * forHours: the requirement whose "to choose" credits this course fills ("ugeng-cps_bscs/interdisciplinary-electives").
+   */
+  locks: { courseCode: string; term: string; forHours?: string }[]
   /** Courses to pick first where a requirement offers a choice (a swap). */
   prefer?: string[]
   /** Electives the student removed: the planner picks another option for the same requirement instead. */
@@ -213,6 +216,8 @@ export type PlanCourse = {
   requirement: string | null
   /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
   registered: boolean
+  /** For credits to choose: the requirement they belong to, for "Choose a course". For a chosen course: the requirement it fills. */
+  hoursFor: string | null
 }
 
 /** A term already taken or under way, from the student's record. */

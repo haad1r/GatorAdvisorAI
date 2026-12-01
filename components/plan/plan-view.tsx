@@ -39,7 +39,7 @@ export function PlanView() {
 export type SaveStatus = "saving" | "saved" | "failed"
 
 type Dialog =
-  | { kind: "add"; term: string }
+  | { kind: "add"; term: string; forHours?: { group: string; name: string } }
   | { kind: "move" | "swap" | "details"; course: PlanCourse; term: string }
   | null
 
@@ -116,13 +116,14 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
     change(lastSaved, "Back to your last saved plan.")
   }
 
-  const withLock = (r: PlanRequest, courseCode: string, term: string): PlanRequest => ({
-    ...r,
-    locks: [...r.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }],
-  })
+  // Moving a course chosen for credits to choose keeps it counted for them.
+  const withLock = (r: PlanRequest, courseCode: string, term: string, forHours?: string): PlanRequest => {
+    const kept = forHours ?? r.locks.find((l) => l.courseCode === courseCode)?.forHours
+    return { ...r, locks: [...r.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term, ...(kept && { forHours: kept }) }] }
+  }
 
   const actions: CourseActions = {
-    onAdd: (term) => setDialog({ kind: "add", term }),
+    onAdd: (term, forHours) => setDialog({ kind: "add", term, forHours }),
     onMove: (course, term) => setDialog({ kind: "move", course, term }),
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
@@ -200,12 +201,14 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
       {dialog?.kind === "add" && (
         <AddCourseDialog
           term={dialog.term}
+          forHours={dialog.forHours}
           request={request}
           plan={plan}
           onClose={() => setDialog(null)}
           onAdd={(code) => {
             setDialog(null)
-            change(withLock(request, code, dialog.term), `${formatCourseCode(code)} added to ${dialog.term}.`)
+            const forName = dialog.forHours ? ` for ${dialog.forHours.name}` : ""
+            change(withLock(request, code, dialog.term, dialog.forHours?.group), `${formatCourseCode(code)} added to ${dialog.term}${forName}.`)
           }}
         />
       )}

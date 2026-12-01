@@ -29,7 +29,7 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       targetMode: b.targetMode ?? "chosen",
       creditCap: b.creditCap!,
       summer: b.summer!,
-      locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term })),
+      locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term, ...(l.forHours && { forHours: l.forHours }) })),
       prefer: [...new Set(b.prefer ?? [])],
       avoid: [...new Set(b.avoid ?? [])],
     },
@@ -227,12 +227,17 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
   const base = { ...own, locks: [...own.locks, ...registered] }
   const avoid = new Set(request.avoid ?? [])
   const prefer = [...base.prefer.filter((c) => !avoid.has(c)), ...regularFirst(record, catalog, programs, request.avoid)]
-  let shape: Shape = { ...base, prefer: [...new Set(prefer)] }
+  // Courses the student chose for credits described in words take those credits' place.
+  const chosen = request.locks
+    .filter((l) => l.forHours)
+    .map((l) => ({ group: l.forHours!, credits: catalog.courses[toCourseId(l.courseCode)]?.creditsMin ?? 3 }))
+  let shape: Shape = { ...base, prefer: [...new Set(prefer)], ...(chosen.length && { covered: chosen }) }
   let result = balancer.plan(shape, mode, target, { smooth })
   // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
   const shared = sharedHours(record, result.plan, catalog)
   if (shared) {
-    shape = { ...shape, covered: { slotIds: shared.slotIds, credits: shared.credits } }
+    const groups = [...new Set(shared.slotIds.map((id) => id.split("#")[0]))]
+    shape = { ...shape, covered: [...(shape.covered ?? []), ...groups.map((group) => ({ group, credits: shared.credits }))] }
     result = balancer.plan(shape, mode, target, { smooth })
   }
   const together = corequisitePins(shape, result.plan, catalog)
@@ -300,6 +305,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
       shared: shared && { credits: shared.credits, requirement: shared.requirement, needsApproval: shared.needsApproval },
       pinned,
       registered,
+      chosenFor: new Map(request.locks.filter((l) => l.forHours).map((l) => [toCourseId(l.courseCode), l.forHours!])),
       ...timeline(record, engine.catalog),
     })
     return { plan: result.plan, view }
@@ -377,7 +383,9 @@ type SavedRow = {
   version: number
   updated_at: string
 }
-type CourseRow = { id: string; term: string; course_code: string; locked: boolean }
+type CourseRow = { id: string; term: string; course_code: string; locked: boolean; reason: string | null }
+/** A pinned course chosen for credits described in words saves which requirement in `reason`. */
+const FILLS = "fills:"
 
 async function savedPlan(userId: string) {
   const plan = await db()
@@ -389,7 +397,7 @@ async function savedPlan(userId: string) {
     .maybeSingle()
   if (plan.error) return { error: plan.error }
   if (!plan.data) return { saved: null }
-  const courses = await db().from("plan_courses").select("id, term, course_code, locked").eq("user_id", userId).eq("plan_id", (plan.data as SavedRow).id)
+  const courses = await db().from("plan_courses").select("id, term, course_code, locked, reason").eq("user_id", userId).eq("plan_id", (plan.data as SavedRow).id)
   if (courses.error) return { error: courses.error }
   return { saved: { row: plan.data as SavedRow, courses: (courses.data ?? []) as CourseRow[] } }
 }
@@ -425,7 +433,9 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
   const { row, courses } = read.saved
   // Locks for terms that have passed since saving no longer apply.
   const now = termIndex(termName(student.record.currentTerm))
-  const locks = courses.filter((c) => c.locked && termIndex(c.term) > now).map((c) => ({ courseCode: c.course_code, term: c.term }))
+  const locks = courses
+    .filter((c) => c.locked && termIndex(c.term) > now)
+    .map((c) => ({ courseCode: c.course_code, term: c.term, ...(c.reason?.startsWith(FILLS) && { forHours: c.reason.slice(FILLS.length) }) }))
   const first = termName(nextRegularTerm(student.record.currentTerm))
   const mode = row.target_mode ?? "chosen"
   const request: PlanRequest = {
@@ -516,7 +526,7 @@ export async function savePlan(userId: string, version: number, request: PlanReq
 
   // A lock the planner couldn't place is still the student's choice, so keep it.
   const rows = new Map(
-    [...planned(built.view), ...request.locks.map((l) => ({ term: l.term, code: l.courseCode, locked: true, why: "locked" }))].map((c) => [
+    [...planned(built.view), ...request.locks.map((l) => ({ term: l.term, code: l.courseCode, locked: true, why: l.forHours ? `${FILLS}${l.forHours}` : "locked" }))].map((c) => [
       `${c.term}|${c.code}`,
       { plan_id: planId, user_id: userId, term: c.term, course_code: c.code, locked: c.locked, reason: c.why },
     ])

@@ -117,6 +117,21 @@ test("an elective can be removed: another course fills its requirement, and it c
   await expect(page.getByRole("heading", { name: "Courses you removed" })).toHaveCount(0)
 })
 
+test("a course can be chosen for credits described in words, and takes their place", async ({ page }) => {
+  await open(page, "Spring 2029")
+  const spring = term(page, "Spring 2029")
+  await expect(spring.getByText("9 credits to choose")).toBeVisible()
+  await spring.getByRole("button", { name: "Choose a course for Interdisciplinary electives in Spring 2029" }).click()
+  const dialog = page.getByRole("dialog", { name: "Choose a course for Interdisciplinary electives" })
+  await dialog.getByLabel("Course code or title").fill("COP3275")
+  await dialog.getByRole("button", { name: "Search" }).click()
+  await dialog.getByRole("button", { name: /COP 3275/ }).click()
+  await expect(saved(page)).toBeVisible()
+  await open(page, "Spring 2029")
+  await expect(spring.getByRole("link", { name: "COP 3275" })).toBeVisible()
+  await expect(page.getByText("6 credits to choose")).toBeVisible()
+})
+
 test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {
   await graduate(page).selectOption("Spring 2028")
   await expect(headline(page)).toHaveText("Doesn't fit by Spring 2028")

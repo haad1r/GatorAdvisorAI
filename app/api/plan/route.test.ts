@@ -119,6 +119,19 @@ describe("plan routes", () => {
     expect(senior).toMatchObject({ locked: false, why: "requirement" })
   })
 
+  it("lets a chosen course take the place of interdisciplinary credits, and labels it", async () => {
+    const group = "ugeng-cps_bscs/interdisciplinary-electives"
+    const hours = (v: PlanView) => v.terms.flatMap((t) => t.courses).filter((c) => c.hoursFor === group && !c.courseCode).reduce((n, c) => n + c.credits, 0)
+    const before = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    expect(hours(before)).toBe(14)
+    const term = before.terms[3].term
+    const after = (await (await send(generate.POST, { ...request, targetMode: "earliest", locks: [{ courseCode: "PSY2012", term, forHours: group }] })).json()) as PlanView
+    expect(hours(after)).toBe(11)
+    const psy = after.terms.find((t) => t.term === term)!.courses.find((c) => c.courseCode === "PSY2012")!
+    expect(psy).toMatchObject({ requirement: "Interdisciplinary Electives", hoursFor: group, removable: true })
+    expect((await send(generate.POST, { ...request, locks: [{ courseCode: "PSY2012", term, forHours: "not a group" }] })).status).toBe(400)
+  })
+
   it("keeps a lab in the same term as its lecture", async () => {
     const view = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
     const termOf = (code: string) => view.terms.find((t) => t.courses.some((c) => c.courseCode === code))?.term

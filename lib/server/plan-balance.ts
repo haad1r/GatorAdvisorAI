@@ -29,8 +29,12 @@ export type Shape = {
   locks: { course: string; term: Term }[]
   prefer: string[]
   programIds?: string[]
-  /** Hours described in words that another program's courses already fill (a minor's courses as interdisciplinary electives). */
-  covered?: { slotIds: string[]; credits: number }
+  /**
+   * Hours described in words that are already filled, by requirement
+   * ("ugeng-cps_bscs/interdisciplinary-electives"): a minor's courses, or a
+   * course the student chose for them.
+   */
+  covered?: { group: string; credits: number }[]
 }
 
 export type Suggestions = { earliestTerm: Term | null; loadForTarget: number | null; summer: boolean }
@@ -80,13 +84,15 @@ export function spreadHours(plan: Plan, filled?: Shape["covered"]): Plan {
     ...plan.unplacedCourses.filter((u) => u.courseId === null).map((u) => ({ label: u.label, slotIds: u.slotIds, credits: u.credits, notes: [] })),
   ]
   if (!blocks.length) return plan
-  let shared = filled?.credits ?? 0
-  for (const b of blocks)
-    if (shared > 0 && b.slotIds.some((id) => filled!.slotIds.includes(id))) {
-      const take = Math.min(b.credits, shared)
-      b.credits -= take
-      shared -= take
-    }
+  for (const f of filled ?? []) {
+    let left = f.credits
+    for (const b of blocks)
+      if (left > 0 && b.slotIds.some((id) => id.split("#")[0] === f.group)) {
+        const take = Math.min(b.credits, left)
+        b.credits -= take
+        left -= take
+      }
+  }
   const terms = plan.terms.map((t) => {
     const courses = t.courses.filter((c) => c.why !== "placeholder")
     return { ...t, courses, credits: sum(courses) }

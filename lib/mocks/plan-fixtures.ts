@@ -78,7 +78,7 @@ const CHOICES: Record<string, MockCourse[]> = {
 }
 
 /** Hours the catalog describes in words, spread over the lightest terms like the real planner. */
-const HOURS = { label: "Interdisciplinary electives (described in the catalog's words)", credits: 9 }
+const HOURS = { label: "Interdisciplinary electives (described in the catalog's words)", credits: 9, group: "ugeng-cps_bscs/interdisciplinary-electives" }
 
 /** A minor's courses, for the fit check: Mathematics adds these on top of the CS plan. */
 const MINOR_COURSES: MockCourse[] = [
@@ -200,7 +200,9 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       credits.set(t, credits.get(t)! + need)
     }
   }
-  let hoursLeft = HOURS.credits - sharedFor(extra)
+  const chosenFor = new Map(request.locks.filter((l) => l.forHours === HOURS.group).map((l) => [l.courseCode, l.forHours!]))
+  const chosenCredits = courses.filter((c) => chosenFor.has(c.code)).reduce((n, c) => n + c.credits, 0)
+  let hoursLeft = Math.max(0, HOURS.credits - sharedFor(extra) - chosenCredits)
   const hoursIn = new Map<string, number>()
   while (hoursLeft > 0) {
     const piece = Math.min(3, hoursLeft)
@@ -257,8 +259,9 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
         removable: pinned && !c.fills,
         replaceable: !pinned && !registered && options.length > 0,
-        requirement: c.fills || (pinned ? "Your pick" : null),
+        requirement: chosenFor.has(c.code) ? "Interdisciplinary electives" : c.fills || (pinned ? "Your pick" : null),
         registered,
+        hoursFor: chosenFor.get(c.code) ?? null,
       }
     })
     const hours = hoursIn.get(t)
@@ -266,7 +269,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       list.push({
         courseCode: null, label: HOURS.label, title: null, credits: hours, why: "placeholder", fills: ["Interdisciplinary electives"], locked: false,
         offering: "confirmed", deadline: null, notes: ["The catalog describes these in words; pick courses with your advisor."], unlocks: 0, options: [], takeWith: [], removable: false,
-        replaceable: false, requirement: "Interdisciplinary electives", registered: false,
+        replaceable: false, requirement: "Interdisciplinary electives", registered: false, hoursFor: HOURS.group,
       })
     return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list }
   })

@@ -11,7 +11,8 @@ import { formatCourseCode } from "@/lib/format"
 import { termProblems } from "@/lib/plan-checks"
 
 export type CourseActions = {
-  onAdd: (term: string) => void
+  /** forHours: a course chosen for credits described in words, which takes their place. */
+  onAdd: (term: string, forHours?: { group: string; name: string }) => void
   onMove: (course: PlanCourse, term: string) => void
   onSwap: (course: PlanCourse, term: string) => void
   onDetails: (course: PlanCourse, term: string) => void
@@ -202,13 +203,33 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
 }
 
 function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: string; actions?: CourseActions }) {
-  if (!c.courseCode)
+  if (!c.courseCode) {
+    const name = c.requirement ?? c.label
     return (
-      <li className="my-1 rounded-lg border border-dashed border-input px-3 py-2">
-        <p className="text-sm font-medium">{c.label}</p>
-        <p className="text-xs text-muted-foreground">{c.credits} credits to pick with your advisor</p>
+      <li className="my-1 flex items-start gap-2 rounded-lg border border-dashed border-input py-2 pr-1 pl-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-sm font-medium">{name}</p>
+          <p className="text-xs text-muted-foreground">{c.credits} credits to choose</p>
+          {actions && c.hoursFor && (
+            <Button variant="link" className="h-8 self-start px-0 text-sm" onClick={() => actions.onAdd(term, { group: c.hoursFor!, name })}>
+              Choose a course<span className="sr-only"> for {name} in {term}</span>
+            </Button>
+          )}
+        </div>
+        {actions && (
+          <Menu>
+            <MenuTrigger render={<Button variant="ghost" size="icon" className="size-10 shrink-0 text-muted-foreground" aria-label={`Change ${name} credits in ${term}`} />}>
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent>
+              {c.hoursFor && <MenuItem onClick={() => actions.onAdd(term, { group: c.hoursFor!, name })}>Choose a course for these credits…</MenuItem>}
+              <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
       </li>
     )
+  }
 
   const code = formatCourseCode(c.courseCode)
   const flags: { icon: typeof FlagIcon; text: string }[] = []

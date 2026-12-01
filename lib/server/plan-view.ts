@@ -55,6 +55,8 @@ export type PlanContext = {
   registered?: Set<string>
   history?: PlanView["history"]
   earlier?: PlanView["earlier"]
+  /** Courses the student chose for credits described in words, and which requirement's. */
+  chosenFor?: Map<string, string>
 }
 
 const POOL_OPTIONS = 25
@@ -63,6 +65,12 @@ const WHY_LABEL: Partial<Record<PlannedCourse["why"], string>> = {
   prerequisite: "Prerequisite",
   corequisite: "Corequisite",
   locked: "Your pick",
+}
+
+/** "ugeng-cps_bscs/interdisciplinary-electives" -> "Interdisciplinary Electives". */
+function groupName(catalog: Catalog, id: string) {
+  const [programId, key] = id.split("/")
+  return catalog.programs[programId]?.requirements.find((g) => g.key === key)?.name ?? null
 }
 
 /** The requirement a planned course counts toward, as its group is named ("Major Electives"); a second program's name goes first. */
@@ -166,6 +174,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
       summer: t.term.season === "summer",
       courses: t.courses.map((planned) => {
         const registered = !!planned.courseId && !!context.registered?.has(planned.courseId)
+        const forHours = (planned.courseId && context.chosenFor?.get(planned.courseId)) || null
         const ours = registered || (!!planned.courseId && !!context.pinned?.has(planned.courseId))
         const c = ours ? { ...planned, locked: false, why: (planned.slotIds.length ? "requirement" : "prerequisite") as PlannedCourse["why"] } : planned
         return {
@@ -185,10 +194,11 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
           takeWith: c.courseId
             ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
             : [],
-          removable: c.locked && c.slotIds.length === 0,
+          removable: c.locked && (c.slotIds.length === 0 || !!forHours),
           replaceable: false,
-          requirement: requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
+          requirement: (forHours && groupName(catalog, forHours)) ?? requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
           registered,
+          hoursFor: c.why === "placeholder" ? (c.slotIds[0]?.split("#")[0] ?? null) : forHours,
         }
       }),
     })),

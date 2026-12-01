@@ -34,12 +34,15 @@ function PlanDialog({ title, description, onClose, children }: { title: string; 
 /** Find a course and put it in this term, only if the planner can keep it there. */
 export function AddCourseDialog({
   term,
+  forHours,
   request,
   plan,
   onClose,
   onAdd,
 }: {
   term: string
+  /** Choosing a course for credits described in words. */
+  forHours?: { group: string; name: string }
   request: PlanRequest
   plan: PlanView | null
   onClose: () => void
@@ -59,7 +62,8 @@ export function AddCourseDialog({
     if (already === term) return setRefused({ title: `${formatCourseCode(code)} is already in ${term}.`, reason: "" })
     if (already) return setRefused({ title: `${formatCourseCode(code)} is already in ${already}.`, reason: `To take it in ${term}, use “Move to another term” on it.` })
     setChecking(code)
-    const result = await api.generatePlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== code), { courseCode: code, term }] })
+    const lock = { courseCode: code, term, ...(forHours && { forHours: forHours.group }) }
+    const result = await api.generatePlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== code), lock] })
     setChecking(null)
     if (!result.ok) return setError(result.error)
     const conflict = result.data.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(code))
@@ -68,7 +72,15 @@ export function AddCourseDialog({
   }
 
   return (
-    <PlanDialog title={`Add a course to ${term}`} description="It's checked against your plan before it's added: prerequisites first, and whether it's offered that term." onClose={onClose}>
+    <PlanDialog
+      title={forHours ? `Choose a course for ${forHours.name}` : `Add a course to ${term}`}
+      description={
+        forHours
+          ? `It goes in ${term} and takes the place of that many credits. Check with your advisor that it counts. It's checked against your plan first.`
+          : "It's checked against your plan before it's added: prerequisites first, and whether it's offered that term."
+      }
+      onClose={onClose}
+    >
       <CourseSearchBox id="plan-add-query" disabled={checking !== null} onPick={pick} />
       <div role="status" className="text-sm">
         {checking && <p className="text-muted-foreground">Checking {formatCourseCode(checking)} in {term}…</p>}

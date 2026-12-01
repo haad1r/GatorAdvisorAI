@@ -46,7 +46,11 @@ export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined):
   if (avoid !== undefined && (!Array.isArray(avoid) || avoid.length > MAX_PREFER || avoid.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
     add("avoid", "Removed courses need a course code.")
   const locks = r?.locks
-  if (!Array.isArray(locks) || locks.length > MAX_LOCKS || locks.some((l) => !l || !COURSE_CODE.test(l.courseCode) || !TERM.test(l.term)))
+  if (
+    !Array.isArray(locks) ||
+    locks.length > MAX_LOCKS ||
+    locks.some((l) => !l || !COURSE_CODE.test(l.courseCode) || !TERM.test(l.term) || (l.forHours !== undefined && !/^[a-z0-9_-]+\/[a-z0-9_-]+$/.test(l.forHours)))
+  )
     add("locks", "Locked courses need a course code and a term.")
   else if (new Set(locks.map((l) => l.courseCode)).size !== locks.length) add("locks", "A course can only be locked into one term.")
   return errors

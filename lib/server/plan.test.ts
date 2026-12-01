@@ -4,7 +4,7 @@ import { prepareRecord, type RecordInput } from "./academic-record"
 vi.mock("@/lib/server/db", () => ({ db: () => ({}) }))
 const { buildPlan } = await import("./plan")
 
-const row = (id: string, code: string, term: string, status: "completed" | "in_progress", grade: string | null, credits: number, source = "uf") => ({
+const row = (id: string, code: string, term: string, status: "completed" | "in_progress", grade: string | null, credits: number, source: "uf" | "transfer" = "uf") => ({
   id, course_code: code, grade, credits, term, source, institution: source === "uf" ? null : "Santa Fe College", status, original_label: null,
 })
 
