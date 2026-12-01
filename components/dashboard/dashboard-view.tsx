@@ -6,6 +6,7 @@ import { cn } from "cn"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
+import { creditLines } from "@/components/audit/stats"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
 import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
@@ -126,11 +127,9 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
       <div className="flex flex-col gap-0.5 text-[15px] text-muted-foreground">
         {/* All from the audit: counted / required is the percentage, so the numbers agree. */}
         <p>
-          <span className="font-semibold text-foreground">{credits.counted}</span> of {credits.required} requirement credits done
+          <span className="font-semibold text-foreground">{credits.counted}</span> {creditLines(audit).total}
         </p>
-        <p>
-          {audit.percentComplete}% · {credits.countedInProgress} more in progress · {credits.remaining} still needed
-        </p>
+        <p>{creditLines(audit).detail}</p>
         {credits.notCounted > 0 && (
           <p className="max-w-md text-sm">
             You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by a requirement yet, such as extra transfer,

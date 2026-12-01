@@ -38,8 +38,18 @@ describe("toDegreeAudit", () => {
     const { counted, countedInProgress, notCounted, earned, required } = audit.credits
     expect(counted).toBeGreaterThanOrEqual(0)
     expect(countedInProgress).toBeGreaterThanOrEqual(0)
-    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required) * 100)))
+    expect(audit.percentComplete).toBe(Math.min(100, Math.round((counted / required!) * 100)))
     expect(notCounted).toBe(Math.max(0, earned - counted))
+  })
+
+  it("leaves a total the engine couldn't work out unknown, never 0", () => {
+    const engineAudit = structuredClone(engine.audit(record))
+    engineAudit.programs[0].totals.required.credits = null
+    engineAudit.programs[0].totals.remaining.credits = null
+    const unknown = toDegreeAudit(engineAudit, record, leftOut, new Date("2026-11-29T12:00:00Z"))
+    expect(unknown.credits).toMatchObject({ required: null, remaining: null })
+    expect(unknown.percentComplete).toBeNull()
+    expect(unknown.unknowns).toContainEqual({ requirementId: null, message: expect.stringMatching(/total credits this program needs/) })
   })
 
   it("uses the screen's status words and categories", () => {
@@ -78,10 +88,10 @@ describe("Gen Ed progress", () => {
 })
 
 describe("toTrackingView", () => {
-  it("uses the four words and says when each milestone is due", () => {
+  it("uses the screen's words and says when each milestone is due", () => {
     expect(tracking.milestones.length).toBeGreaterThan(5)
     for (const m of tracking.milestones) {
-      expect(["met", "at_risk", "not_met", "unknown"]).toContain(m.status)
+      expect(["met", "at_risk", "not_met", "upcoming", "unknown"]).toContain(m.status)
       expect(m.deadlineTerm).toMatch(/^(Spring|Summer|Fall) \d{4}$/)
     }
     expect(tracking.milestones[0]).toMatchObject({ semester: 1, deadlineTerm: "Fall 2026" })
@@ -91,6 +101,13 @@ describe("toTrackingView", () => {
     const ctGpa = tracking.milestones.find((m) => m.semester === 1 && /2\.5 GPA/.test(m.description))!
     expect(ctGpa.status).toBe("unknown")
     expect(ctGpa.reason).toBeTruthy()
+  })
+
+  it("calls a milestone whose semester is still ahead not due yet, not missed", () => {
+    const later = tracking.milestones.filter((m) => m.semester > 2)
+    expect(later.length).toBeGreaterThan(0)
+    expect(later.some((m) => m.status === "upcoming")).toBe(true)
+    expect(later.some((m) => m.status === "not_met")).toBe(false)
   })
 
   it("points the next deadline at an open milestone", () => {

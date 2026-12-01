@@ -29,8 +29,8 @@ function cap(facts: Draft[]): Draft[] {
   return [...clean.slice(0, MAX_PER_TOOL), { status: "info", text: "More items are not listed here. Open the matching page to see them." }]
 }
 
-const LABEL = { met: "Met", in_progress: "In progress", not_met: "Not met", at_risk: "At risk", unknown: "Unknown" } as const
-const PRIORITY = ["not_met", "not_eligible", "at_risk", "unknown", "pending", "in_progress", "met", "eligible"]
+const LABEL = { met: "Met", in_progress: "In progress", not_met: "Not met", at_risk: "At risk", upcoming: "Not due yet", unknown: "Unknown" } as const
+const PRIORITY = ["not_met", "not_eligible", "at_risk", "unknown", "pending", "in_progress", "upcoming", "met", "eligible"]
 /** Problems before what's done. Statuses not listed (plain information) stay first. */
 export const byPriority = <T extends { status: string }>(list: T[]) => [...list].sort((a, b) => PRIORITY.indexOf(a.status) - PRIORITY.indexOf(b.status))
 
@@ -41,8 +41,8 @@ export function auditFacts(audit: DegreeAudit): Draft[] {
       status: "info",
       text:
         `Degree audit for ${program.name}, catalog ${program.catalogYear}: ${credits.earned} credits earned, ${credits.inProgress} in progress` +
-        (credits.required ? `, ${credits.required} required by the program` : "") +
-        (credits.remaining ? `, ${credits.remaining} still to take` : "") +
+        (credits.required !== null ? `, ${credits.required} required by the program` : "") +
+        (credits.remaining !== null ? `, ${credits.remaining} still to take` : "") +
         ".",
     },
     // What the audit couldn't check beyond single requirements (those carry their own reason below).

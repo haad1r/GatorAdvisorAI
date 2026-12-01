@@ -417,7 +417,7 @@ Response:
 
 ### GET /api/audit
 
-`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `required`, `remaining` and `percentComplete` are null when the catalog doesn't give the program's total or a requirement's credits; `unknowns` then says why. Show them as unknown, never as 0. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
 
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
@@ -508,7 +508,7 @@ Response:
 
 ### GET /api/tracking
 
-Critical Tracking: met, at_risk, not_met, unknown.
+Critical Tracking: met, at_risk, not_met, upcoming, unknown. `upcoming` (shown as "Not due yet") is a milestone that isn't met yet but whose semester is still ahead, which is normal; `not_met` means it was due and wasn't done.
 Errors: 401, 500, 404.
 
 Response:

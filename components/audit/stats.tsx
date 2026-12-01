@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
+import type { DegreeAudit } from "@/lib/api/types"
 
 /* Shared by the audit and dashboard summaries. Values come from the API, already computed. */
 
@@ -58,4 +59,18 @@ export function Stat({ term, value, note }: { term: string; value: string; note?
       {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}
     </div>
   )
+}
+
+/** The summary's wording on both screens. A total the engine couldn't work out is said, never shown as 0. */
+export function creditLines({ credits, percentComplete }: DegreeAudit) {
+  return {
+    total: credits.required === null ? "requirement credits done; the total needed couldn't be worked out" : `of ${credits.required} requirement credits done`,
+    detail: [
+      percentComplete !== null && `${percentComplete}%`,
+      `${credits.countedInProgress} more in progress`,
+      credits.remaining !== null ? `${credits.remaining} still needed` : "still needed: unknown",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  }
 }
