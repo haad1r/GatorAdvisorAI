@@ -39,21 +39,35 @@ depends on the other.
    removed.
 2. **Canonical form:** the payload serialized with the
    [JSON Canonicalization Scheme (RFC 8785)](https://www.rfc-editor.org/rfc/rfc8785):
-   object keys sorted by code point at every level, no whitespace, strings as JSON
-   escapes them, numbers in ECMAScript's shortest form (`0.9`, `-1.2`, `999`), encoded
-   as UTF-8.
+   object keys sorted by their UTF-16 code units at every level, no whitespace,
+   strings and numbers serialized as RFC 8785 specifies (ECMAScript number
+   formatting), encoded as UTF-8. **Both the training writer and the serving
+   validator must use an RFC 8785 implementation**, not a language's ordinary JSON
+   output.
 3. **Digest:** SHA-256 of those bytes, as 64 lowercase hex characters.
 4. `artifact_sha256` = the digest.
 5. `model_version` = `model_<family>_<YYYYMMDD of created_at>_<first 12 hex of the digest>`,
    where `<family>` is `logistic` for `logistic_regression`.
 
 The name is never reused and the file is never edited: any change gives a new digest
-and so a new version. For the payloads this format allows (strings, finite numbers,
-booleans, null, arrays, objects), RFC 8785 gives the same bytes as sorting keys and
-calling `JSON.stringify`, or Python's
-`json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+and so a new version.
 
-Check the fixture:
+Ordinary JSON output is **not** RFC 8785 in general. Numbers are where it differs:
+
+| Value | RFC 8785 | Python `json.dumps` |
+| --- | --- | --- |
+| 1e-7 | `1e-7` | `1e-07` |
+| 1.0 | `1` | `1.0` |
+| −0.0 | `0` | `-0.0` |
+
+A writer and a validator that disagree on one number produce different digests, and
+the artifact is rejected. Cross-language tests for these cases are part of the
+implementation ([pending](model-lifecycle.md#what-has-to-be-built-first)).
+
+**Check of this fixture only.** The fixture's numbers (`1.8`, `0.9`, `0.3`, `-1.2`,
+`0.2`, `0.1`, `0`, `1`, `999`) are written the same way by Python and RFC 8785, so
+this one-line check works for it. It is not a general RFC 8785 implementation and
+must not be used as the validator:
 
 ```bash
 python3 -c "import json,hashlib; a=json.load(open('docs/ml/examples/model-artifact-valid.json')); p={k:v for k,v in a.items() if k not in ('model_version','artifact_sha256')}; d=hashlib.sha256(json.dumps(p,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest(); print(d==a['artifact_sha256'], a['model_version'].endswith(d[:12]))"

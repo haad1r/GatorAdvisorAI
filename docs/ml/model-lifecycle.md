@@ -2,9 +2,9 @@
 
 Issue #11 step 12, owned by Alan (`fanggs`) and Sid (`SidVal123`).
 
-**Status: wording under review by Alan and Sid.** Alan's decisions were made with
-AI at his request (2026-12-01); Sid reviewed two rounds and his changes are
-included. Agreeing this wording closes the #51 item. **Everything marked
+**Status: agreed by Alan and Sid (2026-12-01).** Alan's decisions were made with
+AI at his request; Sid reviewed three rounds and his changes are included. This
+closes the #51 item. **Everything marked
 _pending_ is not built**; the serving work is tracked separately (see
 [What has to be built first](#what-has-to-be-built-first)). No learned model
 exists in the app.
@@ -202,5 +202,6 @@ separately from this agreement.
 | The arranged-course rule after the model's order, before the top results | Sid (serving), Alan (evaluation replay) |
 | `model_version`, `experiment_id` and `cohort` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan |
 | Writing the artifact in the [model-artifact.md](model-artifact.md) format, including reasons | Alan |
+| RFC 8785 canonicalization in the training writer (Python) and the serving validator (TypeScript), with shared cross-language test cases that must produce identical bytes and digests: scientific notation (`1e-7`, `1e21`), integer-valued floats (`1.0` → `1`), negative zero (`-0.0` → `0`), and key ordering by UTF-16 code units | Alan (writer), Sid (validator) |
 | Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
 | Weekly comparison of assigned cohorts, with fallbacks reported | Alan |
