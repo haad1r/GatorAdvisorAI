@@ -593,7 +593,8 @@ export type RequirementResult = {
   sources: SourceReference[]
 }
 
-export type GpaKind = "overall" | "major" | "upper_division"
+/** Only the UF cumulative GPA: the engine doesn't compute major or upper-division GPAs. */
+export type GpaKind = "overall"
 
 export type GpaResult = {
   kind: GpaKind

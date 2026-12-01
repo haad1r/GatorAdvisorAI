@@ -34,8 +34,6 @@ const STATUS: Record<string, AuditStatus> = {
 
 const GPA_KIND: Record<string, GpaKind | undefined> = {
   uf_cumulative: "overall",
-  major: "major",
-  upper_division: "upper_division",
 }
 
 /** How many remaining options to list before "and N more". */
