@@ -36,7 +36,7 @@ def as_real(events, inputs):
 
 
 def event(course, kind, request_id, at, student="s", position=1):
-    return {"export_schema_version": eval_data.EXPORT_SCHEMA_VERSION, "student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v9",
+    return {"export_schema_version": eval_data.EXPORT_SCHEMA_VERSION, "student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v11",
             "survey_version": None, "interest_list_version": None, "record_version": 1,
             "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None}
 
@@ -76,7 +76,7 @@ class EvalRunnerTests(unittest.TestCase):
 
     def test_both_rankers_use_the_same_held_out_examples_and_the_real_scorer(self):
         result = self.report["evaluation"]
-        self.assertEqual(result["replayed_scoring_version"], "scoring_v9")
+        self.assertEqual(result["replayed_scoring_version"], "scoring_v11")
         for block in result["metrics"].values():
             baseline, candidate = block["ranking"]["baseline"], block["ranking"]["candidate"]
             for key in ("request_count", "evaluated_count", "no_positive_count"):
@@ -255,6 +255,13 @@ class EvalRunnerTests(unittest.TestCase):
         for reason in ("Counts toward a requirement", "Matches your interest in ai_data", "Great professor"):
             self.assertFalse(eval_runner.reason_is_aligned(reason, {}, item, {"diversity_penalty": 0}))
 
+    def test_arranged_courses_are_replayed_after_regular_ones_as_served(self):
+        # CIS 4905 (individual study) would win on course code; the server lists it last.
+        request = {"survey": {}, "candidates": [course("CIS4905"), {**course("ZZZ1000"), "fills_requirement": False}]}
+        version, rankings = eval_runner.baseline_rankings([request])
+        self.assertEqual(version, "scoring_v11")
+        self.assertEqual([row["code"] for row in rankings[0]], ["ZZZ1000", "CIS4905"])
+
     def test_model_similarity_is_replayed_versioned_and_never_mixed(self):
         item = {**course("SYN1000"), "similarity": {"interest": "ai_data", "value": 0.5}}
         reason = "Small boost from a model-based match (not reviewed) to your interest in ai_data"
@@ -263,10 +270,10 @@ class EvalRunnerTests(unittest.TestCase):
         request = {"survey": {"interests": ["ai_data"]}, "candidates": [
             item, {**course("SYN1001"), "similarity": {"interest": "ai_data", "value": 0}}]}
         version, rankings = eval_runner.baseline_rankings([request])
-        self.assertEqual(version, "scoring_v10")
+        self.assertEqual(version, "scoring_v12")
         # Switch on, a student with no picks is still ranked from tags.
         both, _ = eval_runner.baseline_rankings([request, {"survey": {}, "candidates": [course("SYN1000")]}])
-        self.assertEqual(both, "scoring_v9,scoring_v10")
+        self.assertEqual(both, "scoring_v11,scoring_v12")
         self.assertEqual(rankings[0][0]["code"], "SYN1000")
         self.assertIn(reason, rankings[0][0]["reasons"])
         data = {"test_requests": [], "train_rows": [{"label": 0}, {"label": 1}],
@@ -283,7 +290,7 @@ class EvalRunnerTests(unittest.TestCase):
                     snapshot |= {"feature_version": version,
                                  "vector_version": "vectors_v2.bge-small-en-v1.5.384.0123456789ab",
                                  "similarity": {"interest": snapshot["survey"]["interests"][0], "value": 0.5}}
-                    row["scoring_version"] = "scoring_v10"
+                    row["scoring_version"] = "scoring_v12"
             return "".join(json.dumps(row) + "\n" for row in rows).replace("SYN", "ZZZ")
 
         def compare(which):
@@ -291,8 +298,8 @@ class EvalRunnerTests(unittest.TestCase):
             return run(events, None, pass_block(events))
 
         for which, features, replayed in (
-                (lambda row: False, ["features_v1"], "scoring_v9"),
-                (lambda row: True, ["features_v3"], "scoring_v9,scoring_v10")):
+                (lambda row: False, ["features_v1"], "scoring_v11"),
+                (lambda row: True, ["features_v3"], "scoring_v11,scoring_v12")):
             report = compare(which)
             self.assertEqual(report["real_data_evaluation"], "COMPARED")
             self.assertEqual(report["versions"]["interest_feature_versions"], features)
@@ -310,7 +317,7 @@ class EvalRunnerTests(unittest.TestCase):
         self.assertIn("features_v2 and features_v3", run(events, None, pass_block(events))["claim"])
 
         # Lists served by an earlier scorer are replayed by today's scorer, and the report says so.
-        old = self.events.replace("scoring_v9", "scoring_v2").replace("SYN", "ZZZ")
+        old = self.events.replace("scoring_v11", "scoring_v2").replace("SYN", "ZZZ")
         report = run(old, None, pass_block(old))
         self.assertTrue(any("another scorer" in text for text in report["limitations"]))
 
