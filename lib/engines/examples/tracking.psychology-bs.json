@@ -1,5 +1,5 @@
 {
-  "versions": {"contractVersion": "0.2.0", "engineVersion": "0.2.0", "dataVersion": "03aad214f768df2c", "catalogYear": "2026-2027", "recordId": "synthetic-student-001", "recordVersion": "1"},
+  "versions": {"contractVersion": "0.3.0", "engineVersion": "0.3.0", "dataVersion": "d5fc60220d30391a", "catalogYear": "2026-2027", "recordId": "synthetic-student-001", "recordVersion": "1"},
   "programId": "uglas-psy_bs01",
   "currentSemester": 3,
   "status": "unknown",

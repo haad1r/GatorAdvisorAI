@@ -16,8 +16,8 @@
       "coreq:complete": 201,
       "coreq:partial": 6,
       "coreq:unparsed": 12,
-      "prereq:complete": 3293,
-      "prereq:partial": 650,
+      "prereq:complete": 3294,
+      "prereq:partial": 649,
       "prereq:unparsed": 312
     },
     "resolved_lab_suffix": {

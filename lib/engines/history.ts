@@ -63,8 +63,10 @@ export class CourseHistory {
    *  completed + meets the minimum: met. completed, no grade: unknown.
    *  in progress: pending. Exam credit: met (it carries no grade, and UF
    *  accepts it where it awards the course). Failing attempts are skipped,
-   *  so a repeat's later passing grade decides, as UF's policy has it. */
-  holdings(courseId: string, min?: Grade, orS?: boolean): Holding[] {
+   *  so a repeat's later passing grade decides, as UF's policy has it.
+   *  `exam: false` leaves exam credit out: a requisite that names its own
+   *  exam score sets the bar for exam credit (see eligibility.ts). */
+  holdings(courseId: string, min?: Grade, orS?: boolean, { exam = true }: { exam?: boolean } = {}): Holding[] {
     const out: Holding[] = [];
     for (const a of this.record.attempts) {
       if (a.courseId !== courseId) continue;
@@ -73,9 +75,10 @@ export class CourseHistory {
       else if (!a.grade) out.push({ ...base, value: "unknown", missingGrade: true });
       else if (meetsMinimum(a.grade, min, orS)) out.push({ ...base, value: "met" });
     }
-    for (const e of this.record.examCredits)
-      if (e.courseIds.includes(courseId))
-        out.push({ entryId: e.examCreditId, courseId, credits: this.examCredits(e, courseId), value: "met" });
+    if (exam)
+      for (const e of this.record.examCredits)
+        if (e.courseIds.includes(courseId))
+          out.push({ entryId: e.examCreditId, courseId, credits: this.examCredits(e, courseId), value: "met" });
     return out;
   }
 
@@ -88,8 +91,8 @@ export class CourseHistory {
   }
 
   /** The best standing on a course and the entries that give it. */
-  best(courseId: string, min?: Grade, orS?: boolean): { value: RequisiteValue; holdings: Holding[] } {
-    const hs = this.holdings(courseId, min, orS);
+  best(courseId: string, min?: Grade, orS?: boolean, opts: { exam?: boolean } = {}): { value: RequisiteValue; holdings: Holding[] } {
+    const hs = this.holdings(courseId, min, orS, opts);
     const value = combineOr(hs.map((h) => h.value));
     return { value, holdings: hs.filter((h) => h.value === value) };
   }
