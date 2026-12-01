@@ -40,7 +40,7 @@ distinguish hard constraints."
 | Q2 | Which topics interest you less? | Pick any (no cap) | The 22 interest IDs | Preference | Lowers the score for matching description-reviewed tags; never filters or changes eligibility. An interest can't be picked in both Q1 and Q2. | Description-reviewed course tags |
 | Q3 | Do you want suggestions mostly inside your major, or outside it? | Pick one | `inside_major`, `mix`, `outside_major` | Preference | Boosts or lowers courses using verified requirement-slot contribution for the student's program. **Hidden when major is undeclared.** | Major (onboarding) + requirement-slot result (TEAM-02) |
 | Q4 | What course level do you want right now? | Pick one | `intro` (1000-2000), `advanced` (3000-4000), `no_preference` | Preference | Boosts courses by level (from the course number) | Catalog course numbers |
-| Q5 | Should we favor courses that also count toward Gen Ed or degree requirements? | Pick one | `yes`, `no_preference` | Preference | Weights the requirement-progress score in discovery results | Requirement-slot data (TEAM-02) |
+| Q5 | Courses that count toward your degree are already ranked first. Should we lean on that even more? | Pick one | `yes` ("Yes, even more"), `no_preference` ("Keep the default") | Preference | Weights the requirement-progress score in discovery results. Requirement courses already lead by default, so `yes` only weighs them more (and interests less) | Requirement-slot data (TEAM-02) |
 | Q6 | Are you still exploring? | Yes / No | `exploring`, `settled` | Preference | If `exploring`, ranking spreads across more interests (more diversity). **Starts at `exploring` when major is undeclared.** | None |
 
 6 questions in the live survey. The section-based questions (class times and
@@ -210,3 +210,15 @@ Per student, one survey response:
 - Schema options use `{ value, label }` to match the app's `Option` type.
 - Storage format changed to `{question_id, status, value}` plus survey and
   interest-list versions; dropped the unused `order` field.
+
+## Wording changes within survey_v1
+
+Display text only; question IDs, option values and their meaning are unchanged,
+so stored answers stay valid and no new survey version is needed.
+
+- 2026-12-01, Q5: the old text ("Should we favor courses that also count toward
+  Gen Ed or degree requirements?" Yes / No preference) read as if "No preference"
+  turned the favoring off. Since the requirements-first weights (#62), requirement
+  courses lead either way and `yes` only weighs them more (0.60 instead of 0.50,
+  interests 0.12 instead of 0.17). The new text says so, the options are "Yes, even
+  more" / "Keep the default", and the help text says when to pick "Yes".
