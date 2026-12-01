@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import catalog
@@ -50,10 +51,22 @@ def load_overrides(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def apply_overrides(courses: dict[str, catalog.Course], overrides: dict) -> dict[str, str]:
-    """Apply overrides to `courses` in place. Returns course id -> reason for
-    every course that was changed."""
-    reasons: dict[str, str] = {}
+@dataclass
+class Reasons:
+    """Why each changed course was changed, by the file the change lands in
+    (2026-12-01). `course`: a course-field override, written to courses.csv.
+    `requisite`: what a requisites.csv row carries, the course override (it
+    concerns the whole course) plus any requisite override. A requisite-only
+    override leaves courses.csv untouched, so artifacts fingerprinted on that
+    file (data/recommendations/course-vectors-v2.json) stay valid."""
+    course: dict[str, str] = field(default_factory=dict)
+    requisite: dict[str, str] = field(default_factory=dict)
+
+
+def apply_overrides(courses: dict[str, catalog.Course], overrides: dict) -> Reasons:
+    """Apply overrides to `courses` in place. Returns why each changed course
+    was changed (see Reasons)."""
+    reasons = Reasons()
 
     for course_id, reason in overrides.get("exclude", {}).items():
         _require_reason(course_id, reason)
@@ -69,7 +82,8 @@ def apply_overrides(courses: dict[str, catalog.Course], overrides: dict) -> dict
         for name, value in fix.items():
             if name != "reason":
                 setattr(course, name, value)
-        reasons[course_id] = fix["reason"]
+        reasons.course[course_id] = fix["reason"]
+        reasons.requisite[course_id] = fix["reason"]
 
     for course_id, fix in overrides.get("requisites", {}).items():
         course = _target(courses, course_id, fix, REQUISITE_FIELDS)
@@ -78,10 +92,11 @@ def apply_overrides(courses: dict[str, catalog.Course], overrides: dict) -> dict
         for name, text in fix.items():
             if name != "reason":
                 setattr(course, name, catalog.parse_requisite(text) if text is not None else None)
-        reasons[course_id] = "; ".join(r for r in (reasons.get(course_id), fix["reason"]) if r)
+        reasons.requisite[course_id] = "; ".join(r for r in (reasons.requisite.get(course_id), fix["reason"]) if r)
 
-    if reasons:
-        log.info("applied overrides to %d courses", len(reasons))
+    changed = reasons.course.keys() | reasons.requisite.keys()
+    if changed:
+        log.info("applied overrides to %d courses", len(changed))
     return reasons
 
 

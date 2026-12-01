@@ -1,5 +1,10 @@
 {
   "courses": {},
-  "requisites": {},
+  "requisites": {
+    "qmb3250": {
+      "reason": "Checked 2026-11-30 against https://catalog.ufl.edu/UGRD/courses/information_systems/ (cached): 'STA 2023 . Open only to students who need this course for their major or who have permission from the WCBA.' The parser read 'Open only to students who need this course for their' as a major's name, which no program has, so every student got unknown (issue #20 open question). Rewritten with the majors whose requirement rows include QMB 3250 in data/programs/requirements.csv (major section; Geomatics lists it only as an approved elective, which is not 'need'): Accounting BSAC, Business Administration BABA and BSBA (UF Online), Finance, Information Systems, Management and Marketing BSBA. Any other student still needs WCBA permission, which stays unknown.",
+      "prereq": "STA 2023 and (ACT_BSAC or BAG_BABA or BAG_BSBA or FIN_BSBA or IST_BSBA or MGT_BSBA or MKG_BSBA or permission from the WCBA)."
+    }
+  },
   "exclude": {}
 }
