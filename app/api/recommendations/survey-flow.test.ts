@@ -72,7 +72,7 @@ describe("onboarding survey to recommendations", { timeout: 60000 }, () => {
   it("uses the saved answers, and a retake changes the results", async () => {
     await take({ interests: ["performing_arts_music"], exploration_mode: "settled" })
     const music = await list()
-    expect(music).toMatchObject({ survey: "used", interestMatching: true, versions: { survey: "survey_v1", tags: "tags_v1" } })
+    expect(music).toMatchObject({ survey: "used", interestMatching: true, versions: { survey: "survey_v1", tags: "tags_v2" } })
     // Requirement courses lead (they outweigh interests); the picked interest leads the rest.
     const electives = (body: RecommendationList) => body.results.filter((r) => r.slot.fillsRequirement !== "yes")
     expect(music.results[0].slot.fillsRequirement).toBe("yes")
@@ -95,21 +95,28 @@ describe("onboarding survey to recommendations", { timeout: 60000 }, () => {
     expect(order(body)).toEqual(none)
   })
 
-  it("never lets Q2 filter or lower a course while no tag is reviewed", async () => {
+  it("lets Q2 lower only courses with a reviewed tag for that topic, and never filter", async () => {
+    const reviewedPsych = (r: RecommendationList["results"][number]) =>
+      r.capture.tags.some((t) => t.source === "description_reviewed" && t.interest === "psychology_behavior")
     await take({ interests: ["performing_arts_music"] })
     const without = await list()
     await take({ interests: ["performing_arts_music"], lower_interest_topics: ["psychology_behavior"] })
     const withQ2 = await list()
-    expect(withQ2.lowerInterestIgnored).toBe(true)
-    expect(withQ2.results.map((r) => [r.courseCode, r.score])).toEqual(without.results.map((r) => [r.courseCode, r.score]))
-    expect(JSON.stringify(withQ2.results.map((r) => r.reasons))).not.toContain("Lowered")
-    expect(withQ2.results.flatMap((r) => r.capture.tags).every((t) => t.source === "subject_default")).toBe(true)
-
-    // Q2 on its own changes nothing either.
-    stored.surveys = []
-    const none = order(await list())
-    await take({ lower_interest_topics: ["psychology_behavior"] })
-    expect(order(await list())).toEqual(none)
+    expect(withQ2.lowerInterestIgnored).toBe(false)
+    expect(without.results.some(reviewedPsych)).toBe(true)
+    const before = new Map(without.results.map((r) => [r.courseCode, r]))
+    for (const r of withQ2.results) {
+      const old = before.get(r.courseCode)
+      if (!old) continue
+      if (reviewedPsych(r)) {
+        expect(r.score).toBeLessThan(old.score)
+        expect(r.reasons.some((reason) => reason.startsWith("Lowered: tagged psychology_behavior"))).toBe(true)
+      } else expect(r.score).toBe(old.score)
+    }
+    // Lowered, not hidden: the same number of courses is listed.
+    expect(withQ2.results).toHaveLength(without.results.length)
+    // Subject-default tags never lower a score.
+    expect(JSON.stringify(withQ2.results.filter((r) => !reviewedPsych(r)).map((r) => r.reasons))).not.toContain("Lowered")
   })
 
   it("starts an undeclared student at exploring and sends Q3 as hidden", async () => {
