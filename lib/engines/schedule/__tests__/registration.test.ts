@@ -89,9 +89,19 @@ describe("registration check", () => {
     expect(codes(check([section("gly3105c", "90031", [asynchronous])]).issues, "error")).toContain("not_offered");
     expect(codes(check([section("zzz9999", "90032", [asynchronous])]).issues, "error")).toEqual(["unknown_course"]);
     expect(codes(check([{ ...phi, term: "2268" }]).issues, "error")).toEqual(["term_mismatch"]);
-    const past = checkRegistration(catalog, record, { term: record.currentTerm, sections: [{ ...phi, term: "2268" }] });
+    const spring2026 = { season: "spring", year: 2026 } as const;
+    const past = checkRegistration(catalog, record, { term: spring2026, sections: [{ ...phi, term: "2261" }] });
     expect(past.courses[0].eligibility).toBeNull();
     expect(codes(past.issues, "error")).toContain("term_out_of_range");
+  });
+
+  // Drop/add: the current term is checked, with the current registrations
+  // set aside (the schedule replaces them).
+  it("checks a schedule for the current term", () => {
+    const now = checkRegistration(catalog, record, { term: record.currentTerm, sections: [section("psb3340", "90040", [asynchronous], { term: "2268" })] });
+    expect(codes(now.issues, "error")).not.toContain("term_out_of_range");
+    expect(codes(now.issues, "warning")).not.toContain("already_held");
+    expect(now.courses[0].eligibility).not.toBeNull();
   });
 
   it("reports an unpublished term's offering as unconfirmed", () => {

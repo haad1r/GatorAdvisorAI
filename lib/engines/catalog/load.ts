@@ -41,8 +41,11 @@ export const CATALOG_FILES = [
 export type CatalogFile = (typeof CATALOG_FILES)[number];
 
 export function loadCatalog(dataDir: string): Catalog {
+  // dataDir is only known at run time, so Next's build tracer would include the
+  // whole project. The ignore comment stops that; next.config.ts lists the CSVs
+  // in outputFileTracingIncludes, so the deployment still carries them.
   const files = Object.fromEntries(
-    CATALOG_FILES.map((f) => [f, readFileSync(join(dataDir, f), "utf8")]),
+    CATALOG_FILES.map((f) => [f, readFileSync(join(/* turbopackIgnore: true */ dataDir, f), "utf8")]),
   ) as Record<CatalogFile, string>;
   return buildCatalog(files);
 }

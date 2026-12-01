@@ -14,11 +14,11 @@ import { z } from "zod";
 /** Version of the JSON shapes in this folder. Bump the minor for an additive
  *  field, the major for a rename or removal. Results carry it so a consumer
  *  can tell which shape it was handed. */
-export const CONTRACT_VERSION = "0.2.0";
+export const CONTRACT_VERSION = "0.3.0";
 
 /** Version of the rules implementation (the engines). Bump it when a rule
  *  changes what a result says, so stored results can be recognised as stale. */
-export const ENGINE_VERSION = "0.2.0";
+export const ENGINE_VERSION = "0.3.0";
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 export const SemVer = z.string().regex(SEMVER, "expected a version like 0.1.0");

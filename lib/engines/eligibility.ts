@@ -43,6 +43,12 @@ type Ctx = {
   concurrent: ReadonlySet<string>;
   /** The course being evaluated. */
   self: string;
+  /** Set for the direct children of an and/or that names an exam score of
+   *  its own ("STA 2023 with a minimum grade of B or … (AP statistics score
+   *  of 4 or 5)"). There, a course's minimum grade is met by grades only:
+   *  the sentence says which exam scores count, so exam credit for the course
+   *  (STA 2023 from an AP score of 3) doesn't stand in for the grade. */
+  examNamed?: boolean;
 };
 
 /** Earned credits each class starts at (UF catalog, Student Classifications:
@@ -72,7 +78,8 @@ function judge(node: RequisiteNode, ctx: Ctx): Judged {
   switch (node.type) {
     case "and":
     case "or": {
-      const kids = node.items.map((n) => judge(n, ctx));
+      const examNamed = node.items.some((n) => n.type === "exam");
+      const kids = node.items.map((n) => judge(n, { ...ctx, examNamed }));
       const values = kids.map((k) => k.ev.value);
       const label = kids
         .map((k) => (k.kids ? `(${k.ev.label})` : k.ev.label))
@@ -96,7 +103,10 @@ function judge(node: RequisiteNode, ctx: Ctx): Judged {
       if (id === ctx.self)
         return leaf("course", "unknown", `${label} (the course names itself; a catalog text error)`, { why: "requisite_unverifiable" });
       if (node.min_grade) label += ` (min ${node.min_grade}${node.or_s ? " or S" : ""})`;
-      const { value, holdings } = ctx.history.best(id, node.min_grade, node.or_s);
+      const gradesOnly = Boolean(ctx.examNamed && node.min_grade);
+      const { value, holdings } = ctx.history.best(id, node.min_grade, node.or_s, { exam: !gradesOnly });
+      if (gradesOnly && value === "not_met" && ctx.record.examCredits.some((e) => e.courseIds.includes(id)))
+        label += " (exam credit doesn't meet this grade: the requisite names its own exam score)";
       const evidenceIds = holdings.map((h) => h.entryId);
       if (value === "pending") return leaf("course", value, `${label} (in progress)`, { evidenceIds, courseIds: [id] });
       if (value === "unknown")
@@ -201,6 +211,25 @@ function judge(node: RequisiteNode, ctx: Ctx): Judged {
       return leaf("permission", "unknown", node.text ?? `Permission of ${node.who ?? "the department"}`, {
         why: "requisite_unverifiable",
       });
+    case "exam": {
+      // "AP statistics": the page's subject word matched against the start of
+      // the exam credit table's exam names ("chem" -> Chemistry; "spanish" ->
+      // Spanish Language and Spanish Literature, as the page's wording allows).
+      const subject = node.subject.toLowerCase();
+      const label = `${node.exam} ${capitalize(subject)} score of ${node.min_score} or higher`;
+      const matches = (awardId: string) => {
+        const a = ctx.catalog.examAwards[awardId];
+        return a !== undefined && a.family.toUpperCase() === node.exam && a.exam.toLowerCase().startsWith(subject);
+      };
+      if (!Object.keys(ctx.catalog.examAwards).some(matches))
+        return leaf("exam", "unknown", `${label} (no such exam in UF's exam credit table)`, { why: "requisite_unverifiable" });
+      const held = ctx.record.examCredits.filter((e) => matches(e.awardId));
+      const best = Math.max(...held.map((e) => e.score));
+      const passing = held.filter((e) => e.score >= node.min_score);
+      if (passing.length) return leaf("exam", "met", `${label} (score ${best})`, { evidenceIds: passing.map((e) => e.examCreditId) });
+      return leaf("exam", "not_met", held.length ? `${label} (score ${best})` : label, { evidenceIds: held.map((e) => e.examCreditId) });
+    }
+
     case "placement":
       return leaf("placement", "unknown", node.text, { why: "requisite_unverifiable" });
     case "equivalent":
@@ -256,6 +285,21 @@ function judgeRequisite(req: Requisite | null, ctx: Ctx): Judged | null {
 /** Can the student take `courseId` in `term`? `term` must be after the
  *  record's current term: courses in progress then count as pending. The
  *  status is about requisites; `taken` and `offering` are reported beside it. */
+/**
+ * The record as it stands for a change to the CURRENT term's schedule (drop/
+ * add): its in-progress attempts left out. The schedule being checked
+ * replaces the current registrations, so they neither satisfy a prerequisite
+ * (a course can't be its own prerequisite's evidence) nor count as taken.
+ * Completed work is unchanged. Courses chosen together still satisfy a
+ * corequisite through `concurrent`.
+ */
+export function withoutCurrentEnrollment(record: AcademicRecord): AcademicRecord {
+  return { ...record, attempts: record.attempts.filter((a) => a.status !== "in_progress") };
+}
+
+/** Eligibility for `term`: the record's current term (drop/add, judged on
+ *  completed work, see withoutCurrentEnrollment) or a later one. A past term
+ *  throws. */
 export function evaluateEligibility(
   catalog: Catalog,
   record: AcademicRecord,
@@ -266,8 +310,12 @@ export function evaluateEligibility(
 ): EligibilityResult {
   const course = catalog.courses[courseId];
   if (!course) throw new RangeError(`unknown course id "${courseId}"`);
-  if (compareTerms(term, record.currentTerm) <= 0)
-    throw new RangeError("eligibility is evaluated for a term after the record's currentTerm");
+  const order = compareTerms(term, record.currentTerm);
+  if (order < 0) throw new RangeError("eligibility is evaluated for the record's currentTerm or a later term");
+  if (order === 0 && record.attempts.some((a) => a.status === "in_progress")) {
+    record = withoutCurrentEnrollment(record);
+    history = new CourseHistory(record, catalog);
+  }
 
   const base: Omit<Ctx, "concurrent"> = { catalog, record, history, self: courseId };
   const pre = judgeRequisite(course.prerequisite, { ...base, concurrent: new Set() });

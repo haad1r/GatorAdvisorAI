@@ -142,3 +142,28 @@ def test_advice_is_kept_when_dropping_it_could_lose_a_requirement():
     # a clause that may also hold a requirement
     assert "eco7424" in catalog.parse_requisite("STA 2023; ECO 7424 required, ECO 7426 recommended").mentions
     assert "mac2311" in catalog.parse_requisite("STA 2023; MAC 2311, MAC 2312 recommended").mentions
+
+
+def _exams(raw):
+    return [(leaf["exam"], leaf["subject"], leaf["min_score"])
+            for leaf in catalog.leaves(catalog.parse_requisite(raw).tree) if leaf["type"] == "exam"]
+
+
+def test_a_named_exam_at_a_named_score_is_an_exam_leaf():
+    # STA 3100: the "or 5" belongs to the score, not a new alternative
+    req = catalog.parse_requisite("STA 2023 with a minimum grade of B or ( STA 3024 or STA 3032 with a minimum "
+                                  "grade of B-) or (AP statistics score of 4 or 5).")
+    assert req.status == "complete"
+    assert _exams(req.raw_text) == [("AP", "statistics", 4)]
+    assert _exams("CHM 2045 minimum grade of B+, or a score of 5 in AP Chem or 6 in IB Chem") == [
+        ("AP", "chem", 5), ("IB", "chem", 6)]
+    assert _exams("SPN1131 OR 3 or higher on AP Spanish OR 4 or higher on IB Spanish") == [
+        ("AP", "spanish", 3), ("IB", "spanish", 4)]
+    assert _exams("[AP Spanish 3+] or [IB Spanish 4+] or [SPN1121+]") == [("AP", "spanish", 3), ("IB", "spanish", 4)]
+
+
+def test_an_exam_without_a_subject_or_score_stays_a_placement():
+    for raw in ("FRE 2221 or AP score of 5", "MAC 2311 with minimum grade of C or appropriate AP/IB score",
+                "BSC 2005 with a minimum grade of C or AP Biology"):
+        assert _exams(raw) == []
+        assert any(leaf["type"] == "placement" for leaf in catalog.leaves(catalog.parse_requisite(raw).tree))

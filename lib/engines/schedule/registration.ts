@@ -1,4 +1,4 @@
-import { evaluateEligibility } from "../eligibility";
+import { evaluateEligibility, withoutCurrentEnrollment } from "../eligibility";
 import { CourseHistory, displayCode } from "../history";
 import { offeringOf } from "../offering";
 import { compareTerms, termCode } from "../schemas/common";
@@ -71,14 +71,19 @@ export function checkRegistration(
 ): RegistrationCheck {
   const record = AcademicRecord.parse(recordInput);
   const { term, sections, blocked = [], creditLimit, chosenCredits = {} } = RegistrationInput.parse(input);
-  const held = history ?? new CourseHistory(record, catalog);
   const issues: ScheduleIssue[] = [];
   const add = (i: ScheduleIssue) => issues.push(i);
 
   const code = termCode(term);
-  const future = compareTerms(term, record.currentTerm) > 0;
+  // The current term is a drop/add change: the schedule replaces the current
+  // registrations, so they are set aside (eligibility.ts withoutCurrentEnrollment)
+  // and don't read as "already in progress". A past term can't be checked.
+  const order = compareTerms(term, record.currentTerm);
+  const future = order >= 0;
+  const held =
+    order === 0 ? new CourseHistory(withoutCurrentEnrollment(record), catalog) : (history ?? new CourseHistory(record, catalog));
   if (!future)
-    add({ severity: "error", code: "term_out_of_range", message: `${termName(term)} isn't after the record's current term, so eligibility isn't evaluated.` });
+    add({ severity: "error", code: "term_out_of_range", message: `${termName(term)} has already ended, so eligibility isn't evaluated.` });
 
   const name = (s: Section) => [displayCode(catalog, s.courseId), s.section || s.classNumber].filter(Boolean).join(" ");
   const numbers = (...of: Section[]) => of.flatMap((s) => s.classNumber ?? []);

@@ -186,13 +186,16 @@ export const AuditResult = z
     /** What this audit did NOT check (program prose rules, grade minimums).
      *  The advisor should mention these whenever it reports a status. */
     caveats: z.array(Reason),
+    /** See requiredCredits / countedCredits / remainingCredits below: a
+     *  course counts once in completed and inProgress, and a requirement
+     *  measured only in courses adds 0 credits to required and remaining. */
     totals: z.strictObject({
       required: z.strictObject({ credits: z.number().nonnegative().nullable() }),
       completed: z.strictObject({ credits: z.number().nonnegative() }),
       inProgress: z.strictObject({ credits: z.number().nonnegative() }),
       /** Credits still to take once current courses are passed: each open
        *  requirement's shortfall (none for satisfied / in_progress ones).
-       *  Null when an open requirement states no credits. */
+       *  Null when an open requirement states neither credits nor courses. */
       remaining: z.strictObject({ credits: z.number().nonnegative().nullable() }),
     }),
     requirements: z.array(RequirementResult),
@@ -220,14 +223,14 @@ export const AuditResult = z
     if (a.overallStatus !== "satisfied" && a.reasons.length === 0)
       issue(["reasons"], "an overall status other than satisfied needs a reason");
 
-    const req = counting.map((r) => r.required.credits);
-    const expectedRequired = req.some((c) => c === null) ? null : sum(req as number[]);
+    const expectedRequired = requiredCredits(counting);
     if (a.totals.required.credits !== expectedRequired)
       issue(["totals", "required"], `totals.required.credits must be ${expectedRequired}`);
-    if (Math.abs(a.totals.completed.credits - sum(counting.map((r) => r.completed.credits))) > EPSILON)
-      issue(["totals", "completed"], "totals.completed must sum the counting requirements' completed credits");
-    if (Math.abs(a.totals.inProgress.credits - sum(counting.map((r) => r.inProgress.credits))) > EPSILON)
-      issue(["totals", "inProgress"], "totals.inProgress must sum the counting requirements' in-progress credits");
+    const counted = countedCredits(counting);
+    if (Math.abs(a.totals.completed.credits - counted.completed) > EPSILON)
+      issue(["totals", "completed"], "totals.completed must count each applied course once");
+    if (Math.abs(a.totals.inProgress.credits - counted.inProgress) > EPSILON)
+      issue(["totals", "inProgress"], "totals.inProgress must count each pending course once");
     const remaining = remainingCredits(counting);
     if (remaining === null ? a.totals.remaining.credits !== null : Math.abs((a.totals.remaining.credits ?? -1) - remaining) > EPSILON)
       issue(["totals", "remaining"], `totals.remaining.credits must be ${remaining}`);
@@ -236,16 +239,52 @@ export const AuditResult = z
     });
   });
 
+/*
+ * Program totals, shared by the audit and its schema (2026-11-30, issue #49).
+ *
+ * A requirement measured only in courses ("Select one", no credits printed)
+ * adds 0 credits to the required and remaining totals instead of making them
+ * unknown: UF's own page total leaves such a row out (Finance BSBA's
+ * Professional Communication Course: the rows sum to the page's 65 without
+ * it). A requirement with neither credits nor a course count still makes the
+ * totals unknown.
+ *
+ * Completed and in-progress credits count each course once, however many
+ * requirements it fills, so the total matches the courses on the record.
+ */
+type TotalsRow = Pick<RequirementResult, "status" | "required" | "completed" | "inProgress" | "appliedCourses" | "pendingCourses">;
+
+/** A requirement's credits toward the program total: 0 when it is measured in courses only. */
+const creditsTowardTotal = (r: Pick<RequirementResult, "required">): number | null =>
+  r.required.credits ?? (r.required.courses !== null ? 0 : null);
+
+export function requiredCredits(counting: readonly Pick<RequirementResult, "required">[]): number | null {
+  const each = counting.map(creditsTowardTotal);
+  return each.some((c) => c === null) ? null : sum(each as number[]);
+}
+
+/** Completed and in-progress credits, each course once. A course both
+ *  completed in one requirement and pending in another counts as completed. */
+export function countedCredits(counting: readonly Pick<TotalsRow, "appliedCourses" | "pendingCourses">[]): { completed: number; inProgress: number } {
+  const done = new Map<string, number>();
+  for (const r of counting) for (const c of r.appliedCourses) if (!done.has(c.courseId)) done.set(c.courseId, c.credits);
+  const now = new Map<string, number>();
+  for (const r of counting)
+    for (const c of r.pendingCourses) if (!done.has(c.courseId) && !now.has(c.courseId)) now.set(c.courseId, c.credits);
+  return { completed: sum([...done.values()]), inProgress: sum([...now.values()]) };
+}
+
 /** Each open requirement's credit shortfall after current courses; null if
- *  an open requirement states no credits. Shared by the audit and its schema. */
+ *  an open requirement states neither credits nor a course count. */
 export function remainingCredits(
   counting: readonly Pick<RequirementResult, "status" | "required" | "completed" | "inProgress">[],
 ): number | null {
   let total = 0;
   for (const r of counting) {
     if (r.status === "satisfied" || r.status === "in_progress") continue;
-    if (r.required.credits === null) return null;
-    total += Math.max(0, r.required.credits - r.completed.credits - r.inProgress.credits);
+    const credits = creditsTowardTotal(r);
+    if (credits === null) return null;
+    total += Math.max(0, credits - r.completed.credits - r.inProgress.credits);
   }
   return total;
 }
@@ -269,7 +308,7 @@ export const RequisiteEvaluation: z.ZodType<RequisiteEvaluation> = z.lazy(() =>
   z.strictObject({
     type: z.enum([
       "and", "or", "course", "credits", "standing", "program",
-      "gpa", "permission", "placement", "equivalent", "unparsed",
+      "gpa", "permission", "exam", "placement", "equivalent", "unparsed",
     ]),
     value: RequisiteValue,
     label: z.string().min(1),
