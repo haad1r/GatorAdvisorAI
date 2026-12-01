@@ -688,11 +688,12 @@ Errors: 401, 400 (`fieldErrors` by question id, or `survey`), 404 ("Finish setti
 
 The engine's planner fills each term up to its cap before the next, which front-loads. The server (`lib/server/plan-balance.ts`) sets the engine's per-term caps so plans come out even:
 
-- **Load.** `creditCap` (6–18) is the most in a fall or spring term. The server finds the lightest even load that still fits, then evens the terms out one at a time, so the last terms aren't left with one class.
+- **Load.** `creditCap` (6–18) is the most in a fall or spring term. The server finds the lightest even load that still fits, then evens the terms out one at a time, so the last terms aren't left with one class. Fall and spring stay at 12 or more (UF's full-time load, or the student's own load if lower); only the last terms, where a prerequisite chain can't go sooner, come out lighter.
 - **Graduation.** `targetMode: "earliest"` (the default for a new plan) graduates as soon as that load allows, so changing the load moves the graduation term. `"chosen"` graduates in `targetTerm`; a later term than needed makes every term lighter. Missing `targetMode` means `"chosen"`.
 - **Summers.** With `summer: true`, summers are filled after fall and spring at about 6 credits. A chosen graduation term that needs more raises them to 9, then 12, never higher.
 - **Hours described in words** (a 14-credit "approved electives" block) are spread in 3-credit pieces over the terms with the most room, instead of one block in one term.
 - **Pins.** A pinned course whose prerequisites are planned before it is no longer reported as a conflict: the server keeps only conflicts the engine's validator confirms on the finished plan.
+- **Shared hours.** CS's 14 interdisciplinary elective credits can be "courses toward a formal minor" or "a 3000+ concentration outside CISE, prearranged with a CISE advisor" (catalog wording, read from the requirement). With a minor or second major declared, or added in a what-if, that program's own courses fill those hours instead of being planned on top (`shared`, with `needsApproval` for the second-major route).
 - **Things no choice can fix**, such as a Critical Tracking milestone that has already passed, are reported (`checks[].code: "tracking_missed"`) but don't stop the plan from being built.
 
 ### GET /api/plan
@@ -819,6 +820,8 @@ Response:
 ```
 
 Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for a course the student added that no requirement needs. Offering notes ("not confirmed") are left off courses; the assumptions say it once.
+
+`shared` (null unless a second program fills hours the major describes in words): `{ "credits": 12, "requirement": "Interdisciplinary Electives", "needsApproval": false }`.
 
 `suggestions` (when `status` is `infeasible`): `earliestTerm` that fits at this load, the smallest `loadForTarget` that fits the graduation term, and whether turning on `summer` would. `room` is the credits still free in fall and spring terms at this load, for electives or a minor. `checks` holds every blocker, issue and assumption with the engine's reason code, for grouping. `blockers`, `issues` and `assumptions` stay for the advisor.
 
