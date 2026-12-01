@@ -6,6 +6,9 @@ export type Lines = string[][]
 
 export { NOT_LISTED }
 
+/** The school given for credit the degree audit lists as "Exam or Test". */
+export const EXAM = "Credit by exam"
+
 const SEASON: Record<string, string> = { spr: "Spring", spring: "Spring", sum: "Summer", summer: "Summer", fall: "Fall" }
 
 /** "Spr 2027" or "Sum 2026" -> "Spring 2027", "Summer 2026"; null if it isn't a term. */
@@ -35,7 +38,7 @@ export type Found = {
 /** Why a found course needs the student's check; none means it's taken as read. A missing school isn't one: nothing is decided by it. */
 function doubtsAbout(f: Found) {
   const notes = [...(f.doubts ?? [])]
-  if (f.source === "uf" && f.status === "completed" && !f.grade) notes.push("The document shows no grade UF uses.")
+  if (f.source === "uf" && f.status === "completed" && !f.grade && !notes.length) notes.push("The document shows no grade UF uses.")
   if (f.source === "uf" && !f.term) notes.push("The document shows no term.")
   return notes
 }
@@ -68,8 +71,8 @@ export function toRows(found: Found[]) {
         id: `import-elective-${electiveCredits.length + 1}`,
         label,
         credits: f.credits,
-        source: f.source === "dual_enrollment" ? "dual_enrollment" : "transfer",
-        institution: f.institution,
+        source: f.institution === EXAM ? "exam" : f.source === "dual_enrollment" ? "dual_enrollment" : "transfer",
+        institution: f.institution === EXAM ? null : f.institution,
         // Hours with no UF course number only count toward total credits, so there's nothing to misread.
         reviewStatus: f.doubts?.length ? "needs-review" : "confirmed",
         enteredVia: "import",

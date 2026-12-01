@@ -1,4 +1,4 @@
-import { asGrade, normalizeTerm, NOT_LISTED, toRows, type Found, type Lines } from "@/lib/transcript/common"
+import { asGrade, EXAM, normalizeTerm, NOT_LISTED, REAL_COURSE, toRows, type Found, type Lines } from "@/lib/transcript/common"
 import type { ImportPreview } from "@/lib/api/types"
 
 /*
@@ -10,7 +10,6 @@ import type { ImportPreview } from "@/lib/api/types"
 
 const LIST_START = "The following courses were used to satisfy this requirement:"
 const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
-const EXAM = "Credit by exam"
 const EXAM_NOTE =
   "Credit by exam (AP, IB, AICE or CLEP). The audit doesn't name the exam or a grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
@@ -18,8 +17,11 @@ const EXAM_NOTE =
 function unfold(line: string[]) {
   if (line[0] === "Course" && line[1] === "Credits") return []
   if (line.length < 3 || !COURSE.test(line[0]) || !/^\d+(\.\d+)?$/.test(line[1])) return line
-  const [course, credits, term, grade] = line
-  return ["Course", course, "Credits", credits, "Term", term, "Grade", ...(grade ? [grade] : []), "Status"]
+  // Credit with no term prints one piece short, so the term is found by its shape.
+  const [course, credits, ...rest] = line
+  const term = rest.find((t) => normalizeTerm(t))
+  const grade = rest.find((t) => t !== term)
+  return ["Course", course, "Credits", credits, "Term", ...(term ? [term] : []), "Grade", ...(grade ? [grade] : []), "Status"]
 }
 
 /** Browser print header and footer, and the floating "Guide" button. */
@@ -46,7 +48,9 @@ function readBlock(all: string[], at: number): Block | null {
   const grade = term < 0 ? -1 : find("Grade", term + 1)
   const status = grade < 0 ? -1 : find("Status", grade + 1)
   if (status < 0) return null
-  const statusText = all.slice(status + 1, status + 4).find((t) => t !== "IP") ?? ""
+  const after = all.slice(status + 1, status + 4)
+  const next = after.findIndex((t) => t === "Course" || t === LIST_START)
+  const statusText = (next < 0 ? after : after.slice(0, next)).find((t) => t !== "IP") ?? ""
   const between = all.slice(grade + 1, status)
   const inProgress = statusText === "In Progress" || between.includes("IP")
   const uf = statusText === "Completed at UF" || statusText === "In Progress"
@@ -63,9 +67,13 @@ function readBlock(all: string[], at: number): Block | null {
     institution: uf ? null : exam ? EXAM : NOT_LISTED,
     status: inProgress ? "in_progress" : "completed",
     statusText,
-    ...(exam && { doubts: [EXAM_NOTE] }),
+    ...(exam && REAL_COURSE.test(course[1]) && { doubts: [EXAM_NOTE] }),
     ...(!KNOWN_STATUS.includes(statusText) && {
-      doubts: [`The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`],
+      doubts: [
+        statusText
+          ? `The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`
+          : "The audit shows no status for it, so it's marked as transfer credit.",
+      ],
     }),
   }
 }
@@ -97,7 +105,7 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   const { rows, electiveCredits } = toRows(found)
 
   const warnings: string[] = []
-  const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => `${f.code} (“${f.statusText}”)`))]
+  const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => (f.statusText ? `${f.code} (“${f.statusText}”)` : `${f.code} (no status)`)))]
   if (odd.length) warnings.push(`Check these rows: we don't recognize how the audit lists them, so they're marked as transfer credit: ${odd.join(", ")}.`)
   if (rows.some((r) => r.institution === NOT_LISTED)) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
   if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as credit for that UF course, with no grade and “${EXAM}” as the school.`)
