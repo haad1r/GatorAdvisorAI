@@ -9,6 +9,7 @@ import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
 import { latestSurvey } from "@/lib/server/survey"
+import { ARRANGED_COURSES, ARRANGED_VERSION } from "@/lib/engines/recommendations/arranged-courses"
 import { COURSE_TAGS, TAG_VERSION } from "@/lib/engines/recommendations/course-tags"
 import { courseFeatures, FEATURE_VERSION, SIMILARITY_FEATURE_VERSION } from "@/lib/engines/recommendations/features"
 import { surveyForScoring } from "@/lib/engines/recommendations/inputs"
@@ -22,6 +23,12 @@ import type { RecommendationList } from "@/lib/api/types"
  * GET /api/recommendations (#11). The academic engine decides who is a
  * candidate and the scorer orders them; nothing here judges eligibility.
  */
+
+/** Q2 was answered, but no candidate has a reviewed tag for any of its topics, so it can't lower anything. */
+function lowerInterestIgnored(pool: string[], lower: string[]) {
+  if (!lower.length) return false
+  return !pool.some((id) => (COURSE_TAGS[id] ?? []).some((t) => t.source === "description_reviewed" && lower.includes(t.interest)))
+}
 
 export const LIST_SIZE = 20
 
@@ -81,6 +88,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
   const ranked = recommendCourses(engine, record, pool, term, survey, COURSE_TAGS, dismissed, {
     requirementsKnown: declared,
     similarity: vectors ? (courseId) => vectors.match(courseId, picked) : undefined,
+    arranged: (courseId) => courseId in ARRANGED_COURSES,
   })
 
   const results = ranked.results.slice(0, LIST_SIZE).map((row): RecommendationList["results"][number] => {
@@ -137,6 +145,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
       survey: used ? "survey_v1" : null,
       interestList: "interests_v1",
       tags: TAG_VERSION,
+      arranged: ARRANGED_VERSION,
       engine: ranked.versions.engineVersion,
       contract: ranked.versions.contractVersion,
       data: ranked.versions.dataVersion,
@@ -145,8 +154,8 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
     },
     survey: answers.status,
     interestMatching: !!survey.interests?.length,
-    // Q2 needs description_reviewed tags, and there are none.
-    lowerInterestIgnored: !!survey.lower_interest_topics?.length,
+    // Q2 only lowers courses with a description_reviewed tag for that topic; true when none in the pool has one.
+    lowerInterestIgnored: lowerInterestIgnored(pool, survey.lower_interest_topics ?? []),
     // What the ranker was given, so an impression can be replayed offline.
     capture: { survey, candidates: ranked.results.length, featureVersion: vectors ? SIMILARITY_FEATURE_VERSION : FEATURE_VERSION },
     requirementProgress: declared,

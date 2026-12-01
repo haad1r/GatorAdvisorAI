@@ -1,10 +1,13 @@
-import { GRADES, NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
+import { GRADES, NOT_LISTED } from "@/lib/coursework"
 import type { CourseworkRow, ElectiveCreditRow } from "@/lib/api/types"
 
 /** A PDF's text: one array of pieces per printed line, top to bottom, left to right. */
 export type Lines = string[][]
 
 export { NOT_LISTED }
+
+/** The school given for credit the degree audit lists as "Exam or Test". */
+export const EXAM = "Credit by exam"
 
 const SEASON: Record<string, string> = { spr: "Spring", spring: "Spring", sum: "Summer", summer: "Summer", fall: "Fall" }
 
@@ -32,12 +35,11 @@ export type Found = {
   doubts?: string[]
 }
 
-/** Why a found course needs the student's check; none means it's taken as read. */
+/** Why a found course needs the student's check; none means it's taken as read. A missing school isn't one: nothing is decided by it. */
 function doubtsAbout(f: Found) {
   const notes = [...(f.doubts ?? [])]
-  if (f.source === "uf" && f.status === "completed" && !f.grade) notes.push("The document shows no grade UF uses.")
+  if (f.source === "uf" && f.status === "completed" && !f.grade && !notes.length) notes.push("The document shows no grade UF uses.")
   if (f.source === "uf" && !f.term) notes.push("The document shows no term.")
-  if (f.source !== "uf" && (!f.institution || f.institution === NOT_LISTED)) notes.push(SCHOOL_NOTE)
   return notes
 }
 
@@ -69,8 +71,8 @@ export function toRows(found: Found[]) {
         id: `import-elective-${electiveCredits.length + 1}`,
         label,
         credits: f.credits,
-        source: f.source === "dual_enrollment" ? "dual_enrollment" : "transfer",
-        institution: f.institution,
+        source: f.institution === EXAM ? "exam" : f.source === "dual_enrollment" ? "dual_enrollment" : "transfer",
+        institution: f.institution === EXAM ? null : f.institution,
         // Hours with no UF course number only count toward total credits, so there's nothing to misread.
         reviewStatus: f.doubts?.length ? "needs-review" : "confirmed",
         enteredVia: "import",

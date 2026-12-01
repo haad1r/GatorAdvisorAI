@@ -41,7 +41,7 @@ def run_node(script: str, payload):
 def export_fields() -> list[str]:
     """Field names produced by the real export script, asked of the script itself."""
     return list(run_node("export_rows.mjs", [{
-        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v9",
+        "user_id": "synthetic", "course_code": "SYN1000", "event": "shown", "scoring_version": "scoring_v11",
         "survey_version": None, "interest_list_version": None, "record_version": 0, "request_id": None,
         "position": None, "created_at": "2026-01-01T00:00:00Z"}])[0])
 

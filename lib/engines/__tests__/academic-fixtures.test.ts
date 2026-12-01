@@ -194,15 +194,35 @@ describe("findings from the fixtures (issue #20)", () => {
     expect(engine.eligibility(withoutStructures, "cop4600", spring).status).toBe("not_eligible");
   });
 
-  // NOT FIXED: needs the engine owner's decision.
   // sta3100: "STA 2023 with a minimum grade of B or ( STA 3024 or STA 3032
   // with a minimum grade of B-) or (AP statistics score of 4 or 5)." AP score
-  // 3 grants STA 2023 (exam_credit/awards.csv), and the engine lets exam
-  // credit meet any minimum grade, so a score of 3 reads as eligible although
-  // the same sentence asks for a 4 or 5. "Exam credit counts as met" is the
-  // engine's documented rule; that this sentence overrides it is our reading.
-  it.fails("STA 3100: AP Statistics score 3 is not enough", () => {
-    expect(engine.eligibility(apStatsThreeOnly(), "sta3100", spring).status).not.toBe("eligible");
+  // 3 grants STA 2023 (exam_credit/awards.csv), and exam credit used to meet
+  // any minimum grade, so a 3 read as eligible. The sentence names its own
+  // exam score, so that score decides: the parser reads "AP statistics score
+  // of 4 or 5" as an exam leaf, and in that sentence STA 2023's B is met by a
+  // grade only.
+  it("STA 3100: AP Statistics needs the 4 or 5 the prerequisite names", () => {
+    expect(engine.eligibility(apStatsThreeOnly(), "sta3100", spring).status).toBe("not_eligible");
+    const four = apStatsThreeOnly();
+    four.examCredits[0].score = 4;
+    expect(engine.eligibility(four, "sta3100", spring).status).toBe("eligible");
+    // A real B in STA 2023 still counts, and a C doesn't.
+    const graded = apStatsThreeOnly();
+    graded.examCredits = [];
+    graded.attempts = [passed("z1", "sta2023", 3)];
+    expect(engine.eligibility(graded, "sta3100", spring).status).toBe("eligible");
+    graded.attempts[0].grade = "C";
+    expect(engine.eligibility(graded, "sta3100", spring).status).toBe("not_eligible");
+  });
+
+  // Where a requisite names no exam score, exam credit for a course still
+  // meets its minimum grade: STA 2023 from AP 3 meets ALS 3200C's "( BSC 2891
+  // or STA 2023 or STA 3032 or EEL 3872 ) with minimum grades of C".
+  it("exam credit still meets a minimum grade where the requisite names no exam score", () => {
+    const tree = JSON.stringify(catalog.courses.als3200c.prerequisite?.tree);
+    expect(tree).toContain('{"type":"course","course_id":"sta2023","min_grade":"C"}');
+    expect(tree).not.toContain('"type":"exam"');
+    expect(engine.eligibility(apStatsThreeOnly(), "als3200c", spring).status).toBe("eligible");
   });
 
   // uglas-csc_bs "select-one" was a 4-credit pool over PHY 2048, 2048L, 2053,
@@ -225,16 +245,44 @@ describe("findings from the fixtures (issue #20)", () => {
     expect(careerCredits()).toBe(6);
   });
 
-  // NOT FIXED: an attempted fix was withdrawn (README-004-009.md).
   // uglas-csc_bs electives also accept "Any 4000-level or higher CISE course,
-  // beyond the Core Requirements", which is prose. With 9 credits of such
-  // courses the audit says not_satisfied, "9 more needed", and lists them as
-  // unapplied. It can't match them, so the answer should be unknown.
-  it.fails("CS electives: 4000-level CISE courses make the row unknown, not unmet", () => {
-    expect(csRow(otherCiseElectives(), "required-major-electives")!.status).toBe("unknown");
+  // beyond the Core Requirements". That was prose the engine couldn't match, so
+  // 9 credits of such courses read as not_satisfied. The data now lists them
+  // (scraper/program_overrides/uglas-csc_bs.json: the catalog's CISE
+  // department, 4000 and up, minus the program's core rows), so the row is
+  // satisfied, and the prose is gone rather than guessed at by the engine.
+  it("CS electives: 4000-level CISE courses beyond the core count", () => {
+    const row = csRow(otherCiseElectives(), "required-major-electives")!;
+    expect(row.status).toBe("satisfied");
+    expect(row.appliedCourses.map((c) => c.courseId).sort()).toEqual([...OTHER_CISE].sort());
+    // Not every course counts: a 3000-level CISE course and a 4000-level course
+    // of another department leave the row short.
+    const short = load("005");
+    short.attempts = short.attempts.filter((a) => !["eel3701c", "eel4744c", "cis4905"].includes(a.courseId));
+    short.attempts.push(passed("z1", "cap3027", 3), passed("z2", "mas4105", 4), passed("z3", "cap4770", 3));
+    expect(csRow(short, "required-major-electives")!.status).toBe("not_satisfied");
   });
 
-  it.todo("Finance: professional-communication-course has no required_credits, so totals.required is null for every Finance student; should it be 3 (or 4)?");
+  // ugbus-fin_bsba: "Professional Communication Course / Select one" prints no
+  // credits, and the page's "Total Credits 65" leaves it out (32 + 20 + 7 + 6).
+  // A requirement measured only in courses adds 0 credits to the totals, so
+  // the total is the page's 65 plus 24 of gen ed, not unknown.
+  it("Finance: the communication course is required, but adds no credits to the total", () => {
+    const a = engine.auditProgram(load("007"), "ugbus-fin_bsba");
+    const row = a.requirements.find((r) => r.requirementKey === "professional-communication-course")!;
+    expect(row.required).toEqual({ credits: null, courses: 1 });
+    expect(a.totals.required.credits).toBe(89);
+    const major = a.requirements.filter((r) => r.countsTowardDegree && r.section === "major");
+    expect(major.reduce((s, r) => s + (r.required.credits ?? 0), 0)).toBe(65);
+  });
+
+  // 004 holds PHY 2048 and 2048L, which fill both a major row and gen ed
+  // natural science: the courses come to 26 credits, and so does the total.
+  it("a course that fills two requirements counts once in the totals", () => {
+    const a = engine.auditProgram(load("004"), "uglas-csc_bs");
+    const shared = a.requirements.filter((r) => r.appliedCourses.some((c) => c.courseId === "phy2048"));
+    expect(shared.length).toBeGreaterThan(1);
+    expect(a.totals.completed.credits).toBe(26);
+  });
   it.todo("QMB 3250: 'Open only to students who need this course for their major...' is parsed as a major named by that sentence; should a major that requires QMB 3250 be eligible instead of unknown?");
-  it.todo("totals.completed / inProgress sum requirement rows, so a course shared by the major and gen ed is counted twice; is that what the UI should show?");
 });

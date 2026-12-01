@@ -207,8 +207,11 @@ const result = evaluateEligibility(catalog, record, "gly4043", { season: "spring
 evaluateEligibility(catalog, record, "chm2045", term, { concurrent: ["chm2045l"] });
 ```
 
-The term must be after the record's `currentTerm` (`engine.eligibility`
-defaults it to the next fall or spring). Evaluating many courses for one
+The term is the record's `currentTerm` or a later one (`engine.eligibility`
+defaults it to the next fall or spring); a past term throws. The current
+term is a drop/add change: the record's in-progress attempts are set aside
+(`withoutCurrentEnrollment`), because the schedule being checked replaces
+them, so they neither meet a prerequisite nor count as taken. Evaluating many courses for one
 record? Build one `new CourseHistory(record, catalog)` and pass it as the
 last argument. The whole catalog takes about 150 ms.
 
@@ -227,7 +230,8 @@ How leaves are decided:
 
 | leaf | rule |
 |---|---|
-| course | Best holding: a completed attempt meeting `min_grade` (any passing grade without one, D included) is met, an in-progress one pending, a completed one with no grade unknown. Exam credit counts as met. A failed first attempt doesn't block a passed repeat. |
+| course | Best holding: a completed attempt meeting `min_grade` (any passing grade without one, D included) is met, an in-progress one pending, a completed one with no grade unknown. Exam credit counts as met, except beside an `exam` leaf: a requisite that names its own exam score ("STA 2023 with a minimum grade of B … or AP statistics score of 4 or 5") lets that score decide, so in that and/or a course's minimum grade is met by a grade only. A failed first attempt doesn't block a passed repeat. |
+| exam | A named exam at a named score (`AP statistics score of 4 or 5`). Met when the record's exam credit for that exam family and subject (the subject word matched against the start of the exam credit table's exam names: "chem" is Chemistry) has the score; not met otherwise; unknown when no exam in the table matches. |
 | credits | Earned credit (each course once) filtered by prefixes / list / level; unfiltered counts elective credit too. A `subject` ("credits of history") is unknown. |
 | program | A code (`HES_BHS`) is compared with declared programs, ignoring track numbers and the UF Online suffix; a code no catalog program has is unknown. A name is met only on an exact match, otherwise unknown (names come from prose and are often fragments). |
 | gpa | No scope: the UF cumulative GPA. A scope ("upper division") is unknown. |
@@ -330,7 +334,12 @@ which courses and attempts count:
 is kept apart the same way: `credits.earned` (completed and exam credit,
 each course once, plus elective credit) and `credits.inProgress` (current
 enrollment, not earned until graded). An audit's `totals.remaining` is the
-credit still to take after current courses pass.
+credit still to take after current courses pass. `totals.completed` and
+`totals.inProgress` count each course once, however many requirements it
+fills. A requirement measured only in courses ("Select one", no credits
+printed) adds 0 credits to `totals.required` and `totals.remaining`, as UF's
+page totals do (Finance BSBA's Professional Communication Course); one with
+neither credits nor a course count makes them null.
 
 ### Planner
 
@@ -553,7 +562,13 @@ Every result carries `versions`:
 - `contractVersion`: these shapes (`0.2.0`: added the API's student-level
   results, `taken`/`offering` on eligibility, `dueTerm`/`nextDeadline` on
   tracking, `totals.remaining` and all four GPA kinds on the audit).
-- `engineVersion`: the rules implementation.
+- `contractVersion` `0.3.0` (2026-11-30): added the `exam` requisite leaf;
+  `totals.completed`/`inProgress` count each course once, and a requirement
+  measured only in courses adds 0 to `totals.required`/`remaining`;
+  eligibility accepts the current term (drop/add). Records written against
+  0.2.0 are still valid.
+- `engineVersion`: the rules implementation (`0.3.0`: the rules above, and a
+  requisite that names its own exam score decides exam credit's grade).
 - `dataVersion`: sha256 of the ten catalog CSVs (first 16 hex, now including
   `soc/terms.csv`). It changes exactly when the data changes.
 - `catalogYear`: the catalog year the student is held to.
@@ -640,9 +655,14 @@ tracking: 48 of 224 programs `unknown` for the synthetic student).
 
 ## Known limitations
 
-- Only the UF cumulative GPA is computed (see [GPA](#gpa)). UF's catalog
-  policy pages were unreachable (HTTP 503) when checked on 2026-11-09 and
-  2026-11-20, so the upper-division definition is still unconfirmed.
+- Only the UF cumulative GPA is computed (see [GPA](#gpa)). **Upper-division
+  GPA is deferred** (decision recorded 2026-11-30, issue #49): UF's catalog
+  policy pages were unreachable (HTTP 503, then connection refused) on
+  2026-11-09, 2026-11-20 and 2026-11-30, and the program data has one
+  definition ("after 60 credits") against 160 lines with none. It stays
+  `unknown` (`gpa_rule_not_checked`), never computed from a guess. To pick it
+  up: read the grades and grading policies page for a definition, then compute
+  it in `history.ts` beside the UF cumulative GPA.
 - Requirement flags don't match prose slots ("approved elective"), and a
   course that fills only such a slot is flagged `no`.
 - The audit counts a course toward one requirement of the major (gen ed may

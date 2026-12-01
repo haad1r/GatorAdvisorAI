@@ -218,7 +218,9 @@ def _apply_attributes(course: Course, value: str) -> None:
 #        "min_level": 3000, "subject": "history" (a subject named in words,
 #        kept verbatim, never mapped to prefixes), "from": [course ids]
 #   {"type": "permission", "who": "instructor" | "department" | "coordinator" | "other", "text": ...}
-#   {"type": "placement", "text": ...}      an exam/test score alternative
+#   {"type": "exam", "exam": "AP", "subject": "statistics", "min_score": 4}
+#        a named exam at a named score ("AP statistics score of 4 or 5")
+#   {"type": "placement", "text": ...}      any other exam/test score alternative
 #   {"type": "equivalent"}                  "or equivalent": an advisor's judgment
 #   {"type": "unparsed", "text": ..., "mentions": [...]}
 
@@ -272,6 +274,33 @@ def _collapse_credit_phrases(text: str) -> str:
 
     text = _COURSE_CREDITS_RE.sub(courses, text)
     return _SUBJECT_CREDITS_RE.sub(subjects, text)
+
+
+# Exam scores a requisite names (2026-11-30): "AP statistics score of 4 or 5"
+# (STA 3100), "a score of 5 in AP Chem or 6 in IB Chem" (CHM 2054L), "3 or
+# higher on AP Spanish" (SPT 1320), "[AP Spanish 3+]" (SPT 2520). Each becomes
+# ONE opaque word, exam[ap:statistics:4], so the "or" inside "4 or 5" can't split
+# it into alternatives. A mention without both a subject and a score
+# ("appropriate AP/IB score", "AP score of 5") stays a placement leaf: unknown.
+_EXAM_NAME = r"(?P<exam>(?-i:AP|IB|AICE|CLEP))"
+_EXAM_SUBJECT = r"(?P<subject>(?!score\b)[A-Za-z]+)"
+_EXAM_SCORE_RES = [
+    re.compile(rf"\b{_EXAM_NAME}\s+{_EXAM_SUBJECT}\s+score\s+of\s+(?P<score>\d)"
+               r"(?:\s+or\s+(?:\d|higher|above)\b|\s+and\s+above\b)?", re.IGNORECASE),
+    re.compile(rf"(?:\ba\s+score\s+of\s+)?\b(?P<score>\d)\s+in\s+{_EXAM_NAME}\s+{_EXAM_SUBJECT}", re.IGNORECASE),
+    re.compile(rf"\b(?P<score>\d)\s+or\s+(?:higher|above)\s+on\s+{_EXAM_NAME}\s+{_EXAM_SUBJECT}", re.IGNORECASE),
+    re.compile(rf"\[\s*{_EXAM_NAME}\s+{_EXAM_SUBJECT}\s+(?P<score>\d)\+\s*\]", re.IGNORECASE),
+]
+_EXAM_TOKEN_RE = re.compile(r"^exam\[(?P<exam>ap|ib|aice|clep):(?P<subject>[a-z]+):(?P<score>\d)\]$")
+
+
+def _collapse_exam_phrases(text: str) -> str:
+    def token(m: re.Match) -> str:
+        return f"exam[{m.group('exam').lower()}:{m.group('subject').lower()}:{m.group('score')}]"
+
+    for pattern in _EXAM_SCORE_RES:
+        text = pattern.sub(token, text)
+    return text
 
 # "MAS 3114 or 4105", "BSC 2011 and 2011L": UF writes the subject once for two
 # course numbers. A number joined to a course code by a comma, "or" or "and"
@@ -382,6 +411,7 @@ def parse_requisite(raw: str) -> Requisite:
     text = _drop_recommendations(text)
     text = _expand_bare_numbers(text)
     text = _collapse_credit_phrases(text)
+    text = _collapse_exam_phrases(text)
     tokens = _tokenize(text)
     tokens = _attach_grades(tokens)
     tokens = _merge_text(tokens)
@@ -608,6 +638,10 @@ def _classify(text: str) -> dict:
         if m.group("level"):
             leaf["min_level"] = int(m.group("level"))
         return leaf
+    m = _EXAM_TOKEN_RE.match(text)
+    if m:  # collapsed by _collapse_exam_phrases
+        return {"type": "exam", "exam": m.group("exam").upper(), "subject": m.group("subject"),
+                "min_score": int(m.group("score"))}
     for kind, pattern in _LEAF_PATTERNS:
         m = pattern.match(text)
         if not m:

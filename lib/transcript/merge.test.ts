@@ -16,9 +16,9 @@ describe("mergeImport", () => {
 
   it("doesn't count anything twice when the same file is uploaded again", () => {
     const first = mergeImport(emptyCoursework(), imported, id)
-    expect(first.summary).toEqual({ added: 4, updated: 0, skipped: 0 })
+    expect(first.summary).toEqual({ added: 4, updated: 0, skipped: 0, missing: 0 })
     const again = mergeImport(first.coursework, imported, id)
-    expect(again.summary).toEqual({ added: 0, updated: 0, skipped: 4 })
+    expect(again.summary).toEqual({ added: 0, updated: 0, skipped: 4, missing: 0 })
     expect(again.coursework).toEqual(first.coursework)
   })
 
@@ -38,6 +38,16 @@ describe("mergeImport", () => {
   it("keeps a retake in another term", () => {
     const mine = { ...emptyCoursework(), rows: [row("a", "CHM2045", { grade: "E" })] }
     expect(mergeImport(mine, preview([row("i", "CHM2045", { term: "Spring 2026" })]), id).coursework.rows).toHaveLength(2)
+  })
+
+  it("flags a course in progress that the document leaves out of a term it covers, without removing it", () => {
+    const mine = { ...emptyCoursework(), rows: [row("a", "CHM2045", { status: "in_progress", grade: null }), row("b", "PHY2048", { status: "in_progress", grade: null, term: "Spring 2026" })] }
+    const out = mergeImport(mine, preview([row("i", "MAC2311", { status: "in_progress", grade: null })]), id)
+    expect(out.summary.missing).toBe(1)
+    expect(out.coursework.rows[0]).toMatchObject({ id: "a", reviewStatus: "needs-review", reviewNotes: ["It isn't on the document you uploaded. Remove it if you dropped it."] })
+    // The document lists nothing for Spring 2026, so it says nothing about PHY 2048.
+    expect(out.coursework.rows[1]).toEqual(mine.rows[1])
+    expect(mergeImport(out.coursework, preview([row("i", "MAC2311", { status: "in_progress", grade: null })]), id).coursework.rows[0].reviewNotes).toHaveLength(1)
   })
 
   it("fills unknown facts but never overrides an answer", () => {

@@ -133,8 +133,24 @@ describe("leaf rules", () => {
     expect(together.status).toBe("eligible_pending");
   });
 
-  it("refuses a term that isn't after the current term", () => {
-    expect(() => evaluateEligibility(catalog, record, "gly3105c", record.currentTerm)).toThrow(RangeError);
+  it("refuses a term that has ended", () => {
+    const past = { season: "spring", year: record.currentTerm.year } as const;
+    expect(() => evaluateEligibility(catalog, record, "gly3105c", past)).toThrow(RangeError);
+  });
+
+  // Drop/add: a schedule for the current term replaces the current
+  // registrations, so they are set aside. PSB 4240 needs "PSB 3340 and STA
+  // 2023"; the student is taking PSB 3340 now.
+  it("judges the current term on completed work, setting current registrations aside", () => {
+    expect(evaluateEligibility(catalog, record, "psb4240", SPRING_2027).status).toBe("eligible_pending");
+    const now = evaluateEligibility(catalog, record, "psb4240", record.currentTerm);
+    expect(now.status).toBe("not_eligible");
+    // Completed work still counts: PSY 2012 (A) is on the record.
+    const psy = Object.values(catalog.courses).find((c) => JSON.stringify(c.prerequisite?.tree) === '{"type":"course","course_id":"psy2012"}');
+    expect(psy).toBeDefined();
+    expect(evaluateEligibility(catalog, record, psy!.id, record.currentTerm).status).toBe("eligible");
+    // A course registered for now isn't "in progress" for its own drop/add check.
+    expect(evaluateEligibility(catalog, record, "psb3340", record.currentTerm).taken.status).not.toBe("in_progress");
   });
 });
 

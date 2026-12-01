@@ -133,7 +133,7 @@ function Notices({ list, title = "About this list" }: { list: RecommendationList
         ? "Your interests are matched mainly to each course's subject area. An AI model's reading of course titles and descriptions has a smaller say, mostly in ordering courses that subject areas alone would leave tied. No person has reviewed its matches, so some can be wrong."
         : "Your interests are matched to each course's subject area, not its description, so matches are broad."),
     list.survey === "used" && !list.interestMatching && "You didn't pick any interests, so courses aren't matched to topics.",
-    list.lowerInterestIgnored && "Topics you marked as less interesting don't lower any course yet: course topics haven't been checked against course descriptions.",
+    list.lowerInterestIgnored && "Topics you marked as less interesting don't lower any course yet: none of the courses here has been checked for those topics.",
     list.survey === "none" && "No interest survey is saved for you, so no preferences are applied.",
     list.survey === "unreadable" && "Your saved survey answers couldn't be read, so no preferences are applied.",
     !list.requirementProgress && "No major in the catalog is declared, so requirement progress isn't used. Choose your major in Settings.",

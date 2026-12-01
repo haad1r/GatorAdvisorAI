@@ -100,7 +100,7 @@ export function ComponentsDemo() {
       <Block title="Stat card">
         <dl className="flex flex-wrap gap-x-10 gap-y-4">
           <Stat term="Overall GPA" value="3.35" />
-          <Stat term="Upper-division GPA" value="—" note="Not computed yet." />
+          <Stat term="Overall GPA, new student" value="—" note="No graded UF attempts yet." />
         </dl>
         <States
           name="Stat card"

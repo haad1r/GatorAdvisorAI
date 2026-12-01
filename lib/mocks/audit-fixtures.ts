@@ -241,7 +241,7 @@ const requirements: RequirementResult[] = [
  * Credits: 22 from classes + 9 from AP = 31 earned; 13 in progress
  * (PHY 2048 3, PHY 2048L 1, COT 3100 3, ENC 2210 3, PHI 1680 3).
  * GPA counts letter grades only (not S or exam credit): 60.34 points over
- * 18 hours = 3.35. Major GPA here is the two COP courses: 28 / 8 = 3.50.
+ * 18 hours = 3.35.
  */
 export const auditFixture: DegreeAudit = {
   program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
@@ -257,13 +257,6 @@ export const auditFixture: DegreeAudit = {
   percentComplete: 26,
   gpa: [
     { kind: "overall", value: 3.35 },
-    { kind: "major", value: 3.5 },
-    // The engine's own wording, which is long; the summary layout has to hold it.
-    {
-      kind: "upper_division",
-      value: null,
-      note: 'Not computed: no catalog policy in the data defines the upper-division GPA, and program pages that use it don\'t agree (one says "all courses taken after the student earned 60 credits"; most give no definition).',
-    },
   ],
   requirements,
   sharedCourses: [

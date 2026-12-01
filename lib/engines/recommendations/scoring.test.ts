@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { COURSE_TAGS } from "./course-tags"
 import { courseFeatures } from "./features"
-import { rank, scoreCourse, SCORING_VERSION, SIMILARITY_SCORING_VERSION, SIMILARITY_SHARE, type Course } from "./scoring"
+import { ARRANGED_REASON, rank, scoreCourse, SCORING_VERSION, SIMILARITY_SCORING_VERSION, SIMILARITY_SHARE, type Course } from "./scoring"
 
 const course = (code: string, interest: string): Course => ({
   code, level: "intro", fillsRequirement: true, fillsMajorSlot: false,
@@ -203,5 +203,34 @@ describe("recommendation explanations", () => {
       expect(scoreCourse(item, { lower_interest_topics: ["art"] }).components).not.toHaveProperty("interest")
     }
     expect(scoreCourse(course("CCC 1000", "art"), { lower_interest_topics: ["art"] }).score).toBeLessThan(scoreCourse(course("CCC 1000", "art"), {}).score)
+  })
+})
+
+describe("individually arranged courses", () => {
+  const arranged = (code: string, interest: string): Course => ({ ...course(code, interest), arranged: true })
+  const plain = (code: string, interest: string): Course => ({ ...course(code, interest), fillsRequirement: false })
+
+  it("lists them after every regular course, whatever their score, and says why", () => {
+    // AAA 4905 fills a requirement and matches the interest; the regular courses do neither.
+    const rows = rank([arranged("AAA 4905", "ai_data"), plain("ZZZ 1000", "art"), plain("YYY 1000", "music")], { interests: ["ai_data"], exploration_mode: "settled" })
+    expect(rows.map((r) => r.code)).toEqual(["YYY 1000", "ZZZ 1000", "AAA 4905"])
+    expect(rows[2].score).toBeGreaterThan(rows[0].score)
+    expect(rows[2].reasons).toContain(ARRANGED_REASON)
+    expect(rows[0].reasons).not.toContain(ARRANGED_REASON)
+  })
+
+  it("never changes a score or hides a course, and keeps score order among arranged courses", () => {
+    const survey = { interests: ["ai_data"], exploration_mode: "settled" as const }
+    const a = arranged("AAA 4905", "ai_data"), b = { ...arranged("BBB 4940", "art"), fillsRequirement: false }
+    expect(scoreCourse(a, survey)).toEqual(scoreCourse({ ...a, arranged: false }, survey))
+    const rows = rank([b, a, plain("CCC 1000", "art")], survey)
+    expect(rows.map((r) => r.code)).toEqual(["CCC 1000", "AAA 4905", "BBB 4940"])
+  })
+
+  it("still spreads topics when exploring, within each group", () => {
+    const rows = rank([arranged("AAA 4905", "ai_data"), course("BBB 1000", "ai_data"), course("CCC 1000", "ai_data"), course("DDD 1000", "art")], { interests: ["ai_data"], exploration_mode: "exploring" })
+    expect(rows.at(-1)!.code).toBe("AAA 4905")
+    // CCC repeats BBB's topic, so it carries the spreading penalty.
+    expect(rows.find((r) => r.code === "CCC 1000")!.diversity_penalty).toBeGreaterThan(0)
   })
 })

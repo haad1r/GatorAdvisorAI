@@ -1,4 +1,4 @@
-// GatorAdvisor scoring baseline: scoring_v9, or scoring_v10 with similarity (PRELIMINARY).
+// GatorAdvisor scoring baseline: scoring_v11, or scoring_v12 with similarity (PRELIMINARY).
 // Follows docs/recommendations/survey.md (survey_v1) and interest-list.md (interests_v1).
 // Spec: docs/recommendations/scoring-baseline.md
 //
@@ -18,6 +18,9 @@ export type Course = {
   // Embedding similarity to the picked interests: the best one, 0 to 1. Model-made
   // and unreviewed. It only refines the tag match (SIMILARITY_SHARE).
   similarity?: { interest: string; value: number } | null
+  // Individually arranged (independent study, research, internship, practicum, co-op):
+  // listed after every regular course, never hidden. See data/recommendations/arranged-courses-v1.json.
+  arranged?: boolean
 }
 
 // Keys are the stable survey_v1 question IDs. undefined = skipped or hidden.
@@ -32,14 +35,16 @@ export type Survey = {
 
 // scoring_v2 (tags) and scoring_v3 (similarity) rescaled each course by what was known
 // about it. Stored events may still name them, so those names are not reused.
-export const SCORING_VERSION = "scoring_v9"
+// scoring_v9 (tags) and scoring_v10 (blend) let individually arranged courses lead a list.
+export const SCORING_VERSION = "scoring_v11"
 // The same rules and weights, with embedding similarity given a small share of the positive
 // part of the interest component. A list ranked from tags alone is still SCORING_VERSION.
 // scoring_v4 and v7 (tags), v6 and v8 (blend) had other weights or diversity steps;
 // scoring_v5 took that whole part from similarity.
-export const SIMILARITY_SCORING_VERSION = "scoring_v10"
+export const SIMILARITY_SCORING_VERSION = "scoring_v12"
 // Subject tags are the main interest signal. With up to five tags, one match (0.85 / 5)
 // still beats an unmatched course's best similarity (0.15).
+export const ARRANGED_REASON = "Listed after regular courses: arranged individually with an instructor, placement or employer"
 export const SIMILARITY_SHARE = 0.15
 export const blendInterest = (tagShare: number, similarity: number) =>
   (1 - SIMILARITY_SHARE) * tagShare + SIMILARITY_SHARE * similarity
@@ -146,8 +151,9 @@ export function scoreCourse(c: Course, s: Survey, known: Known = { req: true, ma
   return { code: c.code, score, components, reasons }
 }
 
-// Sort by score, then course code (stable). When exploring, or when Q1 was skipped, spread
-// the list: each already-chosen course that shares a tag lowers the next one a little.
+// Regular courses first, then individually arranged ones; within each, by score, then course
+// code (stable). When exploring, or when Q1 was skipped, spread the list: each already-chosen
+// course that shares a tag lowers the next one a little. Scores are not changed by `arranged`.
 export function rank(courses: Course[], s: Survey) {
   validateSurvey(s)
   const spread = s.exploration_mode === "exploring" || !(s.interests?.length)
@@ -164,8 +170,11 @@ export function rank(courses: Course[], s: Survey) {
   while (pool.length) {
     const adj = (x: (typeof pool)[number]) => x.r.score - (spread ? DIVERSITY_STEP * x.overlaps : 0)
     let best = 0
+    const later = (x: (typeof pool)[number]) => (x.c.arranged ? 1 : 0)
     for (let i = 1; i < pool.length; i++) {
-      if (adj(pool[i]) > adj(pool[best]) || (adj(pool[i]) === adj(pool[best]) && pool[i].r.code.localeCompare(pool[best].r.code) < 0)) best = i
+      const a = pool[i], b = pool[best]
+      if (later(a) !== later(b)) { if (later(a) < later(b)) best = i; continue }
+      if (adj(a) > adj(b) || (adj(a) === adj(b) && a.r.code.localeCompare(b.r.code) < 0)) best = i
     }
     const selected = pool.splice(best, 1)[0]
     const penalty = spread ? DIVERSITY_STEP * selected.overlaps : 0
@@ -177,5 +186,6 @@ export function rank(courses: Course[], s: Survey) {
     }
   }
   return out.map((x, i) => ({ rank: i + 1, ...x.r, diversity_penalty: x.diversity_penalty, adjusted_score: x.adjusted_score,
-    reasons: [...x.r.reasons, ...(x.diversity_penalty > 0 ? [`Diversity adjustment: -${x.diversity_penalty} for overlap with earlier courses`] : [])], scoring_version: version }))
+    reasons: [...x.r.reasons, ...(x.diversity_penalty > 0 ? [`Diversity adjustment: -${x.diversity_penalty} for overlap with earlier courses`] : []),
+      ...(x.c.arranged ? [ARRANGED_REASON] : [])], scoring_version: version }))
 }
