@@ -5,30 +5,63 @@ and [model-lifecycle.md](model-lifecycle.md). **Proposed, pending:** no code wri
 or reads it yet. Alan's training run writes it; Sid's server validates it and serves
 from it, or falls back to the baseline.
 
-All values below are synthetic. No credentials or student-level data belong in an
-artifact.
+All values are synthetic. No credentials or student-level data belong in an
+artifact. A complete, verifiable example is
+[`examples/model-artifact-valid.json`](examples/model-artifact-valid.json).
 
 ## Fields
 
-One JSON file. Every field is required unless marked optional.
+One JSON object. Every field is required unless marked optional; no other field is
+allowed.
 
 | Field | Meaning |
 | --- | --- |
 | `format` | Always `"model_artifact_v1"` |
-| `model_version` | Immutable name, `model_<family>_<YYYYMMDD>_<12 hex of the artifact hash>`. Never reused or edited; a change is a new version |
-| `created_at` | When training finished (ISO 8601, UTC) |
-| `training_data_snapshot_at` | When the export it was trained on was taken. Expiry counts from here |
-| `expires_at` | `training_data_snapshot_at` + 30 days, exactly. The server also checks it against the snapshot itself, so a later date is rejected |
-| `dataset` | `dataset_version`, `export_schema_version`, `sha256` of the dataset file (the file itself is deleted after review) |
+| `created_at` | When training finished (ISO 8601, UTC, `Z`) |
+| `training_data_snapshot_at` | When the export it was trained on was taken (same format). Expiry counts from here |
+| `expires_at` | `training_data_snapshot_at` + exactly 30 days |
+| `dataset` | `dataset_version`, `export_schema_version`, and `sha256` of the dataset file (the file itself is deleted after review) |
 | `compatible_inputs` | The input versions it was trained with. See [below](#compatible-inputs) |
 | `model` | Family, ordered features, preprocessing, parameters. See [below](#model-and-scoring) |
 | `scoring` | Output range and how scores become an order |
 | `reasons` | Which feature can support which shown reason. See [below](#reasons) |
 | `evaluation` | `report_sha256` of the kept comparison report, and its `runner_version` |
-| `approval` | Optional until promotion: the PR number that turned it on |
-| `artifact_sha256` | Hash of the file with this field set to `""`. Its first 12 hex characters end `model_version` |
+| `approval` | Optional until promotion: `{ "pr": <number> }`, the PR that turned it on |
+| `artifact_sha256` | Derived: see [Identity](#identity) |
+| `model_version` | Derived: see [Identity](#identity) |
 
-### Compatible inputs
+## Identity
+
+`model_version` and `artifact_sha256` are both derived from one digest, so neither
+depends on the other.
+
+1. **Payload:** the artifact object with `model_version` and `artifact_sha256`
+   removed.
+2. **Canonical form:** the payload serialized with the
+   [JSON Canonicalization Scheme (RFC 8785)](https://www.rfc-editor.org/rfc/rfc8785):
+   object keys sorted by code point at every level, no whitespace, strings as JSON
+   escapes them, numbers in ECMAScript's shortest form (`0.9`, `-1.2`, `999`), encoded
+   as UTF-8.
+3. **Digest:** SHA-256 of those bytes, as 64 lowercase hex characters.
+4. `artifact_sha256` = the digest.
+5. `model_version` = `model_<family>_<YYYYMMDD of created_at>_<first 12 hex of the digest>`,
+   where `<family>` is `logistic` for `logistic_regression`.
+
+The name is never reused and the file is never edited: any change gives a new digest
+and so a new version. For the payloads this format allows (strings, finite numbers,
+booleans, null, arrays, objects), RFC 8785 gives the same bytes as sorting keys and
+calling `JSON.stringify`, or Python's
+`json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+
+Check the fixture:
+
+```bash
+python3 -c "import json,hashlib; a=json.load(open('docs/ml/examples/model-artifact-valid.json')); p={k:v for k,v in a.items() if k not in ('model_version','artifact_sha256')}; d=hashlib.sha256(json.dumps(p,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest(); print(d==a['artifact_sha256'], a['model_version'].endswith(d[:12]))"
+```
+
+It prints `True True`.
+
+## Compatible inputs
 
 The server serves the artifact only if **every** value equals what it serves now.
 One mismatch makes the artifact incompatible, and every request falls back.
@@ -44,128 +77,120 @@ One mismatch makes the artifact incompatible, and every request falls back.
 | `interest_list_version` | `interests_v*` |
 | `catalog` | `{ "catalog_year", "data" }`, the engine's catalog year and data version |
 
-### Model and scoring
+## Model and scoring
 
 - `model.family`: `"logistic_regression"` for v1. Another family needs a new format
   version.
 - `model.features`: the **ordered** feature ids, each with its preprocessing
-  (`"identity"`, or `"standardize"` with `mean` and a positive `std`). The ids are
-  the ones `lib/engines/recommendations/features.ts` computes for `feature_version`.
-  The server computes them in this order; an unknown id or a different order is
-  rejected.
+  (`{"type": "identity"}`, or `{"type": "standardize", "mean": m, "std": s}` with
+  `s` > 0). The ids are the ones `lib/engines/recommendations/features.ts` computes
+  for `feature_version`. The server computes them in this order; an unknown id or a
+  different order is rejected.
 - `model.coefficients` (one per feature, same order) and `model.intercept`: finite
   numbers.
-- `scoring.output`: `"probability"`, range `[0, 1]`: the sigmoid of
-  `intercept + Σ coefficient × preprocessed value`.
+- `scoring.output`: `"probability"`, `scoring.range`: `[0, 1]`. The score is the
+  sigmoid of `intercept + Σ coefficient × preprocessed value`.
 - `scoring.order`: `"score_desc_then_course_code"`. The model only re-orders the
-  engine's candidates, and the baseline's
-  [arranged-course rule](../recommendations/scoring-baseline.md) still applies after it.
+  engine's candidates. The baseline's
+  [arranged-course rule](../recommendations/scoring-baseline.md) is then applied
+  (arranged courses after regular ones, order otherwise kept), **before** the
+  displayed top results are taken. Evaluation replays it the same way.
 
-### Reasons
+## Reasons
 
 A model never writes reason text. `reasons` maps a feature to one of the server's
-own reason ids, and the server shows that reason's existing wording:
+own reason ids; the server shows that reason's existing wording.
 
-```json
-{ "feature": "fills_requirement", "reason_id": "counts_toward_requirement", "min_contribution": 0.1 }
-```
+A reason is shown for a course only when **both** hold:
 
-A reason is shown for a course only when that feature's **contribution**,
-`coefficient × preprocessed value`, is at least `min_contribution` (which must be
-greater than 0). A feature can't support a reason through a negative or zero
-contribution, and a reason id the server doesn't know is rejected.
+1. **The fact is true**, checked by the server from the engine and the survey, not
+   from the model. Unknown never qualifies.
+2. **The model used it:** that feature's contribution,
+   `coefficient × preprocessed value`, is at least `min_contribution` (> 0).
+
+Point 1 matters because a positive contribution can come from a value that means
+"no": with standardization, or a negative coefficient, `fills_requirement = 0` can
+contribute positively.
+
+| `reason_id` | Feature | Fact required (server) | Wording |
+| --- | --- | --- | --- |
+| `matches_interest` | `interest_overlap` | The course has a tag for an interest the student picked | "Matches your interest in …" |
+| `counts_toward_requirement` | `fills_requirement` | The engine's flag is **yes** (not no, not unknown) | "Counts toward a requirement" |
+| `matches_level` | `level_match` | The student picked intro or advanced, and the course is that level | "Matches your preferred … course level" |
+
+A reason id outside this table is rejected. Adding one means adding its fact check
+to the server first.
 
 ## Validation (server, pending)
 
-Reject the artifact, and serve the baseline, when any of these fails:
+Reject the artifact, and serve the baseline, when any of these fails. `now` is the
+server's clock.
 
-1. `format` is `model_artifact_v1`; every required field is present; no unknown field.
-2. `model_version` has the pattern and ends with the first 12 hex of `artifact_sha256`, which matches the file.
-3. `expires_at` = `training_data_snapshot_at` + 30 days, and now is before it.
-4. Every `compatible_inputs` value equals the served one.
-5. Features match `feature_version`'s ids, in order; preprocessing is valid (`std` > 0); every coefficient and the intercept are finite.
-6. Every reason's feature is a model feature, its `reason_id` is known, and `min_contribution` > 0.
-7. `dataset.sha256` and `evaluation.report_sha256` are 64 hex characters.
+1. `format` is `model_artifact_v1`; every required field is present; no unknown
+   field anywhere.
+2. `artifact_sha256` equals the digest of the canonical payload, and
+   `model_version` equals the name derived from it ([Identity](#identity)).
+3. Timestamps parse, and `training_data_snapshot_at` ≤ `created_at` ≤ `now`. A
+   snapshot or creation time in the future is rejected.
+4. `expires_at` = `training_data_snapshot_at` + 30 days exactly, and `now` <
+   `expires_at`.
+5. Every `compatible_inputs` value equals the served one.
+6. Features match `feature_version`'s ids, in order; preprocessing is valid
+   (`std` > 0); every coefficient and the intercept are finite.
+7. Every reason's feature is a model feature, its `reason_id` is in the
+   [table](#reasons) and paired with that table's feature, and `min_contribution` > 0.
+8. `dataset.sha256` and `evaluation.report_sha256` are 64 lowercase hex characters.
 
 Per request, the lifecycle doc's
 [fallback rules](model-lifecycle.md#serving-fallback-and-version-propagation) also
-apply (missing or duplicate candidates, invalid scores, unsupported reasons,
-errors).
+apply (missing or duplicate candidates, invalid scores, unsupported reasons, errors).
 
-## Example: valid (synthetic)
+## Example: valid
 
-```json
-{
-  "format": "model_artifact_v1",
-  "model_version": "model_logistic_20270301_3f9a1c0b7d2e",
-  "created_at": "2027-03-01T15:04:00Z",
-  "training_data_snapshot_at": "2027-03-01T12:00:00Z",
-  "expires_at": "2027-03-31T12:00:00Z",
-  "dataset": {
-    "dataset_version": "dataset_v1_20270301",
-    "export_schema_version": "events_export_v1",
-    "sha256": "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c"
-  },
-  "compatible_inputs": {
-    "scoring_version": "scoring_v11",
-    "feature_version": "features_v1",
-    "tag_version": "tags_v2",
-    "vector_version": null,
-    "arranged_version": "arranged_v1",
-    "survey_version": "survey_v1",
-    "interest_list_version": "interests_v1",
-    "catalog": { "catalog_year": "2026-2027", "data": "synthetic-data-hash" }
-  },
-  "model": {
-    "family": "logistic_regression",
-    "features": [
-      { "id": "interest_overlap", "preprocessing": { "type": "identity" } },
-      { "id": "fills_requirement", "preprocessing": { "type": "identity" } },
-      { "id": "level_match", "preprocessing": { "type": "identity" } }
-    ],
-    "coefficients": [1.8, 0.9, 0.3],
-    "intercept": -1.2
-  },
-  "scoring": { "output": "probability", "range": [0, 1], "order": "score_desc_then_course_code" },
-  "reasons": [
-    { "feature": "interest_overlap", "reason_id": "matches_interest", "min_contribution": 0.2 },
-    { "feature": "fills_requirement", "reason_id": "counts_toward_requirement", "min_contribution": 0.1 },
-    { "feature": "level_match", "reason_id": "matches_level", "min_contribution": 0.1 }
-  ],
-  "evaluation": {
-    "runner_version": "eval_runner_v3",
-    "report_sha256": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d"
-  },
-  "approval": { "pr": 999 },
-  "artifact_sha256": "3f9a1c0b7d2e…(64 hex)"
-}
-```
+[`examples/model-artifact-valid.json`](examples/model-artifact-valid.json), complete
+and verifiable with the command above. Its digest is
+`ca3de5c555f4676e8f9b970209baa9ef3752b33e911d91cd912550331c473698`, so its version is
+`model_logistic_20270301_ca3de5c555f4`. It was trained on a snapshot of
+2027-03-01T12:00Z, so it is valid from its `created_at` (15:04Z that day) until
+2027-03-31T12:00Z, if every compatible input matches.
 
-For a course with `interest_overlap` 0.5, `fills_requirement` 1, `level_match` 0:
-the score is sigmoid(−1.2 + 0.9 + 0.9 + 0) ≈ 0.646. Shown reasons: "matches
-interest" (contribution 0.9 ≥ 0.2) and "counts toward requirement" (0.9 ≥ 0.1). Not
-"matches level": its contribution is 0.
+A course with `interest_overlap` 0.5, `fills_requirement` 1 and `level_match` 0
+scores sigmoid(−1.2 + 0.9 + 0.9 + 0) = sigmoid(0.6) ≈ 0.646. Contributions are 0.9,
+0.9 and 0, so:
 
-## Examples: rejected (synthetic)
+- "Matches your interest": shown if the course has a picked-interest tag (0.9 ≥ 0.2).
+- "Counts toward a requirement": shown if the engine's flag is yes (0.9 ≥ 0.1).
+- "Matches your preferred level": not shown (contribution 0).
 
-Each one changes the valid example as shown.
+## Examples: rejected
 
-| Change | Rejected by | Why |
+Each one changes the valid fixture as shown. Any change except the last two in the
+table also changes the digest; those rows assume the file was re-hashed, so the rule
+named is the one that rejects it.
+
+| Change | Rule | Why |
 | --- | --- | --- |
-| `"expires_at": "2027-05-01T12:00:00Z"` | Rule 3 | More than 30 days after the snapshot; a redeploy or edit can't extend expiry |
-| Served on 2027-04-02 | Rule 3 | Expired |
-| `"tag_version": "tags_v1"` while the server serves `tags_v2` | Rule 4 | Incompatible: trained on other tags |
-| `"vector_version": "vectors_v2…"` while similarity is off | Rule 4 | Incompatible |
-| Features in the order `fills_requirement, interest_overlap, level_match` | Rule 5 | Order differs from `features_v1` |
-| `{ "id": "professor_rating" }` added | Rule 5 | Not a `features_v1` feature (and no rating data exists) |
-| `"coefficients": [1.8, "NaN", 0.3]` | Rule 5 | Not finite |
-| `{ "feature": "level_match", "reason_id": "great_professor" }` | Rule 6 | Unknown reason id |
-| `"min_contribution": 0` | Rule 6 | A reason needs a positive contribution |
-| `"model_version": "model_logistic_latest"` | Rule 2 | Not immutable, not tied to the file's hash |
-| `"text": "You'll love this course!"` added to a reason | Rule 1 | Unknown field: models never write reason text |
+| One coefficient edited, hash and name left as they were | 2 | Digest no longer matches: the file was edited |
+| `model_version` set to `model_logistic_latest` | 2 | Not the derived name |
+| `training_data_snapshot_at` later than `created_at` | 3 | Trained before its data existed |
+| `created_at` in the future | 3 | Future timestamp |
+| `expires_at` set to 2027-05-01T12:00:00Z | 4 | More than 30 days after the snapshot; editing can't extend expiry |
+| Served on 2027-04-02 | 4 | Expired |
+| `tag_version` is `tags_v1` while the server serves `tags_v2` | 5 | Incompatible: trained on other tags |
+| `vector_version` set while similarity is off | 5 | Incompatible |
+| Features in the order `fills_requirement, interest_overlap, level_match` | 6 | Order differs from `features_v1` |
+| A `professor_rating` feature added | 6 | Not a `features_v1` feature (and no rating data exists) |
+| `standardize` with `std: 0` | 6 | Invalid preprocessing |
+| A reason with `reason_id: "great_professor"` | 7 | Not in the reasons table |
+| `matches_level` paired with `fills_requirement` | 7 | Wrong feature for that reason |
+| `min_contribution: 0` | 7 | Must be positive |
+| A `"text"` field added to a reason | 1 | Unknown field: models never write reason text |
+
+And one that passes validation but must not show a reason: a course whose engine
+requirement flag is unknown never gets "Counts toward a requirement", however large
+its contribution (Reasons, point 1).
 
 ## Open for later
 
-- Where artifacts are stored and how the server loads them (a committed file, object
-  storage, or a build step). Decided with the serving implementation.
-- Reason ids are the server's; a small list for them is part of the serving work.
+- Where artifacts are stored and how the server loads them (a committed file,
+  object storage, or a build step). Decided with the serving implementation.

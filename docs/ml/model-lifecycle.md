@@ -3,7 +3,7 @@
 Issue #11 step 12, owned by Alan (`fanggs`) and Sid (`SidVal123`).
 
 **Status: wording under review by Alan and Sid.** Alan's decisions were made with
-AI at his request (2026-12-01); Sid reviewed the first draft and his changes are
+AI at his request (2026-12-01); Sid reviewed two rounds and his changes are
 included. Agreeing this wording closes the #51 item. **Everything marked
 _pending_ is not built**; the serving work is tracked separately (see
 [What has to be built first](#what-has-to-be-built-first)). No learned model
@@ -47,9 +47,9 @@ compared with it and every fallback or rollback returns to it.
   deployment. A redeploy can't extend it. An expired model is not served: the server
   falls back to the baseline on its own (_pending_).
 - **Training data excludes every exposure served by a learned model**, whatever its
-  version: only lists served by the baseline (`model: null`) are used, including
-  the baseline holdback (below). This stays until the team agrees a way to correct
-  for a model's own order.
+  version: only lists ranked by the baseline (`model: null`) are used, mostly the
+  holdback cohort's (below). The report gives the counts per cohort. This stays
+  until the team agrees a way to correct for a model's own order.
 - Rows from different `feature_version` or `tag_version` values are not mixed
   without saying so in the report.
 
@@ -66,10 +66,16 @@ What has to be procedure:
    from it, and per-request working files never go in the repository, and are
    deleted from the machine that made them once the comparison is reviewed.
 2. **Aggregate records are kept:** the comparison report, the training
-   configuration, the artifact's manifest and hashes (dataset, report, artifact),
-   and the approval. These must hold no student-level rows: failure examples in a
-   kept report use report-local labels ("example 1"), not request ids or
-   pseudonyms (_pending_ in the runner).
+   configuration, the artifact and its hashes (dataset, report, artifact), and the
+   approval. These must hold nothing about one student (_pending_ in the runner):
+   - no request ids, pseudonyms or timestamps;
+   - no per-request examples. Replacing ids isn't enough, since a combination of a
+     student's details (program, survey answers, courses taken, term) can still
+     point to one person. Failure examples in a kept report are **per course**
+     ("CIS 4905 ranked too high in 7 requests from 5 students"), and a course is
+     listed only when it comes from **at least 5 students**;
+   - per-request examples are allowed only in the working report, which is deleted
+     with the export (point 1).
 3. **A model trained before a deletion still reflects that student.** Because a
    model expires 30 days after its snapshot, a deleted account leaves the served
    model within **30 days**. Before any promotion, the model is retrained from a
@@ -127,16 +133,32 @@ All _pending_ (Sid).
   - has expired, or is incompatible with the current inputs;
   - returns a missing, extra or duplicate candidate, compared with the engine's list;
   - returns a score that isn't a finite number in its declared range;
-  - would show a reason its reason rules don't support;
+  - would show a reason whose fact check or contribution fails
+    ([model-artifact.md](model-artifact.md#reasons));
   - errors or times out.
-- **Baseline holdback.** While a model is served, a fixed 20% of students (chosen by
-  a stable hash of the account id) keep the baseline. Their lists are the
-  comparison group for the weekly check and the training data for the next model.
-- **Version propagation.** The version that actually served a list is carried
-  through `versions.model` in the response, the impression events, every later
-  feedback event on that list (which keeps the version of the list it came from,
-  even if the switch changed since), the export and the evaluation. Baseline,
-  holdback and fallback responses carry `model: null`.
+- **Order before the cut.** The arranged-course rule (arranged courses after regular
+  ones) is applied to the model's order **before** the displayed top results are
+  taken, in serving and in evaluation alike.
+- **Baseline holdback.** While a model is served, a fixed 20% of students keep the
+  baseline. Assignment is **server-side and stable**: a hash of the account id with
+  the experiment id, so a student stays in the same cohort for the whole experiment
+  and the browser can't choose it.
+- **Experiment and cohort.** Each experiment (one model being served with a
+  holdback) has an id, recorded **separately from the model version**:
+  `versions.experiment = { id, cohort }` with `cohort` = `model` or `holdback`, or
+  `null` when no experiment runs. `model: null` alone can't tell holdback, switch
+  off and fallback apart; the cohort can.
+
+  | Situation | `versions.model` | `versions.experiment` |
+  | --- | --- | --- |
+  | Switch off, no experiment | `null` | `null` |
+  | Experiment, holdback student | `null` | `{ id, cohort: "holdback" }` |
+  | Experiment, model student, model served | model version | `{ id, cohort: "model" }` |
+  | Experiment, model student, fallback | `null` (plus the fallback reason) | `{ id, cohort: "model" }` |
+- **Version propagation.** The served model version and the experiment and cohort
+  are carried through the response, the impression events, every later feedback
+  event on that list (which keeps the values of the list it came from, even if the
+  switch changed since), the export and the evaluation.
 
 ## Switching a model off
 
@@ -149,13 +171,23 @@ the rest:
 
   Whoever finds it opens a GitHub issue and tells the team; the switch goes to
   `off` before the cause is investigated.
-- **After review**, by the weekly comparison (Alan): the model is switched off when,
-  against the holdback, its students' "not interested" rate is higher or its
-  "added to plan" rate is lower, with a 95% interval that excludes zero
-  (student-level bootstrap, as in evaluation-design.md). A comparison needs, in each
-  group, **at least 20 students with a label and 200 impressions**; a week below that
-  is pooled with the next, up to four weeks. Below the minimum after four weeks, no
-  decision is made and the model stays on its 30-day expiry.
+- **After review**, by the weekly comparison (Alan). It compares the **assigned
+  cohorts**, not what was served: the `model` cohort includes its students' fallback
+  lists. For each cohort:
+  - the denominator is every assigned student who was shown at least one list,
+    **including students who gave no feedback**;
+  - each student's "not interested" and "added to plan" rates are per list shown,
+    then averaged over students;
+  - model failures (fallbacks, by reason) are reported separately and never dropped
+    from the comparison.
+
+  The model is switched off when its cohort's "not interested" rate is higher, or its
+  "added to plan" rate lower, than the holdback's, with a 95% interval that excludes
+  zero (student-level bootstrap, as in evaluation-design.md). A comparison needs,
+  in each cohort, **at least 20 students shown a list and 200 impressions**; a week
+  below that is pooled with the next, up to four weeks. Below the minimum after four
+  weeks, no decision is made and the model stays on its 30-day expiry. A fallback
+  rate above 5% in a week is investigated even when the rates look fine.
 
 ## What has to be built first
 
@@ -165,9 +197,10 @@ separately from this agreement.
 | What | Owner |
 | --- | --- |
 | `RECOMMENDATIONS_MODEL` switch, artifact validation, expiry, compatibility check and per-request fallback | Sid |
-| Baseline holdback assignment | Sid |
-| `versions.model`, a `model_version` column on `recommendation_events`, and keeping a list's version on its later feedback | Sid, with the back-end owner for the migration |
-| `model_version` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan |
+| Stable server-side holdback assignment | Sid |
+| `versions.model` and `versions.experiment`; `model_version`, `experiment_id` and `cohort` columns on `recommendation_events`; a list's values kept on its later feedback | Sid, with the back-end owner for the migration |
+| The arranged-course rule after the model's order, before the top results | Sid (serving), Alan (evaluation replay) |
+| `model_version`, `experiment_id` and `cohort` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan |
 | Writing the artifact in the [model-artifact.md](model-artifact.md) format, including reasons | Alan |
-| Report-local labels for failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
-| Weekly comparison against the holdback | Alan |
+| Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
+| Weekly comparison of assigned cohorts, with fallbacks reported | Alan |

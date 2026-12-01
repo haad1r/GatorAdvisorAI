@@ -78,7 +78,7 @@ Report a **small fixed set** each run; add exploratory metrics in an appendix, n
 
 ### Comparison reports (Haadi / Alan)
 
-Each report records: `dataset_version`, `scoring_version`, `survey_version`, `interest_list_version`, `tag_version`, split definition, metric table, and **failure examples** (courses ranked too high/low with reasons). A report kept after review holds no student-level rows: its failure examples use report-local labels, not request ids or pseudonyms ([model-lifecycle.md](model-lifecycle.md#training-data-deletion)). Training and evaluation data leave out every exposure served by a learned model (`model` not null).
+Each report records: `dataset_version`, `scoring_version`, `survey_version`, `interest_list_version`, `tag_version`, split definition, metric table, and **failure examples** (courses ranked too high/low with reasons). A report kept after review holds nothing about one student: failure examples are per course and listed only when they come from at least 5 students; per-request examples stay in the working report, deleted with the export ([model-lifecycle.md](model-lifecycle.md#training-data-deletion)). Evaluation applies the arranged-course rule to each ranker's order before taking the top results, as serving does. Training and evaluation data leave out every exposure served by a learned model (`model` not null).
 
 ---
 
