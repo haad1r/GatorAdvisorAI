@@ -122,8 +122,9 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     // The like and the dislike aren't shown again on screen, so check they were stored.
     const events = await database().from("recommendation_events").select("course_code, event").eq("user_id", user.id).in("event", ["liked", "disliked", "not_interested"])
     expect(events.error).toBeNull()
-    const stored = (events.data ?? []).map((e) => `${e.event}:${e.course_code.replace(/s/g, "").toLowerCase()}`).sort()
-    const norm = (c: string) => c.replace(/s/g, "").toLowerCase()
+    // The database keeps "COP3503C"; the page says "COP 3503C".
+    const norm = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, "")
+    const stored = (events.data ?? []).map((e) => `${e.event}:${norm(e.course_code)}`).sort()
     expect(stored).toEqual([`disliked:${norm(disliked)}`, `liked:${norm(liked)}`, `not_interested:${norm(dismissed)}`].sort())
   })
 
