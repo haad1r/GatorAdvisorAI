@@ -127,7 +127,13 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
     onUnpin: (code) => change({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, `The planner will place ${formatCourseCode(code)}.`),
-    onRemove: (code) => change({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, `${formatCourseCode(code)} removed from your plan.`),
+    onRemove: (course) => {
+      const code = course.courseCode!
+      const locks = request.locks.filter((l) => l.courseCode !== code)
+      if (course.removable) return change({ ...request, locks }, `${formatCourseCode(code)} removed from your plan.`)
+      const prefer = (request.prefer ?? []).filter((c) => c !== code)
+      change({ ...request, locks, prefer, avoid: [...new Set([...(request.avoid ?? []), code])] }, `${formatCourseCode(code)} removed. Another course fills ${course.requirement ?? "its requirement"}.`)
+    },
   }
 
   const updating = status === "saving"
@@ -157,6 +163,27 @@ function Planner({ initial, onReload }: { initial: PlanResponse; onReload: () =>
             </h2>
             <PlanYears plan={plan} actions={actions} />
           </section>
+
+          {(request.avoid ?? []).length > 0 && (
+            <section aria-labelledby="plan-removed" className="flex flex-col gap-2">
+              <h2 id="plan-removed" className="text-base font-semibold">
+                Courses you removed
+              </h2>
+              <p className="text-sm text-muted-foreground">The planner fills their requirements with other courses. Put one back to let it be chosen again.</p>
+              <ul className="flex flex-wrap gap-2">
+                {request.avoid!.map((code) => (
+                  <li key={code}>
+                    <Button
+                      variant="outline"
+                      onClick={() => change({ ...request, avoid: request.avoid!.filter((c) => c !== code) }, `${formatCourseCode(code)} can be chosen again.`)}
+                    >
+                      Put back {formatCourseCode(code)}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <PlanChecks plan={plan} />
 

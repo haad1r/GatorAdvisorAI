@@ -167,6 +167,8 @@ export type PlanRequest = {
   locks: { courseCode: string; term: string }[]
   /** Courses to pick first where a requirement offers a choice (a swap). */
   prefer?: string[]
+  /** Electives the student removed: the planner picks another option for the same requirement instead. */
+  avoid?: string[]
 }
 
 /** One thing to check about a plan, with the engine's reason code so the page can group it. */
@@ -205,6 +207,10 @@ export type PlanCourse = {
   takeWith: string[]
   /** The student added it and no requirement needs it, so it can be removed. */
   removable: boolean
+  /** An elective the planner chose: removing it makes the planner pick another option for the same requirement. */
+  replaceable: boolean
+  /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
+  requirement: string | null
 }
 
 export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }

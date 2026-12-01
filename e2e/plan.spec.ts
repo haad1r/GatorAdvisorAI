@@ -104,6 +104,19 @@ test("required courses can't be removed; a course you add is checked first and c
   await expect(page.getByRole("link", { name: "COP 3275" })).toHaveCount(0)
 })
 
+test("an elective can be removed: another course fills its requirement, and it can be put back", async ({ page }) => {
+  await open(page, "Fall 2028")
+  await expect(term(page, "Fall 2028").getByText("Technical electives")).toBeVisible()
+  await courseMenu(page, "CAP 4630", "Remove from plan")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("link", { name: "CAP 4630" })).toHaveCount(0)
+  await open(page, "Fall 2028")
+  await expect(page.getByRole("link", { name: "CAP 4770" })).toBeVisible()
+  await page.getByRole("button", { name: "Put back CAP 4630" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Courses you removed" })).toHaveCount(0)
+})
+
 test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {
   await graduate(page).selectOption("Spring 2028")
   await expect(headline(page)).toHaveText("Doesn't fit by Spring 2028")

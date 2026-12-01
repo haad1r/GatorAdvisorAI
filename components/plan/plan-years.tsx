@@ -16,7 +16,8 @@ export type CourseActions = {
   onSwap: (course: PlanCourse, term: string) => void
   onDetails: (course: PlanCourse, term: string) => void
   onUnpin: (courseCode: string) => void
-  onRemove: (courseCode: string) => void
+  /** An added course comes out of the plan; an elective the planner chose is replaced by another option. */
+  onRemove: (course: PlanCourse) => void
 }
 
 /** Courses at least this many later courses depend on get a note: moving them moves a lot. */
@@ -171,6 +172,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
           {c.deadline && <TrackingFlag deadline={c.deadline} />}
         </p>
         {c.title && <p className="text-sm leading-snug">{c.title}</p>}
+        {c.requirement && <p className="text-xs text-muted-foreground">{c.requirement}</p>}
         {flags.length > 0 && (
           <ul className="flex flex-col gap-0.5 pt-0.5">
             {flags.map((f) => (
@@ -191,7 +193,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
             <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
             {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
             {c.locked && !c.removable && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
-            {c.removable && <MenuItem onClick={() => actions.onRemove(c.courseCode!)}>Remove from plan</MenuItem>}
+            {(c.removable || c.replaceable) && <MenuItem onClick={() => actions.onRemove(c)}>Remove from plan</MenuItem>}
             <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
           </MenuContent>
         </Menu>

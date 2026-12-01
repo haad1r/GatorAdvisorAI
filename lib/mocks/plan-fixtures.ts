@@ -21,7 +21,7 @@ import { programsFixture } from "./fixtures"
  */
 
 export const planTermOptions = regularTerms("Spring 2027", 12)
-export const planDefaults: PlanRequest = { targetTerm: "Spring 2029", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [] }
+export const planDefaults: PlanRequest = { targetTerm: "Spring 2029", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], avoid: [] }
 
 type Season = "Spring" | "Summer" | "Fall"
 type MockCourse = {
@@ -114,10 +114,11 @@ function termsTo(target: string, summer: boolean) {
 
 function coursesFor(request: PlanRequest, extra: MockCourse[]) {
   const prefer = request.prefer ?? []
+  const avoid = request.avoid ?? []
   const picked = CORE.map((c) => {
     if (!c.choice) return c
-    const options = CHOICES[c.choice]
-    return options.find((o) => prefer.includes(o.code)) ?? c
+    const options = CHOICES[c.choice].filter((o) => !avoid.includes(o.code))
+    return options.find((o) => prefer.includes(o.code)) ?? options[0] ?? c
   })
   const known = new Map([...picked, ...Object.values(CHOICES).flat(), ...extra].map((c) => [c.code, c]))
   // A pin on a course outside this list (added from Recommendations or the Add dialog) is its own course.
@@ -221,6 +222,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         options,
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
         removable: pinned && !c.fills,
+        replaceable: !pinned && options.length > 0,
+        requirement: c.fills || (pinned ? "Your pick" : null),
       }
     })
     const hours = hoursIn.get(t)
@@ -228,6 +231,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       list.push({
         courseCode: null, label: HOURS.label, title: null, credits: hours, why: "placeholder", fills: ["Interdisciplinary electives"], locked: false,
         offering: "confirmed", deadline: null, notes: ["The catalog describes these in words; pick courses with your advisor."], unlocks: 0, options: [], takeWith: [], removable: false,
+        replaceable: false, requirement: "Interdisciplinary electives",
       })
     return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list }
   })

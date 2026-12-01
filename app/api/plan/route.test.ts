@@ -112,8 +112,24 @@ describe("plan routes", () => {
     expect(electives.reduce((n, c) => n + c.credits, 0)).toBeGreaterThanOrEqual(18)
   })
 
+  it("labels every chosen course with what it counts toward, and replaces an elective the student removes", async () => {
+    const first = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
+    const courses = first.terms.flatMap((t) => t.courses).filter((c) => c.courseCode)
+    for (const c of courses) expect(c.requirement).toBeTruthy()
+    const elective = courses.find((c) => c.replaceable && /Major Electives/.test(c.requirement ?? ""))!
+    expect(elective).toBeDefined()
+    expect(courses.find((c) => c.courseCode === "COP3530")?.replaceable).toBe(false)
+
+    const after = (await (await send(generate.POST, { ...request, targetMode: "earliest", avoid: [elective.courseCode] })).json()) as PlanView
+    const now = after.terms.flatMap((t) => t.courses)
+    expect(now.some((c) => c.courseCode === elective.courseCode)).toBe(false)
+    const electives = now.filter((c) => /Major Electives/.test(c.requirement ?? ""))
+    expect(electives.reduce((n, c) => n + c.credits, 0)).toBeGreaterThanOrEqual(18)
+    expect((await send(generate.POST, { ...request, avoid: ["nope"] })).status).toBe(400)
+  })
+
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
-    const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], userId: "user_b" }, "PUT")
+    const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], avoid: ["CIS4930"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)
     expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({
       user_id: "user_a",
@@ -122,6 +138,7 @@ describe("plan routes", () => {
       summer: true,
       target_mode: "chosen",
       prefer: ["ENC2210"],
+      avoid: ["CIS4930"],
       record_version: 0,
     })
     const rows = argsOf(wrote("upsert", "plan_courses")!, "upsert")![0] as { user_id: string; plan_id: string; course_code: string }[]

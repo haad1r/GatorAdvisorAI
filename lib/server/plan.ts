@@ -30,6 +30,7 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       summer: b.summer!,
       locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term })),
       prefer: [...new Set(b.prefer ?? [])],
+      avoid: [...new Set(b.avoid ?? [])],
     },
   }
 }
@@ -49,7 +50,7 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
   const first = termName(nextRegularTerm(record.currentTerm))
   if (termIndex(request.targetTerm) < termIndex(first))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
-  const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
+  const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.avoid ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
   const chosen = request.targetMode === "chosen"
   const early = request.locks.filter((l) => termIndex(l.term) <= termIndex(termName(record.currentTerm)) || (chosen && termIndex(l.term) > termIndex(request.targetTerm)))
@@ -80,18 +81,20 @@ const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
  * else fills it. Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
-export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
+export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[], avoid: string[] = []): string[] {
   const has = held(record)
+  const avoided = new Set(avoid.map((c) => c.toLowerCase()))
+  const last = (id: string) => isArranged(catalog, id) || avoided.has(id)
   const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
   for (const pid of programIds)
     for (const g of catalog.programs[pid]?.requirements ?? []) {
       const pool = g.logic.from ?? []
-      if (!pool.some((id) => isArranged(catalog, id))) continue
+      if (!pool.some(last)) continue
       out.push(
         ...pool
-          .filter((id) => catalog.courses[id] && !isArranged(catalog, id) && !has.has(id))
+          .filter((id) => catalog.courses[id] && !last(id) && !has.has(id))
           .sort((a, b) => missing(a) - missing(b) || offered(b) - offered(a) || a.localeCompare(b))
       )
     }
@@ -150,7 +153,10 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, programI
     const programs = programIds ?? record.programs.map((p) => p.programId)
     // The student's own swaps come first; then regular courses ahead of arranged ones.
     const base = shapeOf(request, programIds)
-    const shape = { ...base, prefer: [...new Set([...base.prefer, ...regularFirst(record, engine.catalog, programs)])] }
+    // Removed electives go last too, so the planner picks another option for their requirement.
+    const avoid = new Set(request.avoid ?? [])
+    const prefer = [...base.prefer.filter((c) => !avoid.has(c)), ...regularFirst(record, engine.catalog, programs, request.avoid)]
+    const shape = { ...base, prefer: [...new Set(prefer)] }
     let result = balancer.plan(shape, mode, parseTermName(request.targetTerm))
     // A minor's courses can be the major's interdisciplinary electives: plan again without those hours.
     const shared = sharedHours(record, result.plan, engine.catalog)
@@ -234,6 +240,7 @@ type SavedRow = {
   summer: boolean
   target_mode: "earliest" | "chosen"
   prefer: string[]
+  avoid: string[]
   record_version: number
   version: number
   updated_at: string
@@ -243,7 +250,7 @@ type CourseRow = { id: string; term: string; course_code: string; locked: boolea
 async function savedPlan(userId: string) {
   const plan = await db()
     .from("plans")
-    .select("id, target_graduation, max_credits, summer, target_mode, prefer, record_version, version, updated_at")
+    .select("id, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -278,6 +285,7 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
     summer: false,
     locks: [],
     prefer: [],
+    avoid: [],
   }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
   if (!read.saved) return { data: { saved: null, plan: null, defaults, termOptions } }
@@ -295,6 +303,7 @@ export async function planResponse(userId: string): Promise<{ data: PlanResponse
     summer: row.summer ?? courses.some((c) => c.term.startsWith("Summer")),
     locks: mode === "earliest" ? locks : locks.filter((l) => termIndex(l.term) <= termIndex(row.target_graduation)),
     prefer: row.prefer ?? [],
+    avoid: row.avoid ?? [],
   }
   const built = buildPlan(student.record, request)
   if ("response" in built) return built
@@ -362,6 +371,7 @@ export async function savePlan(userId: string, version: number, request: PlanReq
     summer: request.summer,
     target_mode: request.targetMode ?? "chosen",
     prefer: request.prefer ?? [],
+    avoid: request.avoid ?? [],
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.

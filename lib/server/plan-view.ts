@@ -2,7 +2,7 @@ import "server-only"
 import { toDisplayCode } from "@/lib/engines"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import type { Term } from "@/lib/engines/schemas/common"
-import type { Plan, PlanCheck, PlanOptions } from "@/lib/engines/schemas/plan"
+import type { Plan, PlanCheck, PlanOptions, PlannedCourse } from "@/lib/engines/schemas/plan"
 import type { ProgramSummary } from "@/lib/engines/schemas/student"
 import { termName } from "@/lib/server/audit-view"
 import type { Suggestions } from "@/lib/server/plan-balance"
@@ -32,6 +32,12 @@ export function toPlanOptions(request: PlanRequest): PlanOptions {
   }
 }
 
+/** An elective the planner chose can be removed when its requirement has other options to fill it. */
+function markReplaceable(view: PlanView): PlanView {
+  for (const t of view.terms) for (const c of t.courses) c.replaceable = !!c.courseCode && !c.removable && c.options.length > 0
+  return view
+}
+
 /** What the balancer worked out around the plan. */
 export type PlanContext = {
   mode: "earliest" | "chosen"
@@ -46,6 +52,25 @@ export type PlanContext = {
 }
 
 const POOL_OPTIONS = 25
+
+const WHY_LABEL: Partial<Record<PlannedCourse["why"], string>> = {
+  prerequisite: "Prerequisite",
+  corequisite: "Corequisite",
+  locked: "Your pick",
+}
+
+/** The requirement a planned course counts toward, as its group is named ("Major Electives"); a second program's name goes first. */
+function requirementOf(plan: Plan, catalog: Catalog, c: PlannedCourse): string | null {
+  const primary = plan.programIds[0]
+  for (const slotId of c.slotIds) {
+    const [programId, rest] = slotId.split("/")
+    const group = catalog.programs[programId]?.requirements.find((g) => g.key === rest?.split("#")[0])
+    if (!group) continue
+    const name = group.name.replace(/\s*\(derived from model plan\)/i, "")
+    return programId === primary ? name : `${catalog.programs[programId].name}: ${name}`
+  }
+  return WHY_LABEL[c.why] ?? null
+}
 const CHOICE_OPTIONS = 40
 
 function leaves(node: RequisiteNode | null | undefined): string[] {
@@ -112,6 +137,10 @@ const unique = (list: string[]) => [...new Set(list)]
 const code = (id: string) => toDisplayCode(id).replace(" ", "")
 
 export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog, context: PlanContext): PlanView {
+  return markReplaceable(buildView(plan, check, catalog, context))
+}
+
+function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, context: PlanContext): PlanView {
   const slotLabel = new Map(plan.slots.map((s) => [s.slotId, s.label]))
   const programId = plan.programIds[0]
   const unlocks = unlockCounts(plan, catalog)
@@ -147,6 +176,8 @@ export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog
           ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
           : [],
         removable: c.locked && c.slotIds.length === 0,
+        replaceable: false,
+        requirement: requirementOf(plan, catalog, c),
       })),
     })),
     blockers: unique(plan.blockers.map((b) => b.message)),
