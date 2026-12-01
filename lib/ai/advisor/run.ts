@@ -7,6 +7,7 @@ import { advisorIndex } from "@/lib/server/advisor-index"
 import type { AdvisorFact, AdvisorMeta, AdvisorNotice, AdvisorQuote, SourceReference } from "@/lib/api/types"
 import { geminiClient, ProviderError, type Gemini, type GeminiRequest, type GeminiResult } from "./gemini"
 import { allowedCalls, routeQuestion, runTools, TOOL_DECLARATIONS, type ToolCall } from "./tools"
+import { byPriority } from "./facts"
 import { SELECTION_SCHEMA, selectFacts } from "./select"
 import type { Found } from "./passage-index"
 import { findPassages } from "./retrieve"
@@ -116,11 +117,15 @@ const unknownAnswer = (notice: AdvisorNotice | null = null, content = UNKNOWN_AN
   meta: { version: 1, kind: "unknown", notice, sources: [], recordVersion: null },
 })
 
-type Pack = { facts: AdvisorFact[]; recordVersion: number | null }
+type Pack = { facts: AdvisorFact[]; required: string[]; recordVersion: number | null }
 
 async function factPack(userId: string, calls: ToolCall[]): Promise<Pack> {
   const { facts, recordVersion } = await runTools(userId, calls)
-  return { facts: facts.map((f, i) => ({ id: `f${i + 1}`, status: f.status, text: f.text, sources: f.sources ?? [] })), recordVersion }
+  return {
+    facts: facts.map((f, i) => ({ id: `f${i + 1}`, status: f.status, text: f.text, sources: f.sources ?? [] })),
+    required: facts.flatMap((f, i) => (f.required ? [`f${i + 1}`] : [])),
+    recordVersion,
+  }
 }
 
 /** An answer made only of the engines' own text, whole lines up to the stored limit. */
@@ -196,7 +201,7 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       found = await search()
     }
 
-    const pack: Pack = calls.length ? await factPack(userId, calls) : { facts: [], recordVersion: null }
+    const pack: Pack = calls.length ? await factPack(userId, calls) : { facts: [], required: [], recordVersion: null }
     const passages = found.map((p, i) => ({ ...p, id: `p${i + 1}` }))
     const factData = JSON.stringify(pack.facts.map(({ id, status, text }) => ({ id, status, text })))
     const passageData = passages.length
@@ -222,12 +227,19 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       console.warn(`advisor: selection rejected (${selected.reason})`)
       throw new Stop("validation")
     }
-    if (!selected.facts.length) return nothing()
+    // "I can't answer" with results from tools the model itself chose shows those results instead.
+    if (!selected.facts.length) {
+      if (pack.facts.length) throw new Stop("validation")
+      return nothing()
+    }
     const quotes = selected.facts
       .flatMap((f) => passages.find((p) => p.id === f.id) ?? [])
       .slice(0, MAX_QUOTES)
       .map((p): AdvisorQuote => ({ label: p.title, url: p.url, fetchedAt: p.fetchedAt, text: p.text }))
-    const facts = selected.facts.filter((f) => !passages.some((p) => p.id === f.id))
+    // A course's eligibility can't be left out of an answer that looked it up, and problems come first.
+    const picked = selected.facts.filter((f) => !passages.some((p) => p.id === f.id))
+    const skipped = pack.facts.filter((f) => pack.required.includes(f.id) && !picked.some((p) => p.id === f.id))
+    const facts = byPriority([...skipped, ...picked])
     if (!quotes.length) return factsAnswer("ai", null, facts, pack.recordVersion)
     const answer = facts.length
       ? factsAnswer("ai", null, facts, pack.recordVersion)

@@ -84,8 +84,10 @@ comparison is reviewed, then delete the export and any student-level file built
 from it. Keep the aggregate report, configuration and hashes
 ([model-lifecycle.md](model-lifecycle.md#training-data-deletion)).
 
-The `Ryan:` line names who decided. While Ryan is unavailable, who may record a
-decision is for the team lead to say; this document appoints nobody.
+The `Ryan:` line names who decided. 
+**Decided by the team lead on 2026-11-30:** while Ryan is unavailable, the team lead
+(`haad1r`) records the gate decision and does the model review. Name `haad1r` on the
+`Ryan:` line.
 
 - **PASS:** Haadi may run real-data baseline vs candidate comparison; Ryan schedules real-data checkpoint per evaluation-design.md.
 - **FAIL:** Document what is missing; deterministic baseline remains; do not cite partial real-data metrics as quality proof.

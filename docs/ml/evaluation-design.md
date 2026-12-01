@@ -4,6 +4,9 @@ ML evaluation contract for [issue #11](https://github.com/haad1r/GatorAdvisorAI/
 
 **Owners:** Ryan — evaluation design, checkpoint reviews, real-data quality recommendation; Alan — deterministic scorer, features, offline pipeline; Sid — API and advisor-facing explanations; Haadi — experiment runner per agreed spec (#11 step 13).
 
+While Ryan is unavailable, the team lead (`haad1r`) does the model reviews and records the
+gate decision (decided 2026-11-30).
+
 **Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
 Ryan's revision.** Ryan has not reviewed or approved them. This covers every
 definition and number added below on that date; the original design is Ryan's.

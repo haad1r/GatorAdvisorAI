@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { SignOutButton, useAuth, useClerk, useUser } from "@clerk/nextjs"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
@@ -50,9 +50,9 @@ export function UflOnly() {
           </div>
         </>
       ) : (
-        <Button className="mt-5 h-11 w-full" nativeButton={false} render={<Link href="/sign-in" />}>
+        <Link href="/sign-in" className={buttonVariants({ className: "mt-5 h-11 w-full" })}>
           Sign in
-        </Button>
+        </Link>
       )}
     </section>
   )

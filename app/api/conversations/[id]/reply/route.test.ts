@@ -176,6 +176,23 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it("shows a course's eligibility even when the AI leaves it out", async () => {
+    const second = (body: Body) => {
+      const facts = JSON.parse(body.input[0].content[0].text.split("Fact data (JSON):\n")[1]) as { id: string }[]
+      return say({ cannotAnswer: false, factIds: [facts[facts.length - 1].id] })()
+    }
+    replies = [choose(["get_critical_tracking"], ["check_course_eligibility", { courseCode: "COP3530" }]), second]
+    const r = await ask("Can I take COP 3530?")
+    expect(r.body.answer.content).toMatch(/COP ?3530 for [^:]+: (Eligible|Not eligible|Pending|Unknown)/)
+  })
+
+  it("shows the engine results, not a refusal, when its own tools found something", async () => {
+    replies = [choose(["get_critical_tracking"]), say({ cannotAnswer: true, factIds: [] })]
+    const r = await ask("Am I on track?")
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "validation" })
+    expect(r.body.answer.content).toContain("Critical Tracking")
+  })
+
   it("uses the engine alone, spending nothing, when no key is set", async () => {
     vi.stubEnv("GEMINI_API_KEY", "")
     const r = await ask("What requirements are left?")
