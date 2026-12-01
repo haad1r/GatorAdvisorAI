@@ -271,6 +271,20 @@ export const auditFixture: DegreeAudit = {
     { courseCode: "PHY2048L", requirementIds: ["select-one", "gened-natural_science"] },
     { courseCode: "PHI1680", requirementIds: ["gened-humanities", "gened-quest1"] },
   ],
+  // Matches courseworkFixture: ENC 1101, MAC 2311/2312, CHM 2045, AP US History, and this term's PHY 2048 and PHI 1680.
+  genEd: {
+    areas: [
+      { area: "composition", label: "Composition", credits: 3, inProgress: 0, courses: ["ENC 1101"] },
+      { area: "humanities", label: "Humanities", credits: 0, inProgress: 3, courses: ["PHI 1680"] },
+      { area: "mathematics", label: "Mathematics", credits: 8, inProgress: 0, courses: ["MAC 2311", "MAC 2312"] },
+      { area: "biological", label: "Biological Sciences", credits: 0, inProgress: 0, courses: [] },
+      { area: "physical", label: "Physical Sciences", credits: 3, inProgress: 3, courses: ["CHM 2045", "PHY 2048"] },
+      { area: "social", label: "Social and Behavioral Sciences", credits: 6, inProgress: 0, courses: ["AMH 2010", "AMH 2020"] },
+      { area: "international", label: "International", credits: 0, inProgress: 0, courses: [] },
+    ],
+    writingWords: 6000,
+    floridaAA: false,
+  },
   unknowns: [
     { requirementId: "required-foundational-coursework-2", message: "Whether an S grade in MAC 2312 meets the C-or-better rule." },
     { requirementId: "clas-foreign-language", message: "Whether high school language credit covers the foreign language requirement." },

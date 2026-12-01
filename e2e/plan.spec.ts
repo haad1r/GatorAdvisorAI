@@ -132,6 +132,30 @@ test("a course can be chosen for credits described in words, and takes their pla
   await expect(page.getByText("6 credits to choose")).toBeVisible()
 })
 
+test("a minor becomes its own plan tab; tabs can be switched, renamed and deleted", async ({ page }) => {
+  await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
+  await page.getByRole("button", { name: "Check" }).click()
+  await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
+  const tabs = page.getByRole("tablist", { name: "Your plans" })
+  await expect(tabs.getByRole("tab", { name: "Computer Science + Mathematics", selected: true })).toBeVisible()
+  await expect(page.getByText(/This plan adds\s+Mathematics \(minor\)\s+to your major\./)).toBeVisible()
+
+  await tabs.getByRole("tab", { name: /My plan/ }).click()
+  await expect(tabs.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await expect(page.getByText(/This plan adds/)).toHaveCount(0)
+
+  await tabs.getByRole("tab", { name: "Computer Science + Mathematics" }).click()
+  await page.getByRole("button", { name: "Change the plan Computer Science + Mathematics" }).click()
+  await page.getByRole("menuitem", { name: "Rename…" }).click()
+  await page.getByLabel("Name", { exact: true }).fill("Math minor")
+  await page.getByRole("button", { name: "Save name" }).click()
+  await expect(tabs.getByRole("tab", { name: "Math minor", selected: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Change the plan Math minor" }).click()
+  await page.getByRole("menuitem", { name: "Delete this plan" }).click()
+  await expect(tabs.getByRole("tab")).toHaveCount(1)
+})
+
 test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {
   await graduate(page).selectOption("Spring 2028")
   await expect(headline(page)).toHaveText("Doesn't fit by Spring 2028")

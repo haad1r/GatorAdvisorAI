@@ -716,6 +716,23 @@ export type GpaResult = {
   note?: string
 }
 
+/** UF General Education credit on the student's record, by the catalog's designation on each course. */
+export type GenEdProgress = {
+  areas: {
+    area: "composition" | "humanities" | "mathematics" | "biological" | "physical" | "social" | "international"
+    label: string
+    /** Passed (or exam) credit with this designation. */
+    credits: number
+    /** Credit in progress or registered with it. */
+    inProgress: number
+    courses: string[]
+  }[]
+  /** Words toward UF's writing requirement, from courses that carry a word count. */
+  writingWords: number
+  /** A Florida AA meets UF's Gen Ed. */
+  floridaAA: boolean
+}
+
 export type DegreeAudit = {
   program: { id: string; name: string; catalogYear: string }
   /** Coursework version the audit was run against. */
@@ -750,6 +767,8 @@ export type DegreeAudit = {
   sharedCourses: { courseCode: string; requirementIds: string[] }[]
   /** Everything the engine couldn't decide. */
   unknowns: { requirementId: string | null; message: string }[]
+  /** UF Gen Ed by area, which the program's own requirements only partly check. */
+  genEd: GenEdProgress
 }
 
 /** #8 answer 4. */
