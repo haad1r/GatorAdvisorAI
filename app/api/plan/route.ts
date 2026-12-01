@@ -7,10 +7,10 @@ export const runtime = "nodejs"
 const ID = /^[0-9a-f-]{36}$/
 
 /** ?id= picks one of the student's plans; without it, the main one. */
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const user = await requireUser()
   if ("response" in user) return user.response
-  const id = request ? (new URL(request.url).searchParams.get("id") ?? undefined) : undefined
+  const id = new URL(request.url).searchParams.get("id") ?? undefined
   if (id && !ID.test(id)) return fail("VALIDATION_ERROR", "That isn't a plan id.")
   const result = await planResponse(user.userId, id)
   return "response" in result ? result.response : ok(result.data)

@@ -191,8 +191,7 @@ the rest:
 
 ## What has to be built first
 
-Nothing below exists. It is needed before the first promotion, and is tracked
-separately from this agreement.
+Serving integration below is still pending. A local artifact validator and scoring/reason evaluator now exist in `lib/ai/recommendations/model-artifact.ts`; they do not load, approve or activate a model. The remaining controls are needed before the first promotion and are tracked separately from this agreement.
 
 | What | Owner |
 | --- | --- |
@@ -205,3 +204,8 @@ separately from this agreement.
 | RFC 8785 canonicalization in the training writer (Python) and the serving validator (TypeScript), with shared cross-language test cases that must produce identical bytes and digests: scientific notation (`1e-7`, `1e21`), integer-valued floats (`1.0` → `1`), negative zero (`-0.0` → `0`), and key ordering by UTF-16 code units | Alan (writer), Sid (validator) |
 | Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
 | Weekly comparison of assigned cohorts, with fallbacks reported | Alan |
+
+
+## Implementation handoff
+
+Sid's switch, loader/validation, per-request fallback, holdback, served-version/cohort propagation, signed original-list feedback and additive migration are implemented in this PR. [model-serving.md](model-serving.md) lists the paths, verification limits and rollout steps. The agreed policy above is unchanged. Deployment/migration confirmation, Alan's writer/export/evaluation integration and shared cross-language tests remain pending; an empty approved registry keeps learned serving disabled.

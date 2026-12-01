@@ -1,4 +1,6 @@
 import "server-only"
+import { serveRecommendationModel } from "./recommendation-model"
+import { provenanceKey, signRecommendationList } from "./recommendation-provenance"
 import { randomUUID } from "node:crypto"
 import { getEngine } from "@/lib/server/engine"
 import { prepareRecord, type RecordInput } from "@/lib/server/academic-record"
@@ -57,7 +59,9 @@ export async function recommendationsResponse(userId: string): Promise<{ data: R
   if ("error" in dismissed) return { response: dbError(dismissed.error, "We couldn't load your dismissed courses.") }
 
   try {
-    return { data: buildRecommendations(loaded.input, answers, dismissed.courseCodes) }
+    const baseline = buildRecommendations(loaded.input, answers, dismissed.courseCodes)
+    const served = serveRecommendationModel(userId, baseline, { canSign: !!provenanceKey() })
+    return { data: signRecommendationList(userId, served) }
   } catch {
     return { response: fail("SERVER", "We couldn't build recommendations from your record.") }
   }
@@ -131,6 +135,8 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
       reasons: row.reasons,
       score: row.score,
       adjustedScore: row.adjusted_score,
+      components: row.components,
+      diversityPenalty: row.diversity_penalty,
     }
   })
 

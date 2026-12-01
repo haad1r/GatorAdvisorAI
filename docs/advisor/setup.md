@@ -37,12 +37,14 @@ Not sent: name, email, Clerk id, row ids, grades, GPA values, institutions, tran
 
 ## How a question is answered
 
-- Tools are read-only and run for the signed-in student only: degree audit, Critical Tracking, course eligibility, plan. No tool takes a student id, and nothing is saved or changed by a tool.
+- Tools are read-only and run for the signed-in student only: degree audit, Critical Tracking, course eligibility, plan, course-code/title search, saved schedules for the newest open term, and the existing recommendation service. No tool takes a student id, and nothing is saved or changed by a tool. Search does not establish student eligibility; saved-schedule reads do not generate schedules or run conflict/registration checks. The recommendation tool preserves the service's scores and reasons; see `docs/recommendations/advisor-output-contract.md`.
 - **No model prose is ever shown.** The model returns only fact ids, in order (`lib/ai/advisor/select.ts`, strict schema). The student reads the engine's own text for those facts. Any other field, an unknown id or a non-JSON reply rejects the whole reply.
-- The model still controls which tools run, and which facts are shown in what order. It can leave a relevant fact out; the page says so.
+- The model chooses tools and an initial fact selection. Server checks retain returned eligibility facts and literally named requirements, order adverse/unknown facts before met ones, and use a checked fallback when it claims it cannot answer despite engine results. Requirement aliases/synonyms and omitted tools are not inferred; relevant facts can still be absent. See `docs/advisor/completion-2026-12-01.md`.
 - The usage limit is reserved before each call. Refused, or not checkable, means no call. Tokens used beyond a reservation are counted even past the cap.
 - Missing key, timeout, provider quota or error, usage limit, rejected reply, or courses saved mid-answer: the engine's facts are chosen without the model, and labelled with the reason. No retries.
 - Every question counts toward a limit of 10 per student per minute (HTTP 429), with or without AI.
+- AI and no-key/failure fallback answers check evidence before and after reading facts. Profile/catalog, relevant plan/defaults, survey/dismissals and saved-schedule versions are checked when applicable. Failed freshness reads withhold facts. Checks bracket reads and are not a database transaction.
+- Provider input is capped at 128,000 bytes and streamed response bodies at 64,000 bytes. Missing/invalid token usage rejects the response and leaves its reservation counted. `GEMINI_TIMEOUT_MS` accepts integer values from 1 to 60,000; otherwise it uses 15,000 ms.
 - Policy questions are answered "unknown" unless catalog passage search is built and finds one (below).
 
 Server logs record only an HTTP status or a rejection reason, never questions, facts or the key.
@@ -96,4 +98,4 @@ A question reserves roughly 6,000 to 10,000 tokens (a deliberately high estimate
 
 ## Not done
 
-Policy pages beyond the seven listed, catalog-year applicability of quotes, course search or quoted course descriptions, schedule and recommendation tools, streaming, OpenAI as a second provider, explanations written by the model, and an evaluation with a real model of whether it picks the right facts.
+Policy pages beyond the seven listed, catalog-year applicability of quotes, quoted course descriptions or description-based course search, schedule generation/check tools, elective-slot recommendation requests, advisor recommendation exposure logging, streaming, OpenAI as a second provider (or an agreed scope decision to drop it), explanations written by the model, and an evaluation with a real model of whether it picks the right facts. The local read-only course search, saved-schedule and recommendation tools do not establish live acceptance; see `docs/advisor/issue-51-status-2026-11-30.md`.

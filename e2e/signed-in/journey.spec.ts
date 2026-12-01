@@ -5,7 +5,7 @@ import { database, loadTestUser } from "./test-user"
 
 /*
  * One new student, start to finish, on the real APIs and database:
- * onboarding, settings, import, audit, plan, schedule builder, then account
+ * onboarding, settings, import, audit, plan, recommendations, advisor, schedule builder, then account
  * deletion. Steps share the session, so they run as one test.
  */
 test("a new student sets up, imports, plans, builds a schedule and deletes their account", async ({ page, request }) => {
@@ -116,6 +116,44 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await shot("07-schedule-check")
   })
 
+  await test.step("recommendations persist displayed impressions and feedback", async () => {
+    const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/recommendations" && r.request().method() === "GET")
+    await page.goto("/recommendations")
+    const response = await loaded
+    expect(response.status()).toBe(200)
+    const list = await response.json()
+    // A real catalog refresh may change the list; require at least one result,
+    // never hard-code a student's eligible course or an expected ranking.
+    expect(list.results.length).toBeGreaterThan(0)
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/recommendations/events" && r.request().method() === "POST")
+    await page.getByRole("button", { name: /^Like / }).first().click()
+    expect((await saved).ok()).toBe(true)
+    await expect(page.getByRole("button", { name: /^Like / }).first()).toHaveAttribute("aria-pressed", "true")
+    await expect.poll(async () => {
+      const result = await database().from("recommendation_events").select("event").eq("user_id", user.id)
+      expect(result.error).toBeNull()
+      return (result.data ?? []).map((row) => row.event)
+    }).toEqual(expect.arrayContaining(["shown", "liked"]))
+  })
+
+  await test.step("advisor saves an engine answer and restores its conversation", async () => {
+    await page.goto("/advisor")
+    const replied = page.waitForResponse((r) => /\/api\/conversations\/[^/]+\/reply$/.test(new URL(r.url()).pathname) && r.request().method() === "POST")
+    await page.getByRole("button", { name: "Am I on track with Critical Tracking?" }).click()
+    const response = await replied
+    expect(response.status()).toBe(201)
+    const body = await response.json()
+    // Signed-in integration deliberately disables the paid provider in its config.
+    expect(body.answer.sources).toMatchObject({ kind: "engine", notice: "no_key" })
+    const log = page.getByRole("log", { name: "Conversation" })
+    await expect(log.getByText("Engine results, no AI used")).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole("log", { name: "Conversation" }).getByText(body.answer.content, { exact: true })).toBeVisible()
+    const messages = await database().from("chat_messages").select("role").eq("user_id", user.id)
+    expect(messages.error).toBeNull()
+    expect((messages.data ?? []).map((row) => row.role)).toEqual(expect.arrayContaining(["user", "assistant"]))
+  })
+
   await test.step("deleting the account removes everything", async () => {
     await page.goto("/settings")
     await page.getByRole("button", { name: "Delete account" }).click()
@@ -125,7 +163,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(page.getByRole("heading", { name: "Your account was deleted" })).toBeVisible()
     await shot("08-deleted")
     const db = database()
-    for (const table of ["profiles", "coursework", "schedules", "plans"]) {
+    for (const table of ["profiles", "coursework", "schedules", "plans", "recommendation_events", "chat_conversations", "chat_messages"]) {
       const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).eq("user_id", user.id)
       expect(error).toBeNull()
       expect(count, `${table} rows left`).toBe(0)

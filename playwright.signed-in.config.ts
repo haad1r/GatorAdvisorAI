@@ -31,6 +31,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}/sign-in`,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { NEXT_PUBLIC_API_MOCKS: "false", NEXT_PUBLIC_API_LIVE: "", NEXT_DIST_DIR: ".next-signed-in" },
+    env: { GEMINI_API_KEY: "", NEXT_PUBLIC_API_MOCKS: "false", NEXT_PUBLIC_API_LIVE: "", NEXT_DIST_DIR: ".next-signed-in" },
   },
 })
