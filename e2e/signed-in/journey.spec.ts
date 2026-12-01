@@ -135,7 +135,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
     await expect(log.getByText("Engine results, no AI used")).toBeVisible({ timeout: 60_000 })
     // The signed-in config blanks GEMINI_API_KEY: if this fails, a paid model answered.
     await expect(log.getByText("AI is off")).toBeVisible()
-    await expect(log.getByRole("link", { name: /UF Catalog/ }).first()).toBeVisible()
+    await expect(log.getByRole("link", { name: /catalog 2026-2027/ }).first()).toBeVisible()
     await shot("06b-advisor")
 
     const before = await database().from("chat_messages").select("role").eq("user_id", user.id)
