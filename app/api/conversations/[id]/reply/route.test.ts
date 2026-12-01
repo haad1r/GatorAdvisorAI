@@ -134,6 +134,22 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(metered().every((q) => (q.rpc!.args as { p_tokens: number }).p_tokens > 1000)).toBe(true)
   })
 
+  it("A8 falls back to checked engine facts when the model cannot answer its own tool results", async () => {
+    replies = [choose(["get_critical_tracking"]), say({ cannotAnswer: true, factIds: [] })]
+    const r = await ask("Am I on track?")
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "validation" })
+    expect(r.body.answer.content).toContain("Critical Tracking")
+    expect(r.body.answer.content).not.toContain("I can't answer")
+  })
+
+  it("A7 includes eligibility omitted by a model that only selects an audit summary", async () => {
+    replies = [choose(["get_degree_audit"], ["check_course_eligibility", { courseCode: "COP3530" }]), pickFirst]
+    const r = await ask("Can I take COP3530 next term?")
+    expect(meta(r)).toMatchObject({ kind: "ai", notice: null })
+    expect(r.body.answer.content).toContain("COP 3530 for Spring 2027: Not eligible")
+    expect(r.body.answer.content.indexOf("Not eligible")).toBeLessThan(r.body.answer.content.indexOf("Degree audit"))
+  })
+
   it("never sends a name, email, account id or row id to the provider", async () => {
     replies = [choose(["get_degree_audit"]), pickFirst]
     await ask("I'm Zelda Quimby (zq@ufl.edu, UFID 1234-5678). What is left?")
@@ -252,6 +268,133 @@ describe("POST /api/conversations/:id/reply", () => {
     replies = [choose(["get_critical_tracking"]), (body) => ((version = 2), pickFirst(body))]
     const r = await ask("Am I on track?")
     expect(meta(r)).toMatchObject({ kind: "engine", notice: "stale", recordVersion: 2 })
+  })
+
+  it("withholds facts if the final record read fails instead of treating it as unchanged", async () => {
+    replies = [choose(["get_critical_tracking"]), (body) => {
+      database.respond = (q) => q.table === "coursework_records" ? { error: { code: "XX000", message: "private read failure" } } : respond(q)
+      return pickFirst(body)
+    }]
+    const r = await ask("Am I on track?")
+    expect(meta(r)).toMatchObject({ kind: "unknown", sources: [], recordVersion: null })
+    expect(r.body.answer.content).not.toContain("Next Critical Tracking deadline")
+    expect(r.body.answer.content).not.toContain("private read failure")
+  })
+
+  it("does not combine fallback tools from different record versions", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    let profiles = 0
+    database.respond = (q) => {
+      if (q.table === "profiles") version = ++profiles === 1 ? 1 : 2
+      return respond(q)
+    }
+    const r = await ask("Show my audit and Critical Tracking")
+    expect(meta(r)).toMatchObject({ kind: "unknown", sources: [], recordVersion: null })
+    expect(r.body.answer.content).not.toContain("Degree audit for")
+    expect(sent).toHaveLength(0)
+  })
+
+  it("rechecks profile changes even when the coursework version stays the same", async () => {
+    replies = [choose(["get_critical_tracking"]), (body) => {
+      database.respond = (q) => {
+        const result = respond(q)
+        return q.table === "profiles" ? { data: { ...(result.data as object), entry_term: "Fall 2025" } } : result
+      }
+      return pickFirst(body)
+    }]
+    const r = await ask("Am I on track?")
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "stale", recordVersion: 1, evidence: { entryTerm: "Fall 2025" } })
+  })
+
+  it("withholds a fallback when the saved plan changes during the answer", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    let planReads = 0
+    database.respond = (q) => {
+      if (q.table === "plans" && argsOf(q, "select")?.[0] === "id, version, updated_at, is_primary")
+        return { data: [{ id: "synthetic-plan", version: ++planReads, updated_at: "2026-11-30T00:00:00Z", is_primary: true }] }
+      return respond(q)
+    }
+    const r = await ask("Show my plan")
+    expect(meta(r)).toMatchObject({ kind: "unknown", notice: "stale", sources: [], recordVersion: null })
+    expect(planReads).toBe(2)
+    expect(sent).toHaveLength(0)
+  })
+
+  it("withholds old plan evidence when the primary tab changes without a version change", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    let heads = 0
+    database.respond = (q) => {
+      if (q.table === "plans" && argsOf(q, "select")?.[0] === "id, version, updated_at, is_primary") {
+        heads++
+        return { data: [
+          { id: "a", version: 1, updated_at: "2026-12-01T00:00:00Z", is_primary: heads === 1 },
+          { id: "b", version: 1, updated_at: "2026-12-01T00:00:00Z", is_primary: heads > 1 },
+        ] }
+      }
+      return respond(q)
+    }
+    const r = await ask("Show my plan")
+    expect(meta(r)).toMatchObject({ kind: "unknown", notice: "stale" })
+    expect(heads).toBe(2)
+  })
+
+  it("rechecks draft-plan defaults even when there is no saved plan", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    let defaultsReads = 0
+    database.respond = (q) => {
+      if (q.table === "profiles" && argsOf(q, "select")?.[0] === "expected_graduation")
+        return { data: { expected_graduation: ++defaultsReads === 1 ? "Spring 2030" : "Spring 2031" } }
+      return respond(q)
+    }
+    const r = await ask("Show my plan")
+    expect(meta(r)).toMatchObject({ kind: "unknown", notice: "stale", sources: [] })
+    expect(sent).toHaveLength(0)
+  })
+
+  it("returns recommendations through the real shared service without preference writes", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    const r = await ask("Recommend courses")
+    expect(r.status).toBe(201)
+    expect(meta(r)).toMatchObject({ kind: "engine", recordVersion: 1, evidence: { recommendationVersion: expect.any(String) } })
+    expect(r.body.answer.content).toContain("Recommendations for")
+    expect(r.body.answer.content).toContain("scoring scoring_v")
+    expect(database.queries.filter((q) => ["recommendation_events", "survey_submissions", "plans"].includes(q.table ?? "")).some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update"))).toBe(false)
+    expect(sent).toHaveLength(0)
+  })
+
+  it("rechecks changed survey evidence before releasing model-selected recommendations", async () => {
+    let changed = false
+    database.respond = (q) => q.table === "survey_submissions" && changed
+      ? { data: { survey_version: "survey_v1", interest_list_version: "interests_v1", submitted_at: "2026-11-30T01:00:00Z", answers: [] } }
+      : respond(q)
+    replies = [choose(["get_recommendations"]), (body) => { changed = true; return pickFirst(body) }]
+    const r = await ask("Recommend courses")
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "stale", evidence: { recommendationVersion: expect.any(String) } })
+  })
+
+  it("reads saved schedules for this student and refreshes if a schedule changes", async () => {
+    let scheduleVersion = 1
+    database.respond = (q) => {
+      if (q.schema === "catalog" && q.table === "terms") return { data: [{ term: "2271", name: "Spring 2027" }] }
+      if (q.table === "schedules") return { data: [{ id: "private-schedule-id", term: "2271", name: "private-name", is_primary: true, version: scheduleVersion, updated_at: "2026-11-30T00:00:00Z" }] }
+      return respond(q)
+    }
+    replies = [choose(["get_schedules"]), (body) => { scheduleVersion = 2; return pickFirst(body) }]
+    const r = await ask("Show my saved schedule")
+    expect(meta(r)).toMatchObject({ kind: "engine", notice: "stale", evidence: { scheduleVersion: expect.any(String) } })
+    expect(r.body.answer.content).toContain("version 2")
+    expect(database.queries.filter((q) => q.table === "schedules").every((q) => has(q, "eq", "user_id", "user_secretclerkid"))).toBe(true)
+    expect(sent.map((s) => s.raw).join(" ")).not.toMatch(/private-schedule-id|private-name/)
+    expect(database.queries.filter((q) => q.table?.startsWith("schedule")).some((q) => argsOf(q, "insert") || argsOf(q, "update") || argsOf(q, "delete"))).toBe(false)
+  })
+
+  it("searches courses through the shared catalog service without claiming student eligibility", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "")
+    const r = await ask("Find courses about COP3530")
+    expect(r.body.answer.content).toContain("Course search:")
+    expect(r.body.answer.content).toContain("not student eligibility")
+    expect(r.body.answer.content).toContain("COP 3530")
+    expect(sent).toHaveLength(0)
   })
 
   it("explains what is missing for an undeclared student, and reads the plan without saving", async () => {

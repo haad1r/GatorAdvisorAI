@@ -56,12 +56,12 @@ beforeEach(() => {
 describe("plan routes", () => {
   it("are 401 signed out", async () => {
     clerk.userId = null
-    const all = [plan.GET(), send(plan.PUT, request, "PUT"), send(generate.POST, request), send(validate.POST, { terms: [] }), send(whatIf.POST, request), send(move.POST, request)]
+    const all = [plan.GET(new Request("http://test/api/plan")), send(plan.PUT, request, "PUT"), send(generate.POST, request), send(validate.POST, { terms: [] }), send(whatIf.POST, request), send(move.POST, request)]
     expect((await Promise.all(all)).map((r) => r.status)).toEqual([401, 401, 401, 401, 401, 401])
   })
 
   it("offers the expected graduation term when nothing is saved", async () => {
-    const body = (await (await plan.GET()).json()) as PlanResponse
+    const body = (await (await plan.GET(new Request("http://test/api/plan"))).json()) as PlanResponse
     expect(body).toMatchObject({ saved: null, plan: null, defaults: request })
     expect(body.termOptions[0]).toBe("Spring 2027")
     expect(body.termOptions).toContain("Spring 2030")
@@ -198,7 +198,7 @@ describe("plan routes", () => {
       plan: { id: "plan-1", target_graduation: "Spring 2030", max_credits: 12, record_version: 7, version: 1, updated_at: "2026-11-29T00:00:00Z" },
       courses: [{ id: "c1", term: "Fall 2027", course_code: "COP3502C", locked: true }],
     })
-    const body = (await (await plan.GET()).json()) as PlanResponse
+    const body = (await (await plan.GET(new Request("http://test/api/plan"))).json()) as PlanResponse
     expect(body.saved).toMatchObject({ version: 1, stale: true, request: { creditCap: 12, locks: [{ courseCode: "COP3502C", term: "Fall 2027" }] } })
     expect(body.plan!.terms.find((t) => t.term === "Fall 2027")!.courses.some((c) => c.courseCode === "COP3502C")).toBe(true)
   })

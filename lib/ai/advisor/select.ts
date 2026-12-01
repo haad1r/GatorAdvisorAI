@@ -40,3 +40,32 @@ export function selectFacts(raw: string, pack: AdvisorFact[]): Selected {
   const facts = ids.flatMap((id) => byId.get(id) ?? [])
   return facts.length === ids.length ? { ok: true, facts } : { ok: false, reason: "unknown_fact" }
 }
+
+/** Server-enforced selection rules from claim-validation cases A7–A10.
+ * Only engine facts are passed here; retrieved page text cannot become mandatory.
+ * Requirement matching is literal after punctuation folding, not semantic inference.
+ */
+export function guardFacts(selected: AdvisorFact[], pack: AdvisorFact[], question: string, requiredIds: string[] = []): Selected {
+  if (!selected.length && pack.length) return { ok: false, reason: "empty" }
+  const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+  const asked = ` ${normalize(question)} `
+  const mandatory = pack.filter((fact) => {
+    if (requiredIds.includes(fact.id) || ["eligible", "not_eligible", "pending"].includes(fact.status)) return true
+    // Unknown eligibility uses the same status as unknown audit facts.
+    if (/^[A-Z]{3} ?\d{4}[A-Z]? for .+:/.test(fact.text)) return true
+    const title = /^Requirement "([^"]+)":/.exec(fact.text)?.[1]
+    if (!title) return false
+    // A full title or its primary name before a parenthetical acronym is supported.
+    const names = [title, title.split("(")[0]].map(normalize).filter((name) => name.length >= 4)
+    return names.some((name) => asked.includes(` ${name} `))
+  })
+  if (mandatory.length > MAX_SELECTED) return { ok: false, reason: "mandatory_overflow" }
+  const required = new Set(mandatory.map((f) => f.id))
+  const rest = selected.filter((f) => !required.has(f.id)).slice(0, MAX_SELECTED - mandatory.length)
+  const priority = ["not_eligible", "not_met", "at_risk", "unknown", "pending", "in_progress", "info", "eligible", "met"]
+  const order = (f: AdvisorFact) => {
+    const index = priority.indexOf(f.status)
+    return index < 0 ? priority.indexOf("info") : index
+  }
+  return { ok: true, facts: [...mandatory, ...rest].sort((a, b) => order(a) - order(b)) }
+}

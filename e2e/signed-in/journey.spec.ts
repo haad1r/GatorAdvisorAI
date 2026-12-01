@@ -5,7 +5,7 @@ import { database, loadTestUser } from "./test-user"
 
 /*
  * One new student, start to finish, on the real APIs and database:
- * onboarding, settings, import, audit, plan, schedule builder, then account
+ * onboarding, settings, import, audit, plan, recommendations, advisor, schedule builder, then account
  * deletion. Steps share the session, so they run as one test.
  */
 test("a new student sets up, imports, plans, builds a schedule and deletes their account", async ({ page, request }) => {

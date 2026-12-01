@@ -92,7 +92,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       api.tracking.GET(),
       api.schedule.GET(request("/api/schedule?week=2027-02-15")),
       api.account.DELETE(),
-      api.plan.GET(),
+      api.plan.GET(request("/api/plan")),
       api.events.POST(request("/api/recommendations/events", "POST", {})),
       api.dismissed.GET(),
       api.conversations.GET(),
@@ -149,7 +149,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect((await api.messages.POST(request("/api/x", "POST", { content: "private" }), thread(conversationId))).status).toBe(201)
 
     as(B)
-    expect((await (await api.plan.GET()).json()).saved ?? null).toBeNull()
+    expect((await (await api.plan.GET(request("/api/plan"))).json()).saved ?? null).toBeNull()
     expect(await (await api.dismissed.GET()).json()).toEqual({ courseCodes: [] })
     expect(await (await api.conversations.GET()).json()).toEqual([])
     expect((await api.messages.GET(request("/api/x"), thread(conversationId))).status).toBe(404)
@@ -164,7 +164,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect((await check.json()).taken ?? null).toBeNull()
 
     as(A)
-    expect((await (await api.plan.GET()).json()).saved.version).toBe(1)
+    expect((await (await api.plan.GET(request("/api/plan"))).json()).saved.version).toBe(1)
     expect((await api.plan.PUT(request("/api/plan", "PUT", plan(0)))).status).toBe(409)
     expect(await (await api.messages.GET(request("/api/x"), thread(conversationId))).json()).toHaveLength(1)
     expect(await (await api.dismissed.GET()).json()).toEqual({ courseCodes: ["STA2023"] })

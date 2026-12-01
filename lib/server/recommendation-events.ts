@@ -1,4 +1,5 @@
 import "server-only"
+import type { RecommendationProof } from "./recommendation-provenance"
 import { db } from "@/lib/server/db"
 import { COURSE_CODE } from "@/lib/coursework"
 import type { FieldErrors } from "@/lib/forms"
@@ -18,6 +19,10 @@ export function validateEventBatch(b: Partial<RecommendationEventBatch> | null |
   const errors: FieldErrors = {}
   const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
   if (typeof b?.requestId !== "string" || !UUID.test(b.requestId)) add("requestId", "Send a UUID, reused when you retry.")
+  if (b?.provenance !== undefined && (typeof b.provenance !== "string" || b.provenance.length > 16000)) add("provenance", "Refresh this recommendation list.")
+  if (b?.modelFallback !== undefined && b.modelFallback !== null && (typeof b.modelFallback !== "string" || b.modelFallback.length > 80)) add("modelFallback", "Send the original list failure reason.")
+  if (b?.modelVersion !== undefined && b.modelVersion !== null && (typeof b.modelVersion !== "string" || !/^model_logistic_\d{8}_[0-9a-f]{12}$/.test(b.modelVersion))) add("modelVersion", "Send the original list's model version.")
+  if (b?.experiment !== undefined && b.experiment !== null && (typeof b.experiment !== "object" || typeof b.experiment.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(b.experiment.id) || !["model", "holdback"].includes(b.experiment.cohort))) add("experiment", "Send the original list's experiment.")
   if (!label(b?.scoringVersion)) add("scoringVersion", "Send the scoring version that produced the list.")
   for (const key of ["surveyVersion", "interestListVersion"] as const)
     if (b?.[key] !== undefined && b[key] !== null && !label(b[key])) add(key, "Must be a short string.")
@@ -41,7 +46,7 @@ export function validateEventBatch(b: Partial<RecommendationEventBatch> | null |
 }
 
 /** Saves a batch. Sending the same requestId again adds nothing. */
-export async function saveEvents(userId: string, batch: RecommendationEventBatch) {
+export async function saveEvents(userId: string, batch: RecommendationEventBatch, proof: RecommendationProof | null = null) {
   const record = await db().from("coursework_records").select("version").eq("user_id", userId).maybeSingle()
   if (record.error) return record
   return db()
@@ -51,8 +56,14 @@ export async function saveEvents(userId: string, batch: RecommendationEventBatch
         user_id: userId,
         course_code: e.courseCode,
         event: e.event,
+        model_version: proof?.model ?? null,
+        model_fallback: proof?.fallback ?? null,
+        experiment_id: proof?.experiment?.id ?? null,
+        cohort: proof?.experiment?.cohort ?? null,
+        list_id: proof?.listId ?? null,
+        provenance_verified: !!proof,
         scoring_version: batch.scoringVersion,
-        record_version: (record.data as { version: number } | null)?.version ?? 0,
+        record_version: proof?.record ?? (record.data as { version: number } | null)?.version ?? 0,
         request_id: batch.requestId,
         position: e.position ?? null,
         survey_version: batch.surveyVersion ?? null,

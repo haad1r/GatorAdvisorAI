@@ -23,27 +23,34 @@ function snapshot(list: RecommendationList, item: Recommendation) {
 }
 
 /** One event per course, carrying the versions and position the student saw. */
+/** Shared deterministic contexts are signed on the server and checked on POST. */
+export function recommendationEventContext(list: RecommendationList, item: Recommendation, shown: boolean) {
+  const versions = list.versions
+  return {
+    listId: list.requestId, term: list.targetTerm, dataVersion: versions.data,
+    engineVersion: versions.engine, tagVersion: versions.tags,
+    ...(versions.vectors ? { vectorVersion: versions.vectors } : {}),
+    eligibility: item.eligibility,
+    ...(shown ? { snapshot: snapshot(list, item) } : {}),
+  }
+}
+
 export function eventBatch(list: RecommendationList, requestId: string, event: RecommendationEventName, items: Recommendation[]): RecommendationEventBatch {
   const { versions } = list
   return {
     requestId,
     scoringVersion: versions.scoring,
+    ...(list.provenance ? { provenance: list.provenance } : {}),
+    ...(versions.modelFallback !== undefined ? { modelFallback: versions.modelFallback } : {}),
+    ...(versions.model !== undefined ? { modelVersion: versions.model } : {}),
+    ...(versions.experiment !== undefined ? { experiment: versions.experiment } : {}),
     surveyVersion: versions.survey,
     interestListVersion: versions.interestList,
     events: items.map((item) => ({
       courseCode: item.courseCode,
       event,
       position: item.rank,
-      context: {
-        listId: list.requestId,
-        term: list.targetTerm,
-        dataVersion: versions.data,
-        engineVersion: versions.engine,
-        tagVersion: versions.tags,
-        ...(versions.vectors ? { vectorVersion: versions.vectors } : {}),
-        eligibility: item.eligibility,
-        ...(event === "shown" ? { snapshot: snapshot(list, item) } : {}),
-      },
+      context: recommendationEventContext(list, item, event === "shown"),
     })),
   }
 }

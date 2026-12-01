@@ -208,3 +208,8 @@ its contribution (Reasons, point 1).
 
 - Where artifacts are stored and how the server loads them (a committed file,
   object storage, or a build step). Decided with the serving implementation.
+
+
+## December 1 implementation status
+
+The validator, RFC 8785 encoder, duplicate-key/size/UTF-8-bounded loader, scoring and factual reason checks are implemented and tested. They are wired into the server-side switch, approved registry, holdback and fallback path. See [model-serving.md](model-serving.md) for activation, signed event provenance and the step 3 owner handoff. The registry is empty; no model is promoted. Alan's Python artifact writer, shared cross-language execution and export/evaluation updates remain joint integration work.

@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   // Files read at run time that deployment tracing can't see: the engines' catalog data and the PDF worker.
   outputFileTracingIncludes: {
     // Plus the course vectors (read only when semantic interest matching is on).
-    "/api/**": ["./data/{catalog,programs,soc,exam_credit}/*.csv", "./data/recommendations/course-vectors-v2.json"],
+    "/api/**": ["./data/{catalog,programs,soc,exam_credit}/*.csv", "./data/recommendations/course-vectors-v2.json", "./data/recommendations/models/*.json"],
     // The advisor's retrieval: the quoted passages and their vectors.
     "/api/conversations/**": ["./data/policies/passages.csv", "./data/advisor/policy-vectors-v1.json"],
     "/api/import/parse": ["./node_modules/pdfjs-dist/legacy/build/*.mjs"],

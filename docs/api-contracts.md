@@ -1108,6 +1108,8 @@ Response (abridged; `currentPlan` and `scenarioPlan` are plan views as above):
 
 ### GET /api/recommendations
 
+Local issue-51 addition: each result now also projects `components` (the scorer's weighted contributions before normalization) and `diversityPenalty` (its exact diversity deduction). These do not replace `score` or `adjustedScore`, and component values need not sum to the normalized score. See `docs/recommendations/advisor-output-contract.md`; no ranking weights or feedback storage contracts change.
+
 Up to 20 ranked courses for the next fall or spring. The academic engine filters (ineligible, held,
 registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
 removed and the scorer (`scoring_v11`, or `scoring_v12` below) ranks the rest, listing individually arranged courses (independent study, research, internships, co-ops; `versions.arranged`) after regular ones. Writes nothing: the page logs what it shows through
@@ -1331,7 +1333,7 @@ Response: the saved message (201).
 Saves the question (1 to 1000 characters) and the advisor's answer to it, and returns both (201). Setup and limits: [advisor/setup.md](advisor/setup.md).
 Errors: 401, 500, 400 (fieldErrors.content), 404, 429.
 
-A reached usage limit or an AI failure is not an error: the answer is the engines' own text and `sources.notice` says why (`no_key`, `quota`, `usage_check`, `timeout`, `provider_quota`, `provider_error`, `validation`, `stale`). `content` is always the engines' own text. `sources.kind` is `ai` (the AI picked and ordered the facts), `engine` (no AI) or `unknown`.
+A reached usage limit or an AI failure is not an error: the answer uses service/engine facts and `sources.notice` says why (`no_key`, `quota`, `usage_check`, `timeout`, `provider_quota`, `provider_error`, `validation`, `stale`). Academic statuses remain the engine's; other read-only facts come from the existing course, schedule and recommendation services. `content` never contains model-written prose. `sources.kind` is `ai` (the AI picked and ordered the facts), `engine` (no AI) or `unknown`. New checked answers may include `sources.evidence` with input versions and opaque hashes for relevant plan, recommendation preferences and schedules; older messages need not have it.
 
 More than 10 questions a minute from one student returns 429 QUOTA_EXCEEDED, with or without AI.
 
@@ -1375,3 +1377,10 @@ Response:
   }
 }
 ```
+
+
+## Learned recommendation serving and signed events
+
+`GET /api/recommendations` additionally returns `versions.model` (served artifact or null), `versions.experiment` (`{id, cohort: "model" | "holdback"}` or null), `versions.modelFallback` (reason or null), and optional opaque `provenance`. A model is off until a separately approved registry promotion. Baseline and fallback keep their baseline scores; learned scores are logistic outputs, not calibrated confidence. Baseline score components are absent on learned results.
+
+The existing event helper carries `provenance`, `modelVersion`, `experiment`, and `modelFallback` on every batch. Keep these from the original displayed list, including on later feedback/retry, not from current settings. Contexts/positions/courses are authenticated by the receipt. Invalid, altered, cross-owner, expired or missing-required provenance returns 400 before writes. With a signing key configured, old unsigned lists need refresh. The server persists original record/model/cohort values and a verification flag; null model alone cannot identify trusted baseline data. Deploy the additive migration before this event code. See `docs/ml/model-serving.md` for exact columns, rollout, export integration and promotion.

@@ -270,6 +270,12 @@ exception when insufficient_privilege then
   raise notice 'PASS  the authenticated role can''t call consume_ai_usage';
 end $$;
 reset role;
+-- Learned-serving provenance: defaults distinguish old events from verified lists.
+select pg_temp.must_fail('unpaired experiment cohort', $$insert into recommendation_events (user_id, course_code, event, scoring_version, experiment_id) values ('user_C', 'COP3530', 'shown', 'scoring_v1', 'exp1')$$);
+select pg_temp.must_fail('model in a holdback cohort', $$insert into recommendation_events (user_id, course_code, event, scoring_version, model_version, experiment_id, cohort) values ('user_C', 'COP3530', 'shown', 'scoring_v1', 'model_test', 'exp1', 'holdback')$$);
+select pg_temp.must_fail('verified event without a list', $$insert into recommendation_events (user_id, course_code, event, scoring_version, provenance_verified) values ('user_C', 'COP3530', 'shown', 'scoring_v1', true)$$);
+insert into recommendation_events (user_id, course_code, event, scoring_version, model_version, experiment_id, cohort, list_id, provenance_verified)
+values ('user_C', 'COP3530', 'shown', 'scoring_v1', 'model_test', 'exp1', 'model', gen_random_uuid(), true);
 delete from profiles where user_id = 'user_C';
 do $$ begin
   if exists (select 1 from ai_usage where user_id = 'user_C') then raise exception 'FAIL usage survived account deletion'; end if;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 import { validateEventBatch } from "@/lib/server/recommendation-events"
 import { eventBatch } from "@/lib/recommendation-events"
 import { interestIds } from "@/lib/engines/recommendations/inputs"
@@ -37,6 +37,8 @@ vi.mock("@/lib/server/record", () => ({
 }))
 
 const { GET } = await import("./route")
+const { POST: postEvents } = await import("./events/route")
+afterEach(() => vi.unstubAllEnvs())
 
 const attempt = (id: string, course_code: string, term: string, extra: object = {}) => ({
   id, course_code, grade: "A", credits: 3, term, source: "uf", institution: null, status: "completed", original_label: null, ...extra,
@@ -62,6 +64,18 @@ beforeEach(() => {
 })
 
 describe("GET /api/recommendations", { timeout: 30000 }, () => {
+  it("exposes actual scorer contributions and the diversity deduction without replacing the scores", async () => {
+    const body = await list()
+    expect(body.results.length).toBeGreaterThan(0)
+    for (const row of body.results) {
+      expect(row.components).toBeDefined()
+      expect(Object.values(row.components!).every(Number.isFinite)).toBe(true)
+      expect(row.diversityPenalty).toBeGreaterThanOrEqual(0)
+      expect(row.adjustedScore).toBeCloseTo(row.score - row.diversityPenalty!, 3)
+    }
+    expect(body.results[0].diversityPenalty).toBe(0)
+  })
+
   it("is 401 signed out", async () => {
     clerk.userId = null
     expect((await GET()).status).toBe(401)
@@ -207,6 +221,29 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     semantic.vectors = { version: "vectors_v2.bge-small-en-v1.5.384.0123456789ab", model: "m", scores: () => new Map(), match: () => ({ interest: "history_culture_philosophy", value: 0.999 }) }
     const body = await list()
     expect(validateEventBatch(eventBatch(body, body.requestId, "shown", body.results))).toEqual({})
+  })
+
+  it("signs an actual baseline response, persists its original evidence, and rejects forged/cross-owner feedback", async () => {
+    vi.stubEnv("RECOMMENDATIONS_MODEL", "off")
+    vi.stubEnv("RECOMMENDATIONS_PROVENANCE_KEY", "synthetic-test-key-more-than-32-bytes-long")
+    const body = await list()
+    expect(body.provenance).toBeTruthy()
+    expect(body.versions).toMatchObject({ model: null, experiment: null })
+    const batch = eventBatch(body, body.requestId, "shown", body.results)
+    const post = (value: unknown) => postEvents(new Request("http://test/api/recommendations/events", { method: "POST", body: JSON.stringify(value) }))
+    expect((await post(batch)).status).toBe(200)
+    const write = database.queries.find((q) => q.table === "recommendation_events" && argsOf(q, "upsert"))!
+    const rows = argsOf(write, "upsert")![0] as Record<string, unknown>[]
+    expect(rows[0]).toMatchObject({ model_version: null, experiment_id: null, cohort: null,
+      list_id: body.requestId, record_version: 3, provenance_verified: true })
+    database.queries.length = 0
+    const changed = structuredClone(batch)
+    changed.events[0].context!.eligibility = "fabricated"
+    expect((await post(changed)).status).toBe(400)
+    expect(database.queries).toHaveLength(0)
+    clerk.userId = "user_other"
+    expect((await post(batch)).status).toBe(400)
+    expect(database.queries).toHaveLength(0)
   })
 
   it("never reads the unreviewed tag proposals", () => {

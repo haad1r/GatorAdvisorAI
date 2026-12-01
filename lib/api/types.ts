@@ -378,7 +378,14 @@ export type CourseEligibility = {
 
 export type RecommendationEventName = "shown" | "liked" | "disliked" | "not_interested" | "added_to_plan"
 
+export type RecommendationExperiment = { id: string; cohort: "model" | "holdback" }
+
 export type RecommendationEventBatch = {
+  /** Signed provenance of the original displayed list, retained on feedback/retry. */
+  provenance?: string
+  modelVersion?: string | null
+  modelFallback?: string | null
+  experiment?: RecommendationExperiment | null
   /** A UUID chosen by the caller. Resending the same one adds nothing. */
   requestId: string
   scoringVersion: string
@@ -433,15 +440,25 @@ export type Recommendation = {
   reasons: string[]
   score: number
   adjustedScore: number
+  /** Weighted contributions before normalization; not probabilities or a sum equal to score. */
+  components?: Record<string, number>
+  /** Exact diversity deduction applied by the scorer. Optional for older consumers/fixtures. */
+  diversityPenalty?: number
 }
 
 export type RecommendationList = {
+  /** Opaque server-signed list receipt; never a model instruction. */
+  provenance?: string
   /** Reuse as the requestId of this list's "shown" events, so retries add nothing. */
   requestId: string
   /** The term eligibility was checked for, "Spring 2027". */
   targetTerm: string
   results: Recommendation[]
   versions: {
+    /** Actually served learned artifact, distinct from embedding vectors. */
+    model?: string | null
+    experiment?: RecommendationExperiment | null
+    modelFallback?: string | null
     scoring: string
     /** null when no survey answers were used. */
     survey: string | null
@@ -499,9 +516,23 @@ export type AdvisorQuote = SourceReference & { text: string }
 /** Why the AI didn't answer and the engine did. */
 export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "provider_quota" | "provider_error" | "validation" | "stale"
 
+/** Inputs checked before/after generating an answer. No provider prompt or student identity. */
+export type AdvisorEvidence = {
+  recordVersion: number
+  programId: string
+  catalogYear: string
+  entryTerm: string
+  dataVersion: string
+  contractVersion: string
+  engineVersion: string
+  planVersion: string | null
+  recommendationVersion: string | null
+  scheduleVersion: string | null
+}
+
 export type AdvisorMeta = {
   version: 1
-  /** ai: engine facts the AI picked and ordered. engine: engine facts without the AI. unknown: no answer. The text is always the engine's. */
+  /** ai: service/engine facts the AI picked and ordered. engine: facts without the AI. unknown: no answer. Never model-written prose. */
   kind: "ai" | "engine" | "unknown"
   notice: AdvisorNotice | null
   sources: SourceReference[]
@@ -509,6 +540,8 @@ export type AdvisorMeta = {
   quotes?: AdvisorQuote[]
   /** The coursework version the answer was based on, or null when no record was read. */
   recordVersion: number | null
+  /** Optional on older stored messages. */
+  evidence?: AdvisorEvidence
 }
 
 export type AdvisorReply = { question: ChatMessage; answer: ChatMessage }

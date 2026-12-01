@@ -1,16 +1,15 @@
 import "server-only"
-import { studentRecord } from "@/lib/server/academic"
 import { consumeUsage, recordOverrun } from "@/lib/server/ai-usage"
 import { MAX_CONTENT } from "@/lib/server/conversations"
 import { db } from "@/lib/server/db"
 import { advisorIndex } from "@/lib/server/advisor-index"
-import type { AdvisorFact, AdvisorMeta, AdvisorNotice, AdvisorQuote, SourceReference } from "@/lib/api/types"
+import type { AdvisorEvidence, AdvisorFact, AdvisorMeta, AdvisorNotice, AdvisorQuote, SourceReference } from "@/lib/api/types"
 import { geminiClient, ProviderError, type Gemini, type GeminiRequest, type GeminiResult } from "./gemini"
 import { allowedCalls, routeQuestion, runTools, TOOL_DECLARATIONS, type ToolCall } from "./tools"
-import { byPriority } from "./facts"
-import { SELECTION_SCHEMA, selectFacts } from "./select"
+import { SELECTION_SCHEMA, selectFacts, guardFacts } from "./select"
 import type { Found } from "./passage-index"
 import { findPassages } from "./retrieve"
+import { readEvidence, sameEvidence } from "./evidence"
 
 /*
  * One question, at most two model calls:
@@ -34,12 +33,12 @@ const MAX_QUOTES = 3
 const FALLBACK_LINES = 24
 
 const UNKNOWN_ANSWER =
-  "I can't answer that from your records. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530) and draft plan. " +
+  "I can't answer that from your records. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search and recommendations. " +
   "No UF policy source is connected, so for policy questions check the UF catalog or ask an academic advisor."
 
 /* The same, when the retrieval index was there to be searched. */
 const NOTHING_FOUND =
-  "I can't answer that from your records or the UF catalog pages I can quote. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530) and draft plan. " +
+  "I can't answer that from your records or the UF catalog pages I can quote. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search and recommendations. " +
   "For policy questions, check the UF catalog or ask an academic advisor."
 
 const QUOTES_ONLY =
@@ -140,26 +139,47 @@ function factsAnswer(kind: "ai" | "engine", notice: AdvisorNotice | null, facts:
   }
   const shown = facts.slice(0, lines.length)
   const left = more + facts.length - shown.length
-  if (left > 0) lines.push(`${left} more items are on the Audit and Plan pages.`)
+  if (left > 0) lines.push(`${left} more items are on the matching app page.`)
   return { content: lines.join("\n"), meta: { version: 1, kind, notice, sources: unique(shown.flatMap((f) => f.sources)), recordVersion } }
 }
 
-/** Without the model: each tool gets a share of the lines, so one long result can't hide another. */
-async function engineAnswer(userId: string, calls: ToolCall[], notice: AdvisorNotice): Promise<AdvisorAnswer> {
-  if (!calls.length) return unknownAnswer(notice)
-  const packs: Pack[] = []
-  for (const call of calls) packs.push(await factPack(userId, [call]))
-  const share = Math.floor(FALLBACK_LINES / calls.length)
-  const shown = packs.flatMap((p) => p.facts.slice(0, share))
-  const left = packs.reduce((n, p) => n + p.facts.length, 0) - shown.length
-  return factsAnswer("engine", notice, shown, packs.find((p) => p.recordVersion !== null)?.recordVersion ?? null, left)
+/** Withhold old facts when any current input cannot be confirmed. */
+const unavailableAnswer = (): AdvisorAnswer => ({
+  content: "Current academic evidence couldn't be confirmed. Refresh and try again before relying on an answer.",
+  meta: { version: 1, kind: "unknown", notice: "stale", sources: [], recordVersion: null },
+})
+
+const includesPlan = (calls: ToolCall[]) => calls.some((call) => call.name === "get_plan")
+
+const readBasis = (userId: string, calls: ToolCall[]) => readEvidence(userId, includesPlan(calls), {
+  recommendations: calls.some((c) => c.name === "get_recommendations"),
+  schedules: calls.some((c) => c.name === "get_schedules"),
+})
+
+async function current(userId: string, evidence: AdvisorEvidence, calls: ToolCall[]) {
+  try { return sameEvidence(evidence, await readBasis(userId, calls)) }
+  catch { return false }
 }
 
-/** Whether the student's courses were saved again while the model was writing. */
-async function changed(userId: string, version: number | null) {
-  if (version === null) return false
-  const now = await studentRecord(userId)
-  return "record" in now && Number(now.record.recordVersion) !== version
+/** Every fallback is also bracketed by freshness checks; there is no unchecked no-key path. */
+async function engineAnswer(userId: string, calls: ToolCall[], notice: AdvisorNotice): Promise<AdvisorAnswer> {
+  if (!calls.length) return unknownAnswer(notice)
+  try {
+    const evidence = await readBasis(userId, calls)
+    const packs: Pack[] = []
+    for (const call of calls) {
+      const pack = await factPack(userId, [call])
+      if (pack.recordVersion !== null && pack.recordVersion !== evidence.recordVersion) return unavailableAnswer()
+      packs.push(pack)
+    }
+    if (!await current(userId, evidence, calls)) return unavailableAnswer()
+    const share = Math.floor(FALLBACK_LINES / calls.length)
+    const shown = packs.flatMap((p) => p.facts.slice(0, share))
+    const left = packs.reduce((n, p) => n + p.facts.length, 0) - shown.length
+    const answer = factsAnswer("engine", notice, shown, evidence.recordVersion, left)
+    answer.meta.evidence = evidence
+    return answer
+  } catch { return unavailableAnswer() }
 }
 
 export async function answerQuestion(userId: string, question: string, earlier: string[] = []): Promise<AdvisorAnswer> {
@@ -201,7 +221,9 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       found = await search()
     }
 
+    const evidence = await readBasis(userId, calls)
     const pack: Pack = calls.length ? await factPack(userId, calls) : { facts: [], required: [], recordVersion: null }
+    if (pack.recordVersion !== null && pack.recordVersion !== evidence.recordVersion) throw new Stop("stale")
     const passages = found.map((p, i) => ({ ...p, id: `p${i + 1}` }))
     const factData = JSON.stringify(pack.facts.map(({ id, status, text }) => ({ id, status, text })))
     const passageData = passages.length
@@ -219,7 +241,7 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       0
     )
     if (result.status !== "completed") throw new ProviderError("provider_error")
-    if (await changed(userId, pack.recordVersion)) throw new Stop("stale")
+    if (!await current(userId, evidence, calls)) throw new Stop("stale")
     // A passage takes part in the choice by id only; its text is read from `passages`.
     const offered: AdvisorFact[] = [...pack.facts, ...passages.map((p): AdvisorFact => ({ id: p.id, status: "info", text: p.text, sources: [] }))]
     const selected = selectFacts(result.text, offered)
@@ -227,24 +249,22 @@ export async function answerQuestion(userId: string, question: string, earlier: 
       console.warn(`advisor: selection rejected (${selected.reason})`)
       throw new Stop("validation")
     }
-    // "I can't answer" with results from tools the model itself chose shows those results instead.
-    if (!selected.facts.length) {
-      if (pack.facts.length) throw new Stop("validation")
-      return nothing()
-    }
-    const quotes = selected.facts
+    const guarded = guardFacts(selected.facts, pack.facts, question, pack.required)
+    if (!guarded.ok) throw new Stop("validation")
+    if (!selected.facts.length) return nothing()
+    const quotes = guarded.facts
       .flatMap((f) => passages.find((p) => p.id === f.id) ?? [])
       .slice(0, MAX_QUOTES)
       .map((p): AdvisorQuote => ({ label: p.title, url: p.url, fetchedAt: p.fetchedAt, text: p.text }))
-    // A course's eligibility can't be left out of an answer that looked it up, and problems come first.
-    const picked = selected.facts.filter((f) => !passages.some((p) => p.id === f.id))
-    const skipped = pack.facts.filter((f) => pack.required.includes(f.id) && !picked.some((p) => p.id === f.id))
-    const facts = byPriority([...skipped, ...picked])
-    if (!quotes.length) return factsAnswer("ai", null, facts, pack.recordVersion)
+    const facts = guarded.facts.filter((f) => pack.facts.some((p) => p.id === f.id))
+    if (!quotes.length) {
+      const answer = factsAnswer("ai", null, facts, pack.recordVersion)
+      return { ...answer, meta: { ...answer.meta, evidence } }
+    }
     const answer = facts.length
       ? factsAnswer("ai", null, facts, pack.recordVersion)
       : { content: QUOTES_ONLY, meta: { version: 1 as const, kind: "ai" as const, notice: null, sources: [], recordVersion: null } }
-    return { content: answer.content, meta: { ...answer.meta, quotes } }
+    return { content: answer.content, meta: { ...answer.meta, quotes, evidence } }
   } catch (error) {
     // Quotes are only ever shown when the model picked them, so a failure drops them.
     const fallback = async (notice: AdvisorNotice) =>
