@@ -162,8 +162,8 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
     credits: {
       earned: audit.credits.earned,
       inProgress: audit.credits.inProgress,
-      required: required ?? 0,
-      remaining: remaining ?? 0,
+      required,
+      remaining,
       counted: program.totals.completed.credits,
       countedInProgress: program.totals.inProgress.credits,
       // The engine counts each course once in totals; the floor guards a
@@ -171,7 +171,7 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
     },
     terms: termCredits(record),
-    percentComplete: required ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
+    percentComplete: required === null ? null : required > 0 ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
     gpa: program.gpa.flatMap((g) => {
       const kind = GPA_KIND[g.kind]
       if (!kind) return []
@@ -189,12 +189,12 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
 /**
  * The engine's milestone states in the screen's four words, the way the
  * reviewed mock shows them: a due milestone that rests on current courses is
- * at risk; one that isn't due yet and isn't done is not met (its reason says
- * when it's due), never "unknown".
+ * at risk; a pending one that isn't due yet, and an upcoming one, read as
+ * upcoming (not due, not missed), never "not met" or "unknown".
  */
 function milestoneStatus(m: MilestoneResult, currentSemester: number): TrackingStatus {
-  if (m.status === "pending") return m.semester <= currentSemester ? "at_risk" : "not_met"
-  if (m.status === "upcoming") return "not_met"
+  if (m.status === "pending") return m.semester <= currentSemester ? "at_risk" : "upcoming"
+  if (m.status === "upcoming") return "upcoming"
   return m.status
 }
 

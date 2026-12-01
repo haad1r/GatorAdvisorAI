@@ -284,5 +284,29 @@ describe("findings from the fixtures (issue #20)", () => {
     expect(shared.length).toBeGreaterThan(1);
     expect(a.totals.completed.credits).toBe(26);
   });
-  it.todo("QMB 3250: 'Open only to students who need this course for their major...' is parsed as a major named by that sentence; should a major that requires QMB 3250 be eligible instead of unknown?");
+  // Gen Ed International and the Writing Requirement aren't modeled yet, so an
+  // audit with gen ed rows says so; a minor (no gen ed rows) doesn't.
+  it("says Gen Ed International and the Writing Requirement aren't checked, where gen ed is audited", () => {
+    const notChecked = (programId: string) =>
+      engine.auditProgram(load("006"), programId).caveats.some((c) => /International \(N\).*Writing Requirement/.test(c.message));
+    expect(notChecked("ugbus-fin_bsba")).toBe(true);
+    const minor = Object.values(catalog.programs).find((p) => p.kind === "minor" && p.status === "published" && !p.requirements.some((g) => g.section === "geneed"))!;
+    expect(notChecked(minor.id)).toBe(false);
+  });
+
+  // qmb3250: "STA 2023. Open only to students who need this course for their
+  // major or who have permission from the WCBA." The parser read the start of
+  // that sentence as a major's name. scraper/overrides.json names the majors
+  // whose requirements include QMB 3250, or WCBA permission.
+  it("QMB 3250: a major that requires it is eligible; any other student needs WCBA permission", () => {
+    const finance = load("006");
+    expect(engine.eligibility(finance, "qmb3250", spring).status).toBe("eligible");
+    const other = load("006");
+    other.programs = [{ programId: "uglas-csc_bs" }];
+    expect(engine.eligibility(other, "qmb3250", spring).status).toBe("unknown");
+    // STA 2023 is still required.
+    const noStats = load("006");
+    noStats.examCredits = noStats.examCredits.filter((e) => !e.courseIds.includes("sta2023"));
+    expect(engine.eligibility(noStats, "qmb3250", spring).status).toBe("not_eligible");
+  });
 });

@@ -92,7 +92,9 @@ and the run's network request count. Course ids are lowercase with no space
   - `courses.csv`: one row per catalog course (credits, Gen Ed, Quest,
     writing words, department).
   - `requisites.csv`: prerequisite and corequisite text plus a parsed `tree`
-    (JSON). `status` is complete, partial or unparsed; `raw_text` is always kept.
+    (JSON). `status` is complete, partial or unparsed; `raw_text` is always kept
+    (for an overridden requisite it is the override's text; `override_reason`
+    quotes UF's own).
 - `data/soc/`
   - `sections/<term>.csv`: every section offered that term (credits,
     instructors, delivery, Gen Ed).
@@ -164,7 +166,10 @@ curriculum.
 
 The program parser gets most pages right, but not all. A page it can't read
 correctly gets a hand correction in `scraper/program_overrides/<program_id>.json`.
-(`scraper/overrides.json` does the same for individual courses.)
+(`scraper/overrides.json` does the same for individual courses. Its reason
+lands in `override_reason` on the rows it changed: a course-field override on
+`courses.csv` and `requisites.csv`, a requisite override on `requisites.csv`
+only, so `courses.csv` and the course vectors fingerprinted on it stay valid.)
 
 ```json
 {

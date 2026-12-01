@@ -24,7 +24,7 @@ import type {
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode, formatDate, formatProgress } from "@/lib/format"
-import { ProgressBar, Stat } from "./stats"
+import { creditLines, ProgressBar, Stat } from "./stats"
 
 type Tab = RequirementCategory | "tracking"
 
@@ -36,7 +36,7 @@ const TABS: [Tab, string][] = [
 ]
 
 const AUDIT_STATUSES: AuditStatus[] = ["not_met", "in_progress", "unknown", "met"]
-const TRACKING_STATUSES: TrackingStatus[] = ["at_risk", "not_met", "unknown", "met"]
+const TRACKING_STATUSES: TrackingStatus[] = ["at_risk", "not_met", "upcoming", "unknown", "met"]
 
 const GPA_LABEL: Record<GpaKind, string> = {
   overall: "Overall GPA",
@@ -144,12 +144,13 @@ function showRequirement(id: string, audit: DegreeAudit, chooseTab: (tab: Tab) =
 
 function AuditSummary({ audit }: { audit: DegreeAudit }) {
   const { credits } = audit
+  const lines = creditLines(audit)
   // The audit doesn't carry the degree type; the program list does. Left out unless it loads.
   const api = useApi()
   const programs = useLoad(React.useCallback(() => api.getPrograms(), [api]))
   const degree = programs.state.kind === "ok" ? programs.state.data.programs.find((p) => p.id === audit.program.id)?.degree : null
   // In-progress credits as a share of the bar, after the earned part.
-  const inProgressShare = credits.required > 0 ? Math.round((credits.countedInProgress / credits.required) * 100) : 0
+  const inProgressShare = credits.required !== null && credits.required > 0 ? Math.round((credits.countedInProgress / credits.required) * 100) : 0
   return (
     <section aria-labelledby="audit-summary" className="grid items-end gap-8 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-16">
       <div className="flex flex-col gap-5">
@@ -165,12 +166,12 @@ function AuditSummary({ audit }: { audit: DegreeAudit }) {
         </div>
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-5xl leading-none font-semibold tracking-[-0.04em] sm:text-6xl">{credits.counted}</span>
-          <span className="text-lg text-muted-foreground">of {credits.required} requirement credits done</span>
+          <span className="text-lg text-muted-foreground">{lines.of}</span>
         </p>
-        <ProgressBar percent={audit.percentComplete} inProgress={inProgressShare} label="Degree progress" showLabel={false} />
-        <p className="text-sm text-muted-foreground">
-          {audit.percentComplete}% · {credits.countedInProgress} more in progress · {credits.remaining} still needed
-        </p>
+        {audit.percentComplete !== null && (
+          <ProgressBar percent={audit.percentComplete} inProgress={inProgressShare} label="Degree progress" showLabel={false} />
+        )}
+        <p className="text-sm text-muted-foreground">{lines.detail}</p>
         {credits.notCounted > 0 && (
           <p className="max-w-prose text-sm text-muted-foreground">
             You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by any requirement below. Many of them

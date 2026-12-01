@@ -23,7 +23,18 @@ def test_requisite_override_is_reparsed_and_reason_recorded():
     reasons = apply_overrides(courses, {"requisites": {
         "mac2312": {"reason": "catalog typo", "prereq": "MAC 2311 with minimum grade of C"}}})
     assert courses["mac2312"].prereq.tree == {"type": "course", "course_id": "mac2311", "min_grade": "C"}
-    assert reasons == {"mac2312": "catalog typo"}
+    # A requisite-only override is recorded on the requisite rows, never on the
+    # course row: courses.csv stays byte-identical (course vectors key on it).
+    assert reasons.requisite == {"mac2312": "catalog typo"}
+    assert reasons.course == {}
+
+
+def test_course_override_reason_is_on_both_files():
+    courses = {"mac2311": make("mac2311")}
+    reasons = apply_overrides(courses, {"courses": {"mac2311": {"reason": "credits typo", "credits_min": 4}},
+                                        "requisites": {"mac2311": {"reason": "prereq typo", "prereq": "MAC 1147"}}})
+    assert reasons.course == {"mac2311": "credits typo"}
+    assert reasons.requisite == {"mac2311": "credits typo; prereq typo"}
 
 
 def test_lab_suffix_reference_is_resolved_and_counted():

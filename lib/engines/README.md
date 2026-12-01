@@ -568,7 +568,8 @@ Every result carries `versions`:
   eligibility accepts the current term (drop/add). Records written against
   0.2.0 are still valid.
 - `engineVersion`: the rules implementation (`0.3.0`: the rules above, and a
-  requisite that names its own exam score decides exam credit's grade).
+  requisite that names its own exam score decides exam credit's grade;
+  `0.3.1`: the Gen Ed International / Writing Requirement caveat).
 - `dataVersion`: sha256 of the ten catalog CSVs (first 16 hex, now including
   `soc/terms.csv`). It changes exactly when the data changes.
 - `catalogYear`: the catalog year the student is held to.
@@ -654,6 +655,17 @@ sections above (eligibility: 45% of courses with requisites `unknown`;
 tracking: 48 of 224 programs `unknown` for the synthetic student).
 
 ## Known limitations
+
+- **Gen Ed International (N) and the Writing Requirement are not checked**
+  (team decision 2026-12-01, issue #49: a notice now, the build later). Every
+  audit with gen ed rows carries a `rule_not_modeled` caveat saying so. The
+  course data has the tags (174 courses tagged International, 279 with
+  Writing Requirement word counts). What's missing: International overlaps the
+  other areas (one course counts as Humanities and International), and the
+  audit counts a course toward one gen ed row only, so it needs an overlay
+  requirement; the Writing Requirement counts words, so it needs a word-count
+  rule; and the amounts need UF's General Education policy page, unreachable
+  on 2026-11-09, 11-20 and 11-30. Diversity (D) has no tag in the data.
 
 - Only the UF cumulative GPA is computed (see [GPA](#gpa)). **Upper-division
   GPA is deferred** (decision recorded 2026-11-30, issue #49): UF's catalog
