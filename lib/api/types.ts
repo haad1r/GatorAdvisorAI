@@ -488,7 +488,7 @@ export type ChatMessage = { id: string; role: ChatRole; content: string; sources
 
 /* The advisor (#10). An assistant message's `sources` holds AdvisorMeta, written only by the server. */
 
-export type AdvisorStatus = AuditStatus | "at_risk" | "eligible" | "pending" | "not_eligible" | "info"
+export type AdvisorStatus = AuditStatus | "at_risk" | "upcoming" | "eligible" | "pending" | "not_eligible" | "info"
 
 /** One thing the academic engine said. `text` carries no name, email, grade or GPA value. */
 export type AdvisorFact = { id: string; status: AdvisorStatus; text: string; sources: SourceReference[] }
@@ -746,10 +746,10 @@ export type DegreeAudit = {
     earned: number
     /** Every credit being taken now. */
     inProgress: number
-    /** What the program's requirements add up to. */
-    required: number
-    /** Still needed by open requirements once current courses pass. */
-    remaining: number
+    /** What the program's requirements add up to. null when the catalog doesn't let the engine work it out. */
+    required: number | null
+    /** Still needed by open requirements once current courses pass. null when a requirement doesn't state its credits. */
+    remaining: number | null
     /** Passed credits the audit applied to a requirement. `percentComplete` is counted / required. */
     counted: number
     /** In-progress credits applied to a requirement. */
@@ -762,8 +762,8 @@ export type DegreeAudit = {
    * passed is null when a finished UF course there has no grade yet.
    */
   terms: { term: string; passed: number | null; inProgress: number }[]
-  /** Counted credits as a share of required, 0-100. From the engine, not computed by the UI (#21). */
-  percentComplete: number
+  /** Counted credits as a share of required, 0-100. From the engine, not computed by the UI (#21). null when the required total is unknown. */
+  percentComplete: number | null
   gpa: GpaResult[]
   requirements: RequirementResult[]
   /** Courses counting toward more than one requirement. */
@@ -775,7 +775,8 @@ export type DegreeAudit = {
 }
 
 /** #8 answer 4. */
-export type TrackingStatus = "met" | "at_risk" | "not_met" | "unknown"
+/** "upcoming": not due yet and not started, so neither met nor missed. */
+export type TrackingStatus = "met" | "at_risk" | "not_met" | "upcoming" | "unknown"
 
 export type TrackingMilestone = {
   id: string

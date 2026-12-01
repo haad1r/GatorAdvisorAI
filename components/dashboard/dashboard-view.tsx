@@ -5,6 +5,7 @@ import Link from "next/link"
 import { cn } from "cn"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
+import { creditLines } from "@/components/audit/stats"
 import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
 import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
@@ -107,6 +108,7 @@ function PathSection({ today }: { today: string }) {
 function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit }) {
   const graduation = profile.expectedGraduation
   const { credits } = audit
+  const lines = creditLines(audit)
 
   return (
     <div className="flex flex-col items-start gap-3">
@@ -126,10 +128,10 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
       <div className="flex flex-col gap-0.5 text-[15px] text-muted-foreground">
         {/* All from the audit: counted / required is the percentage, so the numbers agree. */}
         <p>
-          <span className="font-semibold text-foreground">{credits.counted}</span> of {credits.required} requirement credits done
+          <span className="font-semibold text-foreground">{credits.counted}</span> {lines.of}
         </p>
         <p>
-          {audit.percentComplete}% · {credits.countedInProgress} more in progress · {credits.remaining} still needed
+          {lines.detail}
         </p>
         {credits.notCounted > 0 && (
           <p className="max-w-md text-sm">

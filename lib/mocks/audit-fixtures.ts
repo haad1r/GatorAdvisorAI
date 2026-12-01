@@ -292,10 +292,10 @@ const milestones: TrackingMilestone[] = [
   milestone({ id: "ct-2", semester: 2, description: "Complete MAC 2311", deadlineTerm: "Spring 2026", status: "met", reason: "MAC 2311 completed Fall 2025 (B+)." }),
   milestone({ id: "ct-3", semester: 3, description: "Complete MAC 2312", deadlineTerm: "Fall 2026", status: "unknown", reason: "MAC 2312 has an S grade; tracking needs a C or better." }),
   milestone({ id: "ct-4", semester: 4, description: "Complete MAC 2313, and PHY 2048/2048L or PHY 2053/2053L", deadlineTerm: "Spring 2027", status: "at_risk", reason: "PHY 2048 and its lab are in progress, but MAC 2313 isn't on your record or this term's schedule, and it's due by the end of Spring 2027." }),
-  milestone({ id: "ct-5", semester: 5, description: "Complete COP 3502C or COP 3504C, and PHY 2049/2049L or PHY 2054/2054L", deadlineTerm: "Fall 2027", status: "not_met", reason: "COP 3502C is done; second physics isn't taken yet." }),
-  milestone({ id: "ct-6", semester: 6, description: "Complete COP 3503C or COP 3504C, and COT 3100", deadlineTerm: "Spring 2028", status: "not_met", reason: "COP 3503C is done; COT 3100 is in progress." }),
-  milestone({ id: "ct-7", semester: 7, description: "Complete COP 3530", deadlineTerm: "Fall 2028", status: "not_met", reason: "COP 3530 not yet taken." }),
-  milestone({ id: "ct-8", semester: 8, description: "Complete COP 4600", deadlineTerm: "Spring 2029", status: "not_met", reason: "COP 4600 not yet taken." }),
+  milestone({ id: "ct-5", semester: 5, description: "Complete COP 3502C or COP 3504C, and PHY 2049/2049L or PHY 2054/2054L", deadlineTerm: "Fall 2027", status: "upcoming", reason: "COP 3502C is done; second physics isn't taken yet." }),
+  milestone({ id: "ct-6", semester: 6, description: "Complete COP 3503C or COP 3504C, and COT 3100", deadlineTerm: "Spring 2028", status: "upcoming", reason: "COP 3503C is done; COT 3100 is in progress." }),
+  milestone({ id: "ct-7", semester: 7, description: "Complete COP 3530", deadlineTerm: "Fall 2028", status: "upcoming", reason: "COP 3530 not yet taken." }),
+  milestone({ id: "ct-8", semester: 8, description: "Complete COP 4600", deadlineTerm: "Spring 2029", status: "upcoming", reason: "COP 4600 not yet taken." }),
 ]
 
 export const trackingFixture: TrackingResult = {

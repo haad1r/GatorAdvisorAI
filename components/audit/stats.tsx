@@ -50,6 +50,25 @@ function clamp(n: number) {
   return Math.min(100, Math.max(0, n))
 }
 
+/**
+ * The sentences under the credit total. A total or remaining count the engine
+ * couldn't work out reads "unknown", never 0 (#49).
+ */
+export function creditLines(audit: {
+  percentComplete: number | null
+  credits: { required: number | null; remaining: number | null; countedInProgress: number }
+}) {
+  const { percentComplete, credits } = audit
+  return {
+    of: credits.required === null ? "requirement credits done (total needed: unknown)" : `of ${credits.required} requirement credits done`,
+    detail: [
+      percentComplete === null ? "Percent complete unknown" : `${percentComplete}%`,
+      `${credits.countedInProgress} more in progress`,
+      credits.remaining === null ? "credits still needed unknown" : `${credits.remaining} still needed`,
+    ].join(" · "),
+  }
+}
+
 export function Stat({ term, value, note }: { term: string; value: string; note?: string }) {
   return (
     <div className="flex max-w-64 flex-col gap-0.5">
