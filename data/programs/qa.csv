@@ -1083,8 +1083,6 @@ uglas-cri_ba,warning,foundation-coursework,"unparsed requirement kept as placeho
 uglas-cri_ba,warning,criminology-major-electives,"unparsed requirement kept as placeholder: 'Of the 18 credits of major electives, students may select up to 9 credits from approved interdisciplinary courses outside of criminology'",False
 uglas-cri_ba_ufo,warning,foundation-coursework,"unparsed requirement kept as placeholder: 'In the first four terms, students enroll in criminology-related foundation courses, which include:'",False
 uglas-cri_ba_ufo,warning,criminology-major-electives-18-credits,"unparsed requirement kept as placeholder: 'Of the 18 credits of major electives, students may select up to 9 credits from approved interdisciplinary courses outside of criminology'",False
-uglas-csc_bs,warning,required-major-electives,"unparsed requirement kept as placeholder: 'Any 4000-level or higher CISE course, beyond the Core Requirements'",False
-uglas-csc_bs_ufo,warning,required-major-electives,"unparsed requirement kept as placeholder: 'Any 4000-level or higher CISE course, beyond the Core Requirements'",False
 uglas-eac_eaj_umn,warning,requirements,unparsed requirement kept as placeholder: 'Chinese language courses (3000 level or above)',False
 uglas-eac_eaj_umn,warning,requirements-2,"unparsed requirement kept as placeholder: 'CHI, CHT, or CHW courses (3000/4000 level; Must be taken at UF) 9'",False
 uglas-eac_eaj_umn,warning,requirements-3,unparsed requirement kept as placeholder: 'Advanced Japanese language courses (3000 level or above)',False
