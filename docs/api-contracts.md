@@ -417,7 +417,7 @@ Response:
 
 ### GET /api/audit
 
-`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade.
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
 
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
 Errors: 401, 500, 404.
@@ -696,7 +696,20 @@ The engine's planner fills each term up to its cap before the next, which front-
 - **Shared hours.** CS's 14 interdisciplinary elective credits can be "courses toward a formal minor" or "a 3000+ concentration outside CISE, prearranged with a CISE advisor" (catalog wording, read from the requirement). With a minor or second major declared, or added in a what-if, that program's own courses fill those hours instead of being planned on top (`shared`, with `needsApproval` for the second-major route).
 - **Senior projects last.** Courses titled senior project, senior design, capstone, senior thesis or Integrated Product and Process Design are pinned by the server as late as they fit without moving graduation, the later part of a sequence first. These pins aren't the student's (`locked: false`), and a course the student placed stays where they put it.
 - **Regular courses first.** In any requirement list, courses a student arranges with a sponsor (individual study, research, practical work, co-op, internships, study abroad), 0-credit courses and ones the student removed (`avoid`) are only chosen when nothing else fills it.
+- **Registered courses.** Courses the student is registered for in a later term are fixed in that term (`registered: true`), whether or not a requirement needs them.
+- **Labs with lectures.** A course whose corequisite is planned later moves into that term, so "PHY 2049L, coreq PHY 2049 or the equivalent" sits with PHY 2049.
+- **Credits described in words.** A course the student picks for them (`locks[].forHours`, the requirement id) takes their place. A course already taken that the words describe (an SPC course for "Writing or public speaking course") fills them too, with a "confirm with your department" check (`placeholder_filled`).
 - **Things no choice can fix**, such as a Critical Tracking milestone that has already passed, are reported (`checks[].code: "tracking_missed"`) but don't stop the plan from being built.
+
+### Plans as tabs
+
+A student can keep up to 5 plans. One is the main plan (`plans[].primary`), which the dashboard and `POST /api/plan/add` use. A plan can add up to 3 programs on top of the major (`programs`, e.g. `["uglas-sta_bs"]`); it's planned on a copy of the record with them declared, and `plan.adds` names them.
+
+- `GET /api/plan?id=<plan id>` opens one plan (the main one without `id`). `PUT /api/plan` takes `id` to save into that plan.
+- `POST /api/plans` `{ name?, copyFrom?, addProgram? }` makes a new plan from the main one (or `copyFrom`), optionally adding a program; 201 with the new plan as `GET /api/plan?id=` returns it.
+- `PATCH /api/plans/:id` `{ name?, primary?: true }` renames a plan or makes it the main one. `DELETE /api/plans/:id` deletes one (not the last; a deleted main plan hands the role to the oldest left). Both return a plan as `GET /api/plan` does.
+
+Every plan response also carries `plans` (the tabs: `id`, `name`, `primary`, `adds`), and `saved` carries the plan's `id` and `name`. The plan view carries `history` (terms from the first UF term through the current one, with grades) and `earlier` (credit from before it).
 
 ### GET /api/plan
 
