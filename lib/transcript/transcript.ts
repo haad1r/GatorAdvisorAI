@@ -10,6 +10,7 @@ import type { ImportPreview } from "@/lib/api/types"
 
 const CODE = /^[A-Z]{3}\s\d{4}[A-Z]?$/
 const NUMBER = /^\d+\.\d{2}$/
+const GRADE_LIKE = /^[A-Z]{1,2}[+*-]?$/
 const UF = "University of Florida"
 
 export function parseTranscript(lines: Lines): ImportPreview {
@@ -30,23 +31,29 @@ export function parseTranscript(lines: Lines): ImportPreview {
     if (t >= 0) transferHours = Number(line[t + 1]) || 0
 
     if (!CODE.test(line[0] ?? "")) continue
-    const [code, title, ...rest] = line
-    const gradeText = rest[0] && !NUMBER.test(rest[0]) ? rest[0] : null
+    const [code, ...rest] = line
+    const first = rest.findIndex((x) => NUMBER.test(x))
+    const words = first < 0 ? rest : rest.slice(0, first)
+    // A title can print in pieces, so only a short last piece is the grade.
+    const gradeText = words.length > 1 && GRADE_LIKE.test(words[words.length - 1]) ? words[words.length - 1] : null
+    const title = (gradeText ? words.slice(0, -1) : words).join(" ")
     const numbers = rest.filter((x) => NUMBER.test(x)).map(Number)
     if (!term || !title || !numbers.length) {
       skipped++
       continue
     }
     const uf = school === UF
+    const grade = gradeText ? asGrade(gradeText) : null
     found.push({
       code,
       title,
       credits: numbers[0],
       term,
-      grade: gradeText ? asGrade(gradeText) : null,
+      grade,
       source: uf ? "uf" : "transfer",
       institution: uf ? null : school,
       status: gradeText ? "completed" : "in_progress",
+      ...(gradeText && !grade && { doubts: [`The transcript shows “${gradeText}” where the grade goes.`] }),
     })
   }
 

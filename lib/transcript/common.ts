@@ -1,4 +1,4 @@
-import { GRADES, NOT_LISTED, SCHOOL_NOTE } from "@/lib/coursework"
+import { GRADES, NOT_LISTED } from "@/lib/coursework"
 import type { CourseworkRow, ElectiveCreditRow } from "@/lib/api/types"
 
 /** A PDF's text: one array of pieces per printed line, top to bottom, left to right. */
@@ -32,12 +32,11 @@ export type Found = {
   doubts?: string[]
 }
 
-/** Why a found course needs the student's check; none means it's taken as read. */
+/** Why a found course needs the student's check; none means it's taken as read. A missing school isn't one: nothing is decided by it. */
 function doubtsAbout(f: Found) {
   const notes = [...(f.doubts ?? [])]
   if (f.source === "uf" && f.status === "completed" && !f.grade) notes.push("The document shows no grade UF uses.")
   if (f.source === "uf" && !f.term) notes.push("The document shows no term.")
-  if (f.source !== "uf" && (!f.institution || f.institution === NOT_LISTED)) notes.push(SCHOOL_NOTE)
   return notes
 }
 

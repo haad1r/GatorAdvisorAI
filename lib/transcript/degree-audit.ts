@@ -11,6 +11,8 @@ import type { ImportPreview } from "@/lib/api/types"
 const LIST_START = "The following courses were used to satisfy this requirement:"
 const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
 const EXAM = "Credit by exam"
+const EXAM_NOTE =
+  "Credit by exam (AP, IB, AICE or CLEP). The audit doesn't name the exam or a grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
 /** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A"), spelled out as the narrow print's labelled block. */
 function unfold(line: string[]) {
@@ -61,6 +63,7 @@ function readBlock(all: string[], at: number): Block | null {
     institution: uf ? null : exam ? EXAM : NOT_LISTED,
     status: inProgress ? "in_progress" : "completed",
     statusText,
+    ...(exam && { doubts: [EXAM_NOTE] }),
     ...(!KNOWN_STATUS.includes(statusText) && {
       doubts: [`The audit lists it as “${statusText}”, which we don't recognize, so it's marked as transfer credit.`],
     }),
@@ -97,7 +100,7 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   const odd = [...new Set(found.filter((f) => !KNOWN_STATUS.includes(f.statusText)).map((f) => `${f.code} (“${f.statusText}”)`))]
   if (odd.length) warnings.push(`Check these rows: we don't recognize how the audit lists them, so they're marked as transfer credit: ${odd.join(", ")}.`)
   if (rows.some((r) => r.institution === NOT_LISTED)) warnings.push("The degree audit doesn't name the school for transfer credit. Fill in the school for those rows if you know it.")
-  if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as transfer credit for that UF course, with “${EXAM}” as the school.`)
+  if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as credit for that UF course, with no grade and “${EXAM}” as the school.`)
   if (rows.some((r) => r.institution === NOT_LISTED && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
   if (electiveCredits.length) warnings.push("Credit with no UF course number is listed as elective credit. It counts toward total credits only.")
   warnings.push("AP, IB and other exam credit may be listed as transfer courses here. Compare the list with your audit before saving.")

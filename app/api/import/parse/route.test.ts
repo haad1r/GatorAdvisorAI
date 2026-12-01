@@ -46,7 +46,7 @@ describe("POST /api/import/parse", () => {
     expect(preview.rows[0].reviewNotes).toBeUndefined()
   })
 
-  it("flags credits the catalog doesn't list, unknown courses and unnamed schools, saying why", async () => {
+  it("flags credits the catalog doesn't list and unknown courses, saying why, but not an unnamed school", async () => {
     const res = await upload(
       pdf([
         "Degree Audit",
@@ -54,14 +54,16 @@ describe("POST /api/import/parse", () => {
         "Course", "CHM 2045 - General Chemistry", "Credits", "5", "Term", "Fall 2026", "Grade", "A", "Status", "Completed at UF",
         "Course", "ZZZ 9999 - Nothing", "Credits", "3", "Term", "Fall 2026", "Grade", "B", "Status", "Completed at UF",
         "Course", "ENC 1101 - Expository and Argumentative Writing", "Credits", "4", "Term", "Fall 2023", "Grade", "A", "Status", "Transfer Credit",
+        "Course", "ZZZ 1000 - College Course", "Credits", "3", "Term", "Fall 2023", "Grade", "A", "Status", "Transfer Credit",
       ])
     )
     const rows = (await res.json()).rows
-    expect(rows.map((r: { reviewStatus: string }) => r.reviewStatus)).toEqual(["needs-review", "needs-review", "needs-review"])
+    expect(rows.map((r: { reviewStatus: string }) => r.reviewStatus)).toEqual(["needs-review", "needs-review", "confirmed", "needs-review"])
     expect(rows[0].reviewNotes).toEqual(["The document shows 5 credits; the catalog lists 3."])
     expect(rows[1].reviewNotes[0]).toMatch(/isn't in the current UF catalog/)
-    // Transfer hours may differ from UF's equivalent; only the school is in doubt.
-    expect(rows[2].reviewNotes).toEqual(["The document doesn't name the school."])
+    // Transfer hours may differ from UF's equivalent, and nothing is decided by the school.
+    expect(rows[2].reviewNotes).toBeUndefined()
+    expect(rows[3].reviewNotes).toEqual(["UF has no course with this number; it counts toward total credits only."])
   })
 
   it.each([
