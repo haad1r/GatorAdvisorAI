@@ -246,18 +246,7 @@ function Card({
         </li>
       </ul>
 
-      <div className="text-sm">
-        <h4 className="font-medium">Why it&apos;s here</h4>
-        {item.reasons.length ? (
-          <ul className="list-disc pl-5">
-            {item.reasons.map((r) => (
-              <li key={r}>{readable(r)}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">You can take it. Nothing in your degree audit or answers ranks it higher.</p>
-        )}
-      </div>
+      <RecommendationReasons item={item} />
 
       <div className="text-sm">
         <h4 className="font-medium">Requirements</h4>
@@ -351,3 +340,23 @@ function Card({
 
 /* Shown on /preview. */
 export { Card as RecommendationCard, Notices as RecommendationNotices }
+
+export function RecommendationReasons({ item }: { item: Pick<Recommendation, "reasons" | "reasonSource"> }) {
+  return (
+    <div className="text-sm">
+      <h4 className="font-medium">{item.reasonSource === "course_facts" ? "Course facts" : "Why it's here"}</h4>
+      {item.reasonSource === "course_facts" && (
+        <p className="text-muted-foreground">These facts describe the course; they do not explain its model rank.</p>
+      )}
+      {item.reasons.length ? (
+        <ul className="list-disc pl-5">
+          {item.reasons.map((r) => (
+            <li key={r}>{readable(r)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">You can take it. Nothing in your degree audit or answers ranks it higher.</p>
+      )}
+    </div>
+  )
+}

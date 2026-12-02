@@ -175,17 +175,15 @@ synthetic. `SYN` course codes mark fixtures.
   The kept `report.json` lists them **per course**, only for a course involved for
   at least 5 students, with no request ids. Per-request examples go to
   `working-examples.json`, which is deleted with the export after review.
-- **Candidate replay as served:** the candidate's order gets the arranged-course
-  rule (arranged courses last) before the top results, and each course gets the
-  reasons the server would show: a true fact plus a contribution of at least
-  `reasons.min_contribution`. The server falls back to the baseline order when any
-  displayed course has none (`reasons.fallback: "whole_list"`), so **promotion
-  metrics score the candidate as served**: the model's order where it would be
-  served, the baseline's where it would fall back. `candidate_as_served` counts
-  both. The model's own order on every list is reported separately under
-  `model_only` and is never used for promotion. `"per_course"` replays the proposed
-  alternative (the model's order always, baseline reasons where it has none); it is
-  not the serving contract until serving and model-artifact.md change with it.
+- **Candidate replay as served:** arranged courses come last. Model ranking
+  reasons require a true fact plus positive contribution. The default
+  `reasons.fallback: "per_course"` keeps model order and shows explicitly labelled
+  engine facts for courses without a supported model reason. Counts of those
+  courses and lists lacking model reasons are distinct from whole-list fallback.
+  Historical `whole_list` replay remains available for comparison, but cannot
+  authorize promotion against the current per-course server. Promotion metrics
+  follow the served policy; `model_only` metrics are diagnostic only.
+
 - **Recorded:** configuration, cutoff, dataset, scoring, survey, interest-list,
   tag and model versions, hashes of inputs and scorer, exclusion counts.
 
@@ -195,7 +193,7 @@ Every dropped event or request is counted under "Excluded records".
 
 **Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
 Ryan's revision.** Ryan has not reviewed or approved them. They settle the runner's former open questions. Numbers are in
-`ml/eval_config.json` (`eval_config_v3`).
+`ml/eval_config.json` (`eval_config_v4`).
 
 | # | Question | Decision | Why |
 |---|---|---|---|

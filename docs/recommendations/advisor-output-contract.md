@@ -1,6 +1,6 @@
 # Recommendation output for the advisor — issue 11 / issue 51
 
-Local implementation reconciled with main `4302aa2`, December 1, 2026. This records the implemented consumer contract; it is ready for Alan/backend review and has not been posted as an approval on GitHub.
+Implementation reconciled with main `ddfd925`, December 1, 2026. This records the implemented consumer contract; it is ready for Alan/backend review and has not been posted as an approval on GitHub.
 
 ## One ranking service
 
@@ -14,6 +14,7 @@ The existing result is sufficient for the advisor's read-only fact selection wit
 | `score`, `adjustedScore` | Show the scorer's actual values, never probabilities or a newly computed score. |
 | `components` | Weighted contributions from `row.components`, before normalization. Their sum need not equal `score`; they are not the unweighted `capture.features`. Optional for older consumers and fixtures. |
 | `diversityPenalty` | Exact deduction from the scorer. `adjustedScore` remains the scorer's rounded result. Optional for older consumers and fixtures. |
+| `reasonSource` | `model` means supported ranking reasons; `course_facts` means checked engine facts that do not explain model rank. Missing retains baseline/older-response behavior. Preserve this label in chat. |
 | `reasons`, `slot`, `evidence`, `offering` | Preserve conditional eligibility, unknown requirement flags and historical offering. No seat/registration guarantee. Display labels replace interest IDs without changing the meaning. |
 | `targetTerm`, `versions` | Keep target term, scoring, survey-schema, interest-list, tag, vector, engine, contract, catalog, data and record versions. Schema versions do not identify a particular survey submission. |
 | `requestId`, `rank`, `capture` | Existing recommendation-card event capture. Student preferences/capture objects and request IDs are excluded from the model prompt. |
@@ -29,7 +30,7 @@ This read-only advisor tool does not log impressions for recommendations quoted 
 ## Remaining acceptance
 
 - Alan reviews input/scoring semantics and this consumer mapping; Shaun reviews academic flags/repeatability.
-- Live signed-in advisor/recommendation checks require the approved development configuration.
+- The signed-in development journey with Gemini disabled is recorded in #81. Deployed-domain and real-Gemini acceptance remain open; this checkout has no local live configuration.
 - An elective-slot request variant is not added here; the shared endpoint remains discovery for its target term.
-- The model lifecycle agreement is merged in #76. Artifact validation, serving controls, holdback, signed version/cohort propagation and the additive migration are implemented in this PR. Backend rollout, training-writer interoperability/export integration and promotion remain pending; see `docs/ml/model-serving.md`. No learned model has been promoted by this change.
-- Publishing the patch, posting the contract confirmation and obtaining owner approval remain separate from local implementation.
+- The model lifecycle agreement is merged in #76. Artifact validation, serving controls, holdback, signed version/cohort propagation and the additive migration are implemented in this PR. The migration/catalog rollout is recorded in #80; writer/export interoperability is merged in #86. Deployed acceptance, real-data evaluation and promotion remain pending; see `docs/ml/model-serving.md`. No learned model has been promoted by this change.
+- #79 is merged. Alan/Shaun consumer-contract approval remains separate from implementation.

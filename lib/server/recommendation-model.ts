@@ -99,12 +99,17 @@ export function serveRecommendationModel(userId: string, baseline: Recommendatio
         matchesInterest: matches.length > 0, fillsRequirement: row.slot.fillsRequirement,
         matchesLevel: (survey.course_level === "intro" || survey.course_level === "advanced") && survey.course_level === row.capture.level,
       })
-      if (!Number.isFinite(prediction.score) || prediction.score < 0 || prediction.score > 1 || !prediction.reasons.length) throw new Error("Invalid prediction or unsupported reasons")
+      if (!Number.isFinite(prediction.score) || prediction.score < 0 || prediction.score > 1) throw new Error("Invalid prediction")
+      const reasonSource = prediction.reasons.length ? "model" : "course_facts"
       const reasons = prediction.reasons.map((id) => id === "matches_interest"
         ? `Matches your interest in ${matches.map((m) => interestLabel(m.interest)).join(", ")}`
         : id === "counts_toward_requirement" ? "Counts toward a requirement" : `Matches your preferred ${row.capture.level} course level`)
+      if (reasonSource === "course_facts") {
+        reasons.push(row.eligibility === "eligible" ? "Prerequisite check passed" : "Prerequisite check depends on passing your current courses")
+        if (row.slot.fillsRequirement === "yes") reasons.push("Counts toward a requirement")
+      }
       if (row.courseCode.toLowerCase() in ARRANGED_COURSES) reasons.push(ARRANGED_REASON)
-      return { ...row, score: prediction.score, adjustedScore: prediction.score, components: undefined, diversityPenalty: undefined, reasons }
+      return { ...row, score: prediction.score, adjustedScore: prediction.score, components: undefined, diversityPenalty: undefined, reasons, reasonSource }
     })
     results.sort((a, b) => {
       const arranged = Number(a.courseCode.toLowerCase() in ARRANGED_COURSES) - Number(b.courseCode.toLowerCase() in ARRANGED_COURSES)

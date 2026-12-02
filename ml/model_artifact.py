@@ -169,6 +169,10 @@ def artifact_from_report(report: dict, report_sha256: str, compatible_inputs: di
     The report must name the same input versions the artifact claims; a mismatch
     means the model would be served on inputs it was never evaluated on.
     """
+    if report["configuration"]["reasons"]["fallback"] != "per_course":
+        raise ValueError("report reason fallback must match the per-course server")
+    if report["configuration"]["exposures"] != "verified_baseline":
+        raise ValueError("promotion artifacts require verified-baseline-only training")
     versions, candidate = report["versions"], report["evaluation"]["candidate"]
     params = candidate["parameters"]
     checks = (("tag_version", [versions.get("tag_version")]),
