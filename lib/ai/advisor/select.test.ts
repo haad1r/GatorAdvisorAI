@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { AdvisorFact } from "@/lib/api/types"
 import { redactAcademic } from "./facts"
 import { guardFacts, selectFacts } from "./select"
+import { routeQuestion } from "./tools"
 
 const pack: AdvisorFact[] = [
   { id: "f1", status: "not_eligible", text: "COP 3530 for Spring 2027: Not eligible.", sources: [] },
@@ -88,5 +89,79 @@ describe("server-enforced claim cases", () => {
     expect(guardFacts([met], [met], "Is my writing done?"))
       .toEqual({ ok: true, facts: [met] })
     expect(guardFacts([quote], [], "policy")).toEqual({ ok: true, facts: [quote] })
+  })
+
+  describe("A10 synonyms and acronyms", () => {
+    const fact = (id: string, title: string, status: AdvisorFact["status"] = "unknown"): AdvisorFact => ({ id, status, text: `Requirement "${title}": ${status}.`, sources: [] })
+    const wr = fact("wr", "Writing (WR)")
+    const core = fact("core", "Required Core Coursework", "not_met")
+    const genC = fact("gc", "Composition (Gen Ed C)", "not_met")
+    const genH = fact("gh", "Humanities (Gen Ed H)", "met")
+    const genS = fact("gs", "Social & Behavioral Sciences (Gen Ed S)", "unknown")
+    const clas = fact("clas", "Foreign Language Proficiency (CLAS)", "not_met")
+    const all = [met, wr, core, genC, genH, genS, clas]
+    const shown = (question: string) => {
+      const r = guardFacts([met], all, question)
+      return r.ok ? r.facts.map((f) => f.id).sort() : r.reason
+    }
+    it.each([
+      ["Is my WR done?", ["met", "wr"]],
+      ["is my wr requirement done", ["met", "wr"]],
+      ["Did I finish the Gordon Rule?", ["met", "wr"]],
+      ["What about my writing requirement?", ["met", "wr"]],
+      ["How is my major core going?", ["core", "met"]],
+      ["Which core courses are left?", ["core", "met"]],
+      ["Do I have my CLAS language done?", ["clas", "met"]],
+      ["Where am I on gen ed H?", ["gh", "met"]],
+    ])("shows the matching requirement fact: %s", (question, ids) => {
+      expect(shown(question)).toEqual(ids)
+    })
+    it("a group name forces only the facts that are not met", () => {
+      expect(shown("Am I done with gen eds?")).toEqual(["gc", "gs", "met"])
+      expect(shown("What general education is left?")).toEqual(["gc", "gs", "met"])
+    })
+    it("matches a title's own words, so a made-up requirement title still works", () => {
+      expect(shown("Is Foreign Language Proficiency done?")).toEqual(["clas", "met"])
+    })
+    it.each([
+      "Am I wrong about my schedule?",
+      "Is my rewriting done?",
+      "I am on a wrapped plan",
+      "Is my composition requirement done?",
+      "What is my core strength?",
+      "Tell me about the Gordon rules of grammar",
+      "Do I have a CT scan?",
+      "What about gen education?",
+      "Where am I on gen ed X?",
+      "Is it my class or a clash?",
+      "Am I done?",
+    ])("does not match by substring, lookalike or a different idea: %s", (question) => {
+      const got = shown(question)
+      expect(got).not.toContain("wr")
+      expect(got).not.toContain("clas")
+      expect(got).not.toContain("gs")
+    })
+    it("a single-letter code or a partial phrase does not name a requirement", () => {
+      expect(shown("I got an H in class")).toEqual(["met"])
+      expect(shown("Is my core strength fine?")).toEqual(["met"])
+    })
+    it("never changes a status: a forced unknown stays unknown, text untouched", () => {
+      const r = guardFacts([met], [met, wr], "Is my WR done?")
+      expect(r).toEqual({ ok: true, facts: [wr, met] })
+      expect(r.ok && r.facts[0].status).toBe("unknown")
+    })
+    it("shows Critical Tracking facts for capital CT, not lower-case ct", () => {
+      const next: AdvisorFact = { id: "t1", status: "met", text: "Next Critical Tracking deadline, semester 3, due by Spring 2027: x. Status: Met.", sources: [] }
+      const late: AdvisorFact = { id: "t2", status: "at_risk", text: "Critical Tracking, semester 4, due by Fall 2027: y. Status: At risk.", sources: [] }
+      const fine: AdvisorFact = { id: "t3", status: "met", text: "Critical Tracking, semester 5, due by Fall 2028: z. Status: Met.", sources: [] }
+      const pool = [met, next, late, fine]
+      expect(guardFacts([met], pool, "How is my CT?")).toEqual({ ok: true, facts: [late, next, met] })
+      expect(guardFacts([met], pool, "Am I behind on Critical Tracking?")).toMatchObject({ ok: true, facts: [late, next, met] })
+      expect(guardFacts([met], pool, "what is ct")).toEqual({ ok: true, facts: [met] })
+    })
+    it("routes a capital CT question to Critical Tracking when no model chose tools", () => {
+      expect(routeQuestion("Where am I on CT?")).toEqual([{ name: "get_critical_tracking" }])
+      expect(routeQuestion("a ct scan")).toEqual([])
+    })
   })
 })
