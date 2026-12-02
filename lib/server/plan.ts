@@ -476,9 +476,17 @@ function moveReason(message: string) {
   return message
 }
 
+/** Courses taken alongside this one: its corequisites, and the courses (a lab) that name it as theirs. */
+function takenWith(catalog: Catalog, id: string, others: string[]) {
+  const names = (a: string, b: string) => leavesOf(catalog.courses[a]?.corequisite?.tree).includes(b)
+  return others.filter((other) => other !== id && (names(id, other) || names(other, id)))
+}
+
 /**
  * Where a course could go instead, for the Move dialog: for each term, the plan
  * with the course pinned there, whether it works, and what it pushes later.
+ * Moving a lab into its class's term (or the class into its lab's) pins both,
+ * or the planner would be free to move the other one out again.
  */
 export function moveOptions(record: AcademicRecord, request: PlanRequest, courseCode: string, leftOut: LeftOut[] = []): { options: PlanMoveOption[] } | { response: Response } {
   const now = buildPlan(record, request, { leftOut })
@@ -495,13 +503,25 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
     .filter((t) => termIndex(t) <= termIndex(last))
   const options = terms.map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0 }
-    const moved: PlanRequest = { ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] }
-    const { result } = computePlan(record, moved, balancer, { leftOut, smooth: false })
     const id = courseCode.toLowerCase()
+    const there = [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
+    const joins = takenWith(engine.catalog, id, there).map((c) => c.toUpperCase())
+    const attempt = (keeps: string[]) => {
+      const pinned = [courseCode, ...keeps]
+      const locks = [...request.locks.filter((l) => !pinned.includes(l.courseCode)), ...pinned.map((c) => ({ courseCode: c, term }))]
+      const { result } = computePlan(record, { ...request, locks }, balancer, { leftOut, smooth: false })
+      // A plan that already doesn't fit can still bring the two together, as long as that breaks nothing more.
+      const had = new Set(now.plan.blockers.map((b) => b.message))
+      const ok = result.plan.status === "feasible" || (joins.length > 0 && now.plan.status !== "feasible" && result.plan.blockers.every((b) => had.has(b.message)))
+      return { result, ok, keeps }
+    }
+    const unpinned = joins.filter((c) => !request.locks.some((l) => l.courseCode === c))
+    let tried = attempt(unpinned)
+    if (!tried.ok && unpinned.length) tried = attempt([])
+    const { result, ok, keeps } = tried
     const conflict = result.plan.blockers.find((b) => b.code === "locked_conflict" && (b.courseIds ?? []).includes(id))
     const late = result.plan.blockers.find((b) => b.code === "deadline_unreachable" && (b.courseIds ?? []).includes(id))
     const by = late && /needed by (\w+ \d{4})/.exec(late.message)?.[1]
-    const ok = result.plan.status === "feasible"
     const after = new Map(
       result.plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId.toUpperCase(), termName(t.term)] as const] : [])))
     )
@@ -519,6 +539,7 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
             : `Your plan wouldn't fit by ${termName(result.plan.targetTerm)}.`,
       graduation: ok ? termName(result.plan.targetTerm) : null,
       delayed,
+      ...(ok && keeps.length && { keeps }),
     }
   })
   return { options }

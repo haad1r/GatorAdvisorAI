@@ -373,6 +373,8 @@ export type PlanMoveOption = {
   graduation: string | null
   /** Other courses that would move to a later term. */
   delayed: number
+  /** Courses already in that term that are taken with this one (a lab and its class): pin them there with the move, so they stay. */
+  keeps?: string[]
 }
 
 export type PlanResponse = {

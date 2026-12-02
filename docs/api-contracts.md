@@ -964,6 +964,8 @@ Errors: 401, 400 (bad code, or not in the plan), 404, 500.
 
 `delayed` counts other courses that would move to a later term. Moving is a lock in that term, saved with PUT.
 
+`keeps` (only when present) lists courses already in that term that are taken with this one (a lab and its class). The move locks them there too, so the planner can't move them out again. A plan that already doesn't fit still allows a move that brings the two together and adds no new problem.
+
 ### POST /api/plan/add
 
 Body `{ "courseCode": "STA3032", "term": "Spring 2027" }`, from the Recommendations page. Adds the course to the student's saved choices as a lock in that term (starting from the defaults when nothing is saved), keeps their other choices, and asks the planner again. It saves only if the course lands in that term with no error for it; otherwise nothing changes and the message gives the planner's reason (e.g. "Prerequisite not met: …"). Warnings, such as prerequisites the catalog can't be read for, don't block it; the plan shows them. Returns the plan as `GET /api/plan` does.
