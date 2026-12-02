@@ -266,6 +266,17 @@ It throws `RangeError` for a program with no milestones (every minor and
 certificate, and 9 majors whose pages have no tracking tab). Check
 `catalog.programs[id].milestones.length` first.
 
+**Higher courses vouch for lower ones.** "Complete MAC 1147 or higher-level
+calculus" is stored as MAC 1147 alone, like 13 other "or higher" milestones.
+So a course the record has no attempt of counts as done for tracking, and
+for the planner's prerequisite and tracking closure, when the student holds a
+course whose prerequisite chain names it (`CourseHistory.implied`). The chain
+follows parsed course leaves and the courses in unparsed text that reads as a
+floor ("test credit for MAC 1147 or higher"), up to 6 links. It applies only
+when a slot isn't met on its own, never earns requirement credit, and never
+overrides the student's own attempt, even a failing one. The milestone says
+why (`implied_by_higher`). Eligibility doesn't use it.
+
 **Semesters.** `currentSemester` counts fall and spring terms from
 `record.firstTerm` through `record.currentTerm`. Summers don't count, as in
 UF's tracking language, and a student who starts in summer is in semester 1.
@@ -539,6 +550,7 @@ a machine `code` and a human `message`.
 | `count_rule_unmet` | Enough credits, but a rule like "at least one 4000-level" fails. |
 | `counted_elsewhere` | The course already counts toward another requirement. |
 | `waived` / `substitution_applied` / `overlap_allowed` | An advisor exception from the record applied. |
+| `implied_by_higher` | A tracking course with no attempt on record counts as done because the student passed (or is taking) a course whose prerequisites name it. |
 | `listed_twice` | The program lists the same required course in two of its requirements; one course counts for both (7 programs, 12 courses). |
 | `gpa_below_minimum` | A GPA the engine computed (the UF cumulative GPA) is below a milestone's threshold. |
 | `already_held` | The student already passed or is enrolled in the course (flags, candidate filter). |

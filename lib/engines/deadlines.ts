@@ -40,7 +40,7 @@ export function trackingDeadlines(
   const result = evaluateTracking(catalog, record, programId, history);
   const holds = (id: string) => {
     const v = history.best(id).value;
-    return v === "met" || v === "pending";
+    return v === "met" || v === "pending" || !!history.implied(id);
   };
   const out: Deadline[] = [];
   program.milestones.forEach((m, i) => {

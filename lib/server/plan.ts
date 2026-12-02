@@ -5,6 +5,7 @@ import { studentRecord } from "@/lib/server/academic"
 import { dbError } from "@/lib/server/route"
 import { fail } from "@/lib/server/responses"
 import { parseTermName, toPlanView } from "@/lib/server/plan-view"
+import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
@@ -13,6 +14,7 @@ import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engi
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan } from "@/lib/engines/schemas/plan"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
+import { CourseHistory } from "@/lib/engines/history"
 import type { PlanHistoryTerm, PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
 import type { LeftOut } from "@/lib/server/academic-record"
 
@@ -31,7 +33,8 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       summer: b.summer!,
       locks: b.locks!.map((l) => ({ courseCode: l.courseCode, term: l.term, ...(l.forHours && { forHours: l.forHours }) })),
       prefer: [...new Set(b.prefer ?? [])],
-      avoid: [...new Set(b.avoid ?? [])],
+      // Plans saved before removing left a gap sent `avoid`.
+      removed: [...new Set(b.removed ?? (b as { avoid?: string[] }).avoid ?? [])],
       programs: [...new Set(b.programs ?? [])],
     },
   }
@@ -52,7 +55,7 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
   const first = termName(nextRegularTerm(record.currentTerm))
   if (termIndex(request.targetTerm) < termIndex(first))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
-  const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.avoid ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
+  const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.removed ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
   const added = request.programs ?? []
   if (added.some((id) => !engine.catalog.programs[id]))
@@ -88,10 +91,9 @@ const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
  * else fills it. Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
-export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[], avoid: string[] = []): string[] {
+export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
   const has = held(record)
-  const avoided = new Set(avoid.map((c) => c.toLowerCase()))
-  const last = (id: string) => isArranged(catalog, id) || avoided.has(id)
+  const last = (id: string) => isArranged(catalog, id)
   const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
@@ -259,8 +261,7 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
   const mine = new Set(own.locks.map((l) => toCourseId(l.course)))
   const registered = registeredLocks(leftOut, catalog).filter((l) => !mine.has(l.course))
   const base = { ...own, locks: [...own.locks, ...registered] }
-  const avoid = new Set(request.avoid ?? [])
-  const prefer = [...base.prefer.filter((c) => !avoid.has(c)), ...regularFirst(record, catalog, programs, request.avoid)]
+  const prefer = [...base.prefer, ...regularFirst(record, catalog, programs)]
   // Courses the student chose for credits described in words take those credits' place.
   const chosen = request.locks
     .filter((l) => l.forHours)
@@ -328,6 +329,26 @@ function timeline(record: AcademicRecord, catalog: Catalog): { history: PlanHist
   return { history, earlier: courses ? { credits, courses } : null }
 }
 
+/**
+ * The plan with the courses the student removed taken out, leaving their
+ * requirements short; nothing is planned in their place. A course the student
+ * is registered for stays. Returns which requirement slots each one filled.
+ */
+export function withoutRemoved(plan: Plan, removed: string[], keep: Set<string> = new Set()): { plan: Plan; removedFrom: Map<string, string[]> } {
+  const ids = new Set(removed.map(toCourseId).filter((id) => !keep.has(id)))
+  const removedFrom = new Map<string, string[]>()
+  if (!ids.size) return { plan, removedFrom }
+  const terms = plan.terms.map((t) => {
+    const courses = t.courses.filter((c) => {
+      if (!c.courseId || !ids.has(c.courseId)) return true
+      removedFrom.set(c.courseId, c.slotIds)
+      return false
+    })
+    return { ...t, courses, credits: courses.reduce((n, c) => n + c.credits, 0) }
+  })
+  return { plan: { ...plan, terms, totals: { ...plan.totals, planned: terms.reduce((n, t) => n + t.credits, 0) } }, removedFrom }
+}
+
 /** The balanced plan for these choices. With programIds, plans those programs instead (a what-if). */
 export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs = {}): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
@@ -338,8 +359,14 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   if (added.length)
     record = { ...structuredClone(record), programs: [...structuredClone(record.programs), ...added.map((programId) => ({ programId }))], recordVersion: `${record.recordVersion}+plan` }
   try {
-    const { result, shared, held: takenFor, pinned, registered } = computePlan(record, request, createBalancer(engine, record), inputs)
+    const computed = computePlan(record, request, createBalancer(engine, record), inputs)
+    const { shared, held: takenFor, pinned, registered } = computed
+    const { plan, removedFrom } = withoutRemoved(computed.result.plan, request.removed ?? [], registered)
+    const result = { ...computed.result, plan }
+    const history = new CourseHistory(record, engine.catalog)
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
+      removed: new Set((request.removed ?? []).map(toCourseId)),
+      vouched: (id) => !!history.implied(id),
       mode: request.targetMode ?? "chosen",
       load: request.creditCap,
       earliest: result.earliest,
@@ -354,6 +381,15 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
       ...timeline(record, engine.catalog),
     })
     view.adds = added.map((id) => ({ id, name: engine.catalog.programs[id].name.split(" — ")[0], kind: engine.catalog.programs[id].kind }))
+    view.breakdown = planBreakdown({
+      plan: result.plan,
+      view,
+      audit: engine.audit(record),
+      tracking: engine.tracking(record),
+      catalog: engine.catalog,
+      removedFrom,
+      removed: (request.removed ?? []).map(toCourseId),
+    })
     return { plan: result.plan, view }
   } catch {
     return { response: fail("SERVER", "We couldn't build a plan from these choices.") }
@@ -480,7 +516,7 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     summer: false,
     locks: [],
     prefer: [],
-    avoid: [],
+    removed: [],
   }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
   if (!read.saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions } }
@@ -500,7 +536,7 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     summer: row.summer ?? courses.some((c) => c.term.startsWith("Summer")),
     locks: mode === "earliest" ? locks : locks.filter((l) => termIndex(l.term) <= termIndex(row.target_graduation)),
     prefer: row.prefer ?? [],
-    avoid: row.avoid ?? [],
+    removed: row.avoid ?? [],
     programs: row.extra_programs ?? [],
   }
   const built = buildPlan(student.record, request, { leftOut: student.leftOut })
@@ -584,7 +620,7 @@ export async function savePlan(
     summer: request.summer,
     target_mode: request.targetMode ?? "chosen",
     prefer: request.prefer ?? [],
-    avoid: request.avoid ?? [],
+    avoid: request.removed ?? [],
     extra_programs: request.programs ?? [],
     record_version: Number(student.record.recordVersion),
   }

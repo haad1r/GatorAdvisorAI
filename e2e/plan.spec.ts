@@ -18,6 +18,11 @@ async function open(page: Page, name: string) {
 }
 const creditsIn = async (page: Page, name: string) => Number((await term(page, name).getByText(/^\d+ credits$/).first().textContent())!.split(" ")[0])
 
+async function showBreakdown(page: Page) {
+  await page.getByRole("button", { name: "Breakdown" }).click()
+  await expect(page).toHaveURL(/view=breakdown/)
+}
+
 async function courseMenu(page: Page, code: string, item: string, inTerm?: string) {
   if (inTerm) await open(page, inTerm)
   await page.getByRole("button", { name: `Change ${code}` }).click()
@@ -77,13 +82,7 @@ test("a course with a choice can be swapped for another that fills the same requ
   await expect(page.getByRole("link", { name: "ENC 3246" })).toHaveCount(0)
 })
 
-test("required courses can't be removed; a course you add is checked first and can be removed", async ({ page }) => {
-  await open(page, "Fall 2027")
-  await page.getByRole("button", { name: "Change COP 3530" }).click()
-  await expect(page.getByRole("menuitem", { name: "Move to another term…" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Remove from plan" })).toHaveCount(0)
-  await page.keyboard.press("Escape")
-
+test("a course you add is checked first and can be removed", async ({ page }) => {
   await open(page, "Spring 2028")
   await page.getByRole("button", { name: "Add a course to Spring 2028" }).click()
   const dialog = page.getByRole("dialog", { name: "Add a course to Spring 2028" })
@@ -104,17 +103,40 @@ test("required courses can't be removed; a course you add is checked first and c
   await expect(page.getByRole("link", { name: "COP 3275" })).toHaveCount(0)
 })
 
-test("an elective can be removed: another course fills its requirement, and it can be put back", async ({ page }) => {
-  await open(page, "Fall 2028")
-  await expect(term(page, "Fall 2028").getByText("Technical electives")).toBeVisible()
-  await courseMenu(page, "CAP 4630", "Remove from plan")
+test("removing a required course leaves a gap, marks the courses that need it, and can be put back", async ({ page }) => {
+  await courseMenu(page, "COP 3530", "Remove from plan", "Fall 2027")
   await expect(saved(page)).toBeVisible()
-  await expect(page.getByRole("link", { name: "CAP 4630" })).toHaveCount(0)
-  await open(page, "Fall 2028")
-  await expect(page.getByRole("link", { name: "CAP 4770" })).toBeVisible()
-  await page.getByRole("button", { name: "Put back CAP 4630" }).click()
+  await expect(page.getByText(/later courses need it first; they're marked in red\./)).toBeVisible()
+  await expect(page.getByRole("link", { name: "COP 3530" })).toHaveCount(0)
+  await open(page, "Spring 2028")
+  const blocked = term(page, "Spring 2028").getByText("Needs COP 3530 first, which you removed.")
+  await expect(blocked.first()).toBeVisible()
+
+  await showBreakdown(page)
+  const core = page.locator("details", { hasText: "Computing core" })
+  await expect(core.locator("summary")).toContainText("3 credits not planned")
+  await core.getByRole("button", { name: "Put back COP 3530" }).click()
   await expect(saved(page)).toBeVisible()
+  await expect(core.locator("summary")).toContainText("In your plan")
   await expect(page.getByRole("heading", { name: "Courses you removed" })).toHaveCount(0)
+})
+
+test("the breakdown shows each requirement's credits, Gen Ed and a Critical Tracking map", async ({ page, isMobile }) => {
+  await showBreakdown(page)
+  await expect(page.getByRole("heading", { name: "Computer Science", level: 2 })).toBeVisible()
+  await expect(page.locator("details", { hasText: "Programming" }).locator("summary")).toContainText("Done")
+  await expect(page.getByRole("heading", { name: "Gen Ed" })).toBeVisible()
+  await expect(page.locator("details", { hasText: "Social and behavioral sciences" }).locator("summary")).toContainText("6 credits not planned")
+  const map = page.getByRole("region", { name: "Critical Tracking" })
+  if (isMobile) {
+    await expect(map.getByText("Complete MAC 2313, and PHY 2048/2048L or PHY 2053/2053L").filter({ visible: true })).toBeVisible()
+  } else {
+    await expect(map.getByRole("button", { name: /Semester 3/ })).toHaveAttribute("aria-pressed", "true")
+    await map.getByRole("button", { name: /Semester 4/ }).click()
+    await expect(map.getByText("Complete MAC 2313, and PHY 2048/2048L or PHY 2053/2053L").filter({ visible: true })).toBeVisible()
+  }
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Breakdown" })).toHaveAttribute("aria-pressed", "true")
 })
 
 test("a course can be chosen for credits described in words, and takes their place", async ({ page }) => {
@@ -135,6 +157,7 @@ test("a course can be chosen for credits described in words, and takes their pla
 })
 
 test("a minor becomes its own plan tab; tabs can be switched, renamed and deleted", async ({ page }) => {
+  await showBreakdown(page)
   await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
   await page.getByRole("button", { name: "Check" }).click()
   await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
@@ -167,6 +190,7 @@ test("a graduation term that's too soon says so and offers a fix", async ({ page
 })
 
 test("things to know are grouped: background starts closed", async ({ page }) => {
+  await showBreakdown(page)
   const how = page.locator("details", { hasText: "How this plan was made" })
   await expect(how).not.toHaveAttribute("open")
   await how.locator("summary").click()
@@ -174,6 +198,7 @@ test("things to know are grouped: background starts closed", async ({ page }) =>
 })
 
 test("a minor's fit is checked against this plan's load and graduation term", async ({ page }) => {
+  await showBreakdown(page)
   await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
   await page.getByRole("button", { name: "Check" }).click()
   const result = page.getByRole("status").filter({ hasText: "Mathematics minor" })

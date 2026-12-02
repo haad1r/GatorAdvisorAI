@@ -28,7 +28,7 @@ const input: RecordInput = {
 }
 
 const { record, leftOut } = prepareRecord(input)
-const built = buildPlan(record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], avoid: [] }, { leftOut })
+const built = buildPlan(record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], removed: [] }, { leftOut })
 if ("response" in built) throw new Error("no plan")
 const view = built.view
 
@@ -47,7 +47,7 @@ describe("the plan's timeline", () => {
     const spring = view.terms.find((t) => t.term === "Spring 2027")!
     const acg = spring.courses.find((c) => c.courseCode === "ACG2021")
     const cop = spring.courses.find((c) => c.courseCode === "COP3503C")
-    expect(acg).toMatchObject({ registered: true, locked: false, removable: false, replaceable: false })
+    expect(acg).toMatchObject({ registered: true, locked: false, removable: false, blockedBy: [] })
     expect(cop).toMatchObject({ registered: true, locked: false })
     expect(spring.credits).toBeGreaterThanOrEqual(8)
   })

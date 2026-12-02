@@ -95,6 +95,9 @@ export function generatePlan(
     const s = history.taken(id).status;
     if (s === "passed" || s === "in_progress") held.add(id);
   }
+  // Held, or vouched for by a held course further up its chain: enough for prerequisites and tracking, not for requirements.
+  const met = new Set(held);
+  for (const id of Object.keys(catalog.courses)) if (history.implied(id)) met.add(id);
   const blockers: Reason[] = [];
   const assumptions: Reason[] = [];
   const credits = (id: string) => catalog.courses[id]?.creditsMin ?? ASSUMED_CREDITS;
@@ -133,7 +136,7 @@ export function generatePlan(
   const prereqMemo = new Map<string, PrereqNeed>();
   const prereqOf = (id: string) => {
     let m = prereqMemo.get(id);
-    if (!m) prereqMemo.set(id, (m = missingPrereqs(catalog, id, held, 0, new Set())));
+    if (!m) prereqMemo.set(id, (m = missingPrereqs(catalog, id, met, 0, new Set())));
     return m;
   };
   const banned = new Set<string>();
@@ -230,7 +233,7 @@ export function generatePlan(
   // 3. Close over prerequisites and tracking --------------------------------
   const addPrereqs = () => {
     for (let round = 0; round < MAX_PREREQ_DEPTH; round++) {
-      const have = new Set([...held, ...chosen.keys()]);
+      const have = new Set([...met, ...chosen.keys()]);
       let added = false;
       for (const c of [...chosen.values()]) {
         // Corequisites the plan doesn't hold yet: the cheapest route through
@@ -262,22 +265,22 @@ export function generatePlan(
       blockers.push({ code: "deadline_unreachable", message: missedMessage(catalog, d) });
     let need = d.needed;
     const due = d.missed ? start : d.dueTerm;
-    const inPlan = (set: string[]) => set.every((id) => chosen.has(id) || held.has(id));
+    const inPlan = (set: string[]) => set.every((id) => chosen.has(id) || met.has(id));
     // "7 of these 8 by semester 7": take the slots that can be finished
     // soonest (already planned, then the shortest prerequisite chain), not
     // one at the end of a chain whose first course would be due in the past.
     // The chain is counted from what the student holds, not what is planned:
     // a planned prerequisite still takes a term.
     const chain = (slot: string[][]) =>
-      Math.min(...slot.map((set) => set.reduce((n, id) => n + (held.has(id) ? 0 : 1 + prereqOf(id).courses.length), 0)));
-    const standing = (slot: string[][]) => Math.min(...slot.map((set) => Math.max(0, ...set.map((id) => (held.has(id) ? 0 : prereqOf(id).standing)))));
+      Math.min(...slot.map((set) => set.reduce((n, id) => n + (met.has(id) ? 0 : 1 + prereqOf(id).courses.length), 0)));
+    const standing = (slot: string[][]) => Math.min(...slot.map((set) => Math.max(0, ...set.map((id) => (met.has(id) ? 0 : prereqOf(id).standing)))));
     const ordered = [...d.open].sort((a, b) => Number(!a.some(inPlan)) - Number(!b.some(inPlan)) || chain(a) - chain(b) || standing(a) - standing(b));
     for (const slot of ordered) {
       if (need <= 0) break;
       const set = slot.find(inPlan) ?? slot.find((s) => s.every((id) => catalog.courses[id] && !banned.has(id)));
       if (!set) continue;
       for (const id of set) {
-        if (held.has(id)) continue;
+        if (met.has(id)) continue;
         const c = chosen.get(id) ?? { courseId: id, why: "tracking" as const, slotIds: [], locked: null, deadline: null, notes: [] };
         c.deadline = c.deadline && compareTerms(c.deadline, due) <= 0 ? c.deadline : due;
         chosen.set(id, c);

@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { CheckIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { DELIVERY_LABEL } from "@/components/courses/labels"
@@ -9,9 +11,24 @@ import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rati
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, CourseDetail, SavedSection, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
+import { formatCourseCode } from "@/lib/format"
+import type { PlannedCourse } from "./schedule-builder"
 
-/** Find a course, then pick one of its sections in this schedule's term. */
-export function AddClass({ term, taken, onAdd }: { term: ScheduleTerm; taken: string[]; onAdd: (section: SavedSection) => void }) {
+/** Find a course, or take one from the plan for this term, then pick one of its sections. */
+export function AddClass({
+  term,
+  taken,
+  planned = [],
+  inSchedule = [],
+  onAdd,
+}: {
+  term: ScheduleTerm
+  taken: string[]
+  planned?: PlannedCourse[]
+  /** Course codes already in this schedule. */
+  inSchedule?: string[]
+  onAdd: (section: SavedSection) => void
+}) {
   const api = useApi()
   const [course, setCourse] = React.useState<CourseDetail | null>(null)
   const [error, setError] = React.useState<ApiError | null>(null)
@@ -33,6 +50,31 @@ export function AddClass({ term, taken, onAdd }: { term: ScheduleTerm; taken: st
       <h3 id="add-class-heading" className="text-base font-semibold">
         Add a class
       </h3>
+      {planned.length > 0 && !course && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">
+            <span className="font-medium">From your plan for {term.name}</span>{" "}
+            <Link href="/plan" className="text-brand-orange-text underline-offset-4 hover:underline">
+              Change your plan
+            </Link>
+          </p>
+          <ul className="flex flex-wrap gap-2" aria-label={`Courses your plan has in ${term.name}`}>
+            {planned.map((p) => {
+              const added = inSchedule.includes(p.courseCode.toUpperCase())
+              return (
+                <li key={p.courseCode}>
+                  <Button variant="outline" className="h-10" disabled={pending} onClick={() => open(p.courseCode.toLowerCase())}>
+                    {added && <CheckIcon aria-hidden="true" />}
+                    <span className="font-code font-semibold">{formatCourseCode(p.courseCode)}</span>
+                    {added && <span className="text-muted-foreground">in this schedule</span>}
+                    {!added && p.title && <span className="sr-only"> {p.title}</span>}
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
       <CourseSearchBox id="add-class-query" hidden={!!course} disabled={pending} onPick={(c) => open(c.id)} />
       {error && <ErrorPanel {...toErrorPanel(error)} />}
 

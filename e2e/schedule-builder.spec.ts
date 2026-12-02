@@ -105,3 +105,19 @@ test("the registration check finds an overlap the student entered, and needs a s
   await expect(check.getByText("Problems found")).toBeVisible()
   await expect(check.getByText("COT3100 and PHY2048 meet at the same time.")).toBeVisible()
 })
+
+test("the plan's courses for the term are offered first, and one tap opens their sections", async ({ page }) => {
+  // The mock keeps plans in memory, so build one on /plan and come here without a reload.
+  await page.goto("/plan?mock=off")
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Schedule", exact: true }).filter({ visible: true }).first().click()
+  await page.getByRole("link", { name: "Build schedules" }).click()
+
+  await page.getByRole("button", { name: "New schedule" }).click()
+  const fromPlan = page.getByRole("list", { name: "Courses your plan has in Spring 2027" })
+  await expect(fromPlan.getByRole("button", { name: /MAS 3114/ })).toBeVisible()
+  await fromPlan.getByRole("button", { name: /MAS 3114/ }).click()
+  await page.getByRole("list", { name: "MAS 3114 sections in Spring 2027" }).getByRole("button", { name: /^Add section/ }).first().click()
+  await page.getByRole("button", { name: "Back to results" }).click()
+  await expect(fromPlan.getByRole("button", { name: /MAS 3114 in this schedule/ })).toBeVisible()
+})

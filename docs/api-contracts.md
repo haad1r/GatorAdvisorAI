@@ -697,7 +697,9 @@ The engine's planner fills each term up to its cap before the next, which front-
 - **Pins.** A pinned course whose prerequisites are planned before it is no longer reported as a conflict: the server keeps only conflicts the engine's validator confirms on the finished plan.
 - **Shared hours.** CS's 14 interdisciplinary elective credits can be "courses toward a formal minor" or "a 3000+ concentration outside CISE, prearranged with a CISE advisor" (catalog wording, read from the requirement). With a minor or second major declared, or added in a what-if, that program's own courses fill those hours instead of being planned on top (`shared`, with `needsApproval` for the second-major route).
 - **Senior projects last.** Courses titled senior project, senior design, capstone, senior thesis or Integrated Product and Process Design are pinned by the server as late as they fit without moving graduation, the later part of a sequence first. These pins aren't the student's (`locked: false`), and a course the student placed stays where they put it.
-- **Regular courses first.** In any requirement list, courses a student arranges with a sponsor (individual study, research, practical work, co-op, internships, study abroad), 0-credit courses and ones the student removed (`avoid`) are only chosen when nothing else fills it.
+- **Regular courses first.** In any requirement list, courses a student arranges with a sponsor (individual study, research, practical work, co-op, internships, study abroad) and 0-credit courses are only chosen when nothing else fills it.
+- **Removed courses leave a gap.** A course in `removed` is taken out of the built plan and nothing replaces it: its requirement shows the credits not planned in `breakdown`, and planned courses that need it first carry `blockedBy`. A course the student is registered for can't be removed.
+- **Higher courses vouch for lower ones.** For prerequisites and Critical Tracking, a course the record has no attempt of counts as done when the student holds a course whose prerequisite chain names it ("MAC 1147 or higher-level calculus" with Calc 3 passed). It never earns requirement credit (`lib/engines/README.md`).
 - **Registered courses.** Courses the student is registered for in a later term are fixed in that term (`registered: true`), whether or not a requirement needs them.
 - **Labs with lectures.** A course whose corequisite is planned later moves into that term, so "PHY 2049L, coreq PHY 2049 or the equivalent" sits with PHY 2049.
 - **Credits described in words.** A course the student picks for them (`locks[].forHours`, the requirement id) takes their place. A course already taken that the words describe (an SPC course for "Writing or public speaking course") fills them too, with a "confirm with your department" check (`placeholder_filled`).
@@ -743,7 +745,7 @@ Response:
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `avoid`: electives the student removed, which the planner only falls back on when nothing else fills their requirement):
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way):
 
 ```json
 {
@@ -758,7 +760,7 @@ Request (`prefer`: courses picked first where a requirement offers a choice, fro
     }
   ],
   "prefer": ["ENC2210"],
-  "avoid": ["CIS4930"]
+  "removed": ["COP3530"]
 }
 ```
 
@@ -795,8 +797,8 @@ Response:
           "unlocks": 8,
           "options": [],
           "takeWith": [],
-          "removable": false,
-          "replaceable": false,
+          "removable": true,
+          "blockedBy": [],
           "requirement": "Computing Core"
         }
       ]
@@ -839,9 +841,41 @@ Response:
 }
 ```
 
-Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for a course the student added that no requirement needs; `replaceable` for an elective the planner chose whose requirement has other options (Remove adds it to `avoid`). `requirement` is what it counts toward, by the requirement's own name ("Major Electives"; a second program's name goes first), or "Prerequisite", "Corequisite" or "Your pick". Offering notes ("not confirmed") are left off courses; the assumptions say it once.
+Per course: `unlocks` is how many later planned courses need it first; `options` are other courses that fill the same requirement (for Swap); `takeWith` lists corequisites in the same term; `removable` is true for every course but one the student is registered for (Remove adds it to `removed`); `blockedBy` lists removed courses it needs first, directly or through another planned course (an alternative still in the plan clears it). `requirement` is what it counts toward, by the requirement's own name ("Major Electives"; a second program's name goes first), or "Prerequisite", "Corequisite" or "Your pick". Offering notes ("not confirmed") are left off courses; the assumptions say it once.
 
 `shared` (null unless a second program fills hours the major describes in words): `{ "credits": 12, "requirement": "Interdisciplinary Electives", "needsApproval": false }`.
+
+`breakdown` is the plan by requirement, for the Breakdown view:
+
+```json
+{
+  "programs": [
+    {
+      "id": "ugeng-cps_bscs", "name": "Computer Science", "kind": "major",
+      "credits": { "needed": 115, "done": 31, "inProgress": 13, "planned": 68 },
+      "areas": [
+        {
+          "kind": "major",
+          "requirements": [
+            {
+              "id": "ugeng-cps_bscs/major-core", "name": "Major Core",
+              "needed": { "credits": 25, "courses": 9 }, "done": 4, "inProgress": 4, "planned": 14,
+              "status": "short", "short": 3, "note": null,
+              "courses": [{ "courseCode": "COP3503C", "label": "COP 3503C", "credits": 4, "state": "done", "term": "Spring 2026" }],
+              "removed": ["COP3530"]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "genEd": [],
+  "tracking": [{ "programId": "ugeng-cps_bscs", "programName": "Computer Science", "nextDeadline": "3-2", "milestones": [] }],
+  "removedElsewhere": []
+}
+```
+
+Done and in-progress credits are the audit's; `planned` sums the plan's courses in that requirement's slots. `status`: `done` (the audit says so), `covered` (done, in progress and planned reach what's needed), `short` (`short` credits nothing covers), `unknown` (the requirement's credits aren't stated). `areas` splits a program's own requirements into `major` and `college` (CLAS foreign language). `genEd` is UF Gen Ed merged across the plan's programs, each area once at the most any program asks. `tracking` is each program's Critical Tracking milestones (as `/api/tracking`) with `plannedIn`: the plan's courses due by that milestone, and `late` when planned after it. `removedElsewhere` lists removed courses that filled no requirement, so they can be put back.
 
 `suggestions` (when `status` is `infeasible`): `earliestTerm` that fits at this load, the smallest `loadForTarget` that fits the graduation term, and whether turning on `summer` would. `room` is the credits still free in fall and spring terms at this load, for electives or a minor. `checks` holds every blocker, issue and assumption with the engine's reason code, for grouping. `blockers`, `issues` and `assumptions` stay for the advisor.
 

@@ -151,20 +151,24 @@ describe("plan routes", () => {
     for (const [lab, lecture] of [["PHY2048L", "PHY2048"], ["PHY2049L", "PHY2049"]]) expect(termOf(lab)).toBe(termOf(lecture))
   })
 
-  it("labels every chosen course with what it counts toward, and replaces an elective the student removes", async () => {
+  it("labels every chosen course with what it counts toward", async () => {
     const first = (await (await send(generate.POST, { ...request, targetMode: "earliest" })).json()) as PlanView
     const courses = first.terms.flatMap((t) => t.courses).filter((c) => c.courseCode)
     for (const c of courses) expect(c.requirement).toBeTruthy()
-    const elective = courses.find((c) => c.replaceable && /Major Electives/.test(c.requirement ?? ""))!
-    expect(elective).toBeDefined()
-    expect(courses.find((c) => c.courseCode === "COP3530")?.replaceable).toBe(false)
+    expect(courses.every((c) => c.removable === !c.registered)).toBe(true)
+  })
 
-    const after = (await (await send(generate.POST, { ...request, targetMode: "earliest", avoid: [elective.courseCode] })).json()) as PlanView
+  it("removes any course, leaves a gap and marks the courses that need it first", async () => {
+    const after = (await (await send(generate.POST, { ...request, targetMode: "earliest", removed: ["COP3530"] })).json()) as PlanView
     const now = after.terms.flatMap((t) => t.courses)
-    expect(now.some((c) => c.courseCode === elective.courseCode)).toBe(false)
-    const electives = now.filter((c) => /Major Electives/.test(c.requirement ?? ""))
-    expect(electives.reduce((n, c) => n + c.credits, 0)).toBeGreaterThanOrEqual(18)
-    expect((await send(generate.POST, { ...request, avoid: ["nope"] })).status).toBe(400)
+    expect(now.some((c) => c.courseCode === "COP3530")).toBe(false)
+    const blocked = now.filter((c) => c.blockedBy.length)
+    expect(blocked.length).toBeGreaterThan(0)
+    for (const c of blocked) expect(c.blockedBy).toEqual(["COP3530"])
+    // A plan saved before this sent `avoid`; it means the same now.
+    const old = (await (await send(generate.POST, { ...request, targetMode: "earliest", avoid: ["COP3530"] })).json()) as PlanView
+    expect(old.terms.flatMap((t) => t.courses).some((c) => c.courseCode === "COP3530")).toBe(false)
+    expect((await send(generate.POST, { ...request, removed: ["nope"] })).status).toBe(400)
   })
 
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
