@@ -1,4 +1,4 @@
-import { asGrade, EXAM, normalizeTerm, NOT_LISTED, REAL_COURSE, toRows, type Found, type Lines } from "@/lib/transcript/common"
+import { asGrade, EXAM, EXAM_NOTE, normalizeTerm, NOT_LISTED, REAL_COURSE, toRows, type Found, type Lines } from "@/lib/transcript/common"
 import type { ImportPreview } from "@/lib/api/types"
 
 /*
@@ -10,8 +10,6 @@ import type { ImportPreview } from "@/lib/api/types"
 
 const LIST_START = "The following courses were used to satisfy this requirement:"
 const COURSE = /^([A-Z]{3}\s[A-Z0-9]{4,5})\s-\s(.+)$/
-const EXAM_NOTE =
-  "Credit by exam (AP, IB, AICE or CLEP). The audit doesn't name the exam or a grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
 /** A wide print's row ("MAC 2311 - …", "4", "Fall 2025", "A", "Completed at UF"), spelled out as the narrow print's labelled block. */
 function unfold(line: string[]) {
@@ -87,29 +85,49 @@ const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress", "Exam
 const SUBJECT = /^[A-Z]{3}$/
 const NUMBER = /^[0-9L][A-Z0-9]{3,4}$/
 const FULL_CODE = /^[A-Z]{3}\s[A-Z0-9]{4,5}$/
-const HISTORY_NOTE = "It's only in the audit's course history, so no requirement uses it. Check the grade and where you took it."
+/** Letter grades that count in a UF GPA. */
+const GPA_GRADES = /^([A-D][+-]?|E|WF)$/
+const P_NOTE = "The audit shows P: credit from another school or an exam (AP, IB, AICE, CLEP), and it doesn't say which. Check where it came from."
 
 /**
- * The wide print's Course History: every attempt, a row each (term, course,
- * title, credits, grade, designation), including ones no requirement uses,
- * such as a failed or withdrawn course. A course number can wrap onto the next line.
+ * The Course History table at the end of the wide print: term, course (its
+ * number may wrap to the next line), title, credits, grade or a requirement
+ * designation. Some prints list each requirement's options rather than the
+ * courses used, so this table is then the main record of what was taken.
+ * "Repeat Code: N" (no credit awarded) and "R" (repeated, no credit) mark
+ * credit that doesn't count, such as a second exam for the same course.
  */
-function history(lines: Lines): Found[] {
+function history(lines: Lines): { rows: Found[]; noCredit: string[] } {
   const at = lines.findIndex((l) => l.length === 1 && l[0] === "Course History")
-  if (at < 0) return []
-  const out: Found[] = []
+  if (at < 0) return { rows: [], noCredit: [] }
+  const out: (Found & { noCredit?: boolean })[] = []
+  // The row a "Repeat Code:" line belongs to: the one just before it, or none if that row was skipped.
+  let last: (typeof out)[number] | null = null
   for (let i = at + 1; i < lines.length; i++) {
+    if (lines[i][0] === "Repeat Code:") {
+      const mark = /^([NR])\b/.exec(lines[i][1] ?? "")?.[1]
+      // N: no credit, not in the GPA. R: no credit but in the GPA, so a graded UF attempt stays, at zero credit.
+      if (last && mark === "N") last.noCredit = true
+      else if (last && mark === "R") {
+        if (last.source === "uf" && last.grade && GPA_GRADES.test(last.grade)) last.credits = 0
+        else last.noCredit = true
+      }
+      continue
+    }
     const [termText = "", course = "", title = "", credits = "", gradeText = ""] = lines[i]
     const term = normalizeTerm(termText)
     if (!term || !/^\d+(\.\d+)?$/.test(credits)) continue
     const number = SUBJECT.test(course) ? lines[i + 1]?.find((t) => NUMBER.test(t)) : undefined
     const code = FULL_CODE.test(course) ? course : number ? `${course} ${number}` : null
-    if (!code) continue
+    if (!code) {
+      last = null
+      continue
+    }
     // With no grade, the designation ("Math Requirement") takes its place.
     const grade = gradeText && !/[a-z]/.test(gradeText) ? gradeText : null
     // UF gives S or U, not P, so a P is credit from somewhere else.
     const transfer = grade === "P"
-    out.push({
+    last = {
       code,
       title,
       credits: Number(credits),
@@ -118,11 +136,14 @@ function history(lines: Lines): Found[] {
       source: transfer ? "transfer" : "uf",
       institution: transfer ? NOT_LISTED : null,
       status: grade ? "completed" : "in_progress",
-      doubts: [HISTORY_NOTE],
-    })
+      ...(transfer && { doubts: [P_NOTE] }),
+    }
+    out.push(last)
   }
-  return out
+  return { rows: out.filter((r) => !r.noCredit), noCredit: [...new Set(out.filter((r) => r.noCredit).map((r) => r.code))] }
 }
+
+const joined = (codes: string[]) => (codes.length < 2 ? codes.join("") : `${codes.slice(0, -1).join(", ")} and ${codes.at(-1)}`)
 
 export function parseDegreeAudit(lines: Lines): ImportPreview {
   const all = tokens(lines)
@@ -148,7 +169,8 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   const found = [...best.values()].flat()
   // Only what the requirement lists leave out; a repeat in the same term (several exams for one course) isn't a new attempt.
   const seen = new Set(found.map((f) => `${f.code}|${f.term}`))
-  const extra = history(printed(lines)).filter((h) => !seen.has(`${h.code}|${h.term}`) && !!seen.add(`${h.code}|${h.term}`))
+  const past = history(printed(lines))
+  const extra = past.rows.filter((h) => !seen.has(`${h.code}|${h.term}`) && !!seen.add(`${h.code}|${h.term}`))
   const { rows, electiveCredits } = toRows([...found, ...extra])
 
   const warnings: string[] = []
@@ -158,7 +180,13 @@ export function parseDegreeAudit(lines: Lines): ImportPreview {
   if (rows.some((r) => r.institution === EXAM)) warnings.push(`Credit the audit lists as “Exam or Test” is saved as credit for that UF course, with no grade and “${EXAM}” as the school.`)
   if (rows.some((r) => r.institution === NOT_LISTED && !r.grade && r.status === "completed")) warnings.push("Some transfer courses show no grade UF uses; they're saved without one.")
   if (electiveCredits.length) warnings.push("Credit with no UF course number is listed as elective credit. It counts toward total credits only.")
-  warnings.push("AP, IB and other exam credit may be listed as transfer courses here. Compare the list with your audit before saving.")
+  // A course kept once (the first of three exams for it) isn't "left out".
+  const dropped = past.noCredit.filter((code) => !rows.some((r) => r.courseCode === code.replace(" ", "")) && !electiveCredits.some((e) => e.label.startsWith(code)))
+  if (dropped.length)
+    warnings.push(`The audit marks ${joined(dropped)} as no credit awarded (a second exam for the same course, or a repeat), so ${dropped.length === 1 ? "it's" : "they're"} left out.`)
+  if (extra.some((r) => r.grade === null && r.source === "transfer"))
+    warnings.push("Credit marked P in the audit's course history could be from AP, IB, AICE, CLEP or another school, and the audit doesn't say which. Your FloridaShines transcript does: upload it too to fill that in.")
+  else warnings.push("AP, IB and other exam credit may be listed as transfer courses here. Compare the list with your audit before saving.")
 
   const facts = all.some((t) => /Articulated Associate of Arts/i.test(t)) ? { hasFloridaAA: true } : {}
   return { document: "degree_audit", rows, electiveCredits, facts, warnings }
