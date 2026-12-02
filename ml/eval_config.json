@@ -1,10 +1,19 @@
 {
-  "config_version": "eval_config_v2",
-  "k": [5, 10],
+  "config_version": "eval_config_v3",
+  "k": [
+    5,
+    10
+  ],
   "seed": 42,
   "labels": {
-    "positive": ["liked", "added_to_plan"],
-    "negative": ["disliked", "not_interested"]
+    "positive": [
+      "liked",
+      "added_to_plan"
+    ],
+    "negative": [
+      "disliked",
+      "not_interested"
+    ]
   },
   "gate_thresholds": {
     "min_span_days": 14,
@@ -19,5 +28,23 @@
     "confidence": 0.95,
     "bootstrap_samples": 2000
   },
-  "failure_examples_per_ranker": 5
+  "failure_examples_per_ranker": 5,
+  "exposures": "verified_baseline",
+  "reasons": {
+    "min_contribution": {
+      "interest_overlap": 0.1,
+      "fills_requirement": 0.1,
+      "level_match": 0.1
+    },
+    "max_lists_without_reasons": 0.05
+  },
+  "kept_failure_examples_min_students": 5,
+  "weekly": {
+    "min_students_per_cohort": 20,
+    "min_impressions_per_cohort": 200,
+    "max_weeks_pooled": 4,
+    "investigate_fallback_rate_above": 0.05,
+    "confidence": 0.95,
+    "bootstrap_samples": 2000
+  }
 }

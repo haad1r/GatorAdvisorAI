@@ -1,5 +1,8 @@
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
 import fixture from "@/docs/ml/examples/model-artifact-valid.json"
+import cases from "@/ml/fixtures/canonical-json-cases.json"
 import { artifactDigest, canonicalJson, scoreArtifactCourse, validateArtifact, type ModelArtifact } from "./model-artifact"
 
 const now = new Date("2027-03-02T00:00:00Z")
@@ -14,7 +17,7 @@ const sign = (a: ModelArtifact) => {
 describe("RFC 8785 artifact contract", () => {
   it("verifies Alan's complete fixture without editing it", () => {
     expect(validateArtifact(fixture, expected, now)).toEqual({ ok: true, artifact: fixture })
-    expect(artifactDigest(fixture)).toBe("ca3de5c555f4676e8f9b970209baa9ef3752b33e911d91cd912550331c473698")
+    expect(artifactDigest(fixture)).toBe("e95d7e59be885e54cc316e6ea9b7573e38567773484c6aa2be92ca150c1a37f9")
   })
   it("encodes exponent, integer-valued floats and negative zero in ECMAScript form", () => {
     expect(canonicalJson([1e-7, 1e21, 1.0, -0.0])).toBe("[1e-7,1e+21,1,0]")
@@ -87,5 +90,34 @@ describe("raw artifact decoding", () => {
     expect(() => parseArtifactJson('{"x":1e999}')).toThrow()
     expect(() => parseArtifactJson('{"x":"\\ud800"}')).toThrow()
     expect(parseArtifactJson('{"x":[{"a":1},{"a":2}],"a":3}')).toEqual({ x: [{ a: 1 }, { a: 2 }], a: 3 })
+  })
+})
+
+const python = (() => { try { execFileSync("python3", ["--version"]); return true } catch { return false } })()
+
+describe("shared with the Python writer (ml/model_artifact.py)", () => {
+  it.each(cases.valid)("encodes $name exactly as the shared case says", ({ json, canonical, sha256 }) => {
+    expect(canonicalJson(JSON.parse(json))).toBe(canonical)
+    expect(createHash("sha256").update(canonical).digest("hex")).toBe(sha256)
+  })
+  it.each(cases.invalid)("rejects $name", ({ json }) => {
+    expect(() => canonicalJson(JSON.parse(json))).toThrow()
+  })
+  it.skipIf(!python)("accepts an artifact the Python writer produced, with the same identity", () => {
+    // Awkward numbers on purpose: each is written differently by Python's json.dumps.
+    const script = `
+import json, sys
+sys.path.insert(0, "ml")
+from model_artifact import build_artifact
+a = json.load(open("docs/ml/examples/model-artifact-valid.json"))
+print(json.dumps(build_artifact(created_at="2027-03-01T15:04:00Z", snapshot_at="2027-03-01T12:00:00Z",
+    dataset=a["dataset"], compatible_inputs=a["compatible_inputs"],
+    preprocessing=[{"type": "standardize", "mean": 1e-7, "std": 100.0}, {"type": "identity"},
+                   {"type": "standardize", "mean": 0.30000000000000004, "std": 1e21}],
+    coefficients=[1.0, -0.0, 12345678.9], intercept=-1.5e-7,
+    min_contribution={"interest_overlap": 1e-6, "level_match": 0.1}, evaluation=a["evaluation"])))`
+    const written = JSON.parse(execFileSync("python3", ["-B", "-c", script], { cwd: process.cwd(), encoding: "utf8" }))
+    expect(artifactDigest(written)).toBe(written.artifact_sha256)
+    expect(validateArtifact(written, expected, now)).toEqual({ ok: true, artifact: written })
   })
 })

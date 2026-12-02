@@ -23,7 +23,9 @@ const registrySchema = z.strictObject({ format: z.literal("model_registry_v1"), 
   return new Set(experiments).size === experiments.length
 }, "Each model promotion needs a distinct experiment id")
 export type ModelRegistry = z.infer<typeof registrySchema>
-export type ModelFallback = "provenance_unavailable" | "unapproved" | "artifact_unavailable" | "schema" | "identity" | "timestamp" | "expired" | "incompatible" | "features" | "reasons" | "invalid_json_value" | "invalid_output" | "timeout" | "model_error"
+/** Closed vocabulary; scripts/export-events.mjs exports exactly these (a test keeps them in step). */
+export const MODEL_FALLBACKS = ["provenance_unavailable", "unapproved", "artifact_unavailable", "schema", "identity", "timestamp", "expired", "incompatible", "features", "reasons", "invalid_json_value", "invalid_output", "timeout", "model_error"] as const
+export type ModelFallback = typeof MODEL_FALLBACKS[number]
 
 /** Read at most the cap plus one byte; symlink/path input never comes from a user. */
 export function readModelArtifact(version: string, root = process.cwd()): unknown {

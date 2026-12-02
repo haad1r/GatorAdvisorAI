@@ -17,12 +17,17 @@ from synthetic_dataset import prepare, split_user, validate_features
 ML = Path(__file__).resolve().parent
 ROOT = ML.parent
 INPUTS_SCHEMA = "eval_inputs_provisional_v0"
-EXPORT_SCHEMA_VERSION = "events_export_v1"
+EXPORT_SCHEMA_VERSION = "events_export_v2"
 SURVEY_VERSION = "survey_v1"
 INTEREST_LIST_VERSION = "interests_v1"
 EVENTS = ("shown", "liked", "disliked", "not_interested", "added_to_plan")
 ELIGIBILITY = ("eligible", "eligible_pending", "ineligible", "unknown")
 CANDIDATE_ELIGIBILITY = ("eligible", "eligible_pending")
+# Which served lists may train or be replayed (docs/ml/model-serving.md). By default only
+# lists the server verified as served by the baseline; learned-model lists never.
+EXPOSURE_POLICIES = {"verified_baseline": {"verified_baseline"},
+                     "baseline_including_unverified": {"verified_baseline", "unverified"}}
+COHORTS = (None, "model", "holdback", "unrecognized")
 SURVEY_KEYS = {"interests", "lower_interest_topics", "major_scope", "course_level",
                "requirement_progress", "exploration_mode"}
 
@@ -73,9 +78,84 @@ def read_events(text: str, fields: list[str]) -> list[dict]:
             raise ValueError(f"export line {number}: snapshot must be an object or null")
         if row["event"] not in EVENTS:
             raise ValueError(f"export line {number}: unknown event")
+        for name in ("model_version", "model_fallback", "experiment_id"):
+            if row[name] is not None and not isinstance(row[name], str):
+                raise ValueError(f"export line {number}: {name} must be a string or null")
+        if row["cohort"] not in COHORTS or (row["cohort"] is None) != (row["experiment_id"] is None):
+            raise ValueError(f"export line {number}: cohort must pair with experiment_id")
+        if not isinstance(row["provenance_verified"], bool):
+            raise ValueError(f"export line {number}: provenance_verified must be true or false")
         parse_time(row["created_at"])
         rows.append(row)
     return rows
+
+
+def exposure(row: dict) -> str:
+    """What served a row's list, as far as the server could prove it.
+
+    A null model on an unverified row is NOT evidence of the baseline: legacy rows
+    were written before provenance existed.
+    """
+    if "unrecognized" in (row["model_version"], row["model_fallback"], row["experiment_id"], row["cohort"]):
+        return "unrecognized"
+    if row["model_version"] is not None:
+        return "learned_model"
+    return "verified_baseline" if row["provenance_verified"] else "unverified"
+
+
+PROVENANCE = ("model_version", "model_fallback", "experiment_id", "cohort", "provenance_verified")
+
+
+def list_exposures(events: list[dict]) -> dict[tuple, str]:
+    """(student, list id) -> exposure of its impressions, "mixed" when they disagree."""
+    seen: dict[tuple, set] = {}
+    for row in events:
+        if row["event"] == "shown" and row["request_id"] is not None:
+            seen.setdefault((row["student"], row["request_id"]), set()).add(exposure(row))
+    return {key: next(iter(values)) if len(values) == 1 else "mixed" for key, values in seen.items()}
+
+
+def provenance_summary(events: list[dict], lists: dict[tuple, str]) -> dict:
+    """Counts by serving status and by assigned cohort, for every report."""
+    by_status: dict[str, dict] = {}
+    cohorts: dict[str, dict] = {}
+    fallbacks: dict[str, int] = {}
+    counted = set()
+    for row in events:
+        if row["event"] != "shown" or row["request_id"] is None:
+            continue
+        key = (row["student"], row["request_id"])
+        status = by_status.setdefault(lists[key], {"impressions": 0, "lists": set()})
+        status["impressions"] += 1
+        status["lists"].add(key)
+        if row["experiment_id"] is not None and row["provenance_verified"]:
+            cohort = cohorts.setdefault(f"{row['experiment_id']}/{row['cohort']}",
+                                        {"impressions": 0, "lists": set(), "students": set()})
+            cohort["impressions"] += 1
+            cohort["lists"].add(key)
+            cohort["students"].add(row["student"])
+        if row["model_fallback"] is not None and key not in counted:
+            counted.add(key)
+            fallbacks[row["model_fallback"]] = fallbacks.get(row["model_fallback"], 0) + 1
+    return {
+        "impressions_by_exposure": {k: {"impressions": v["impressions"], "lists": len(v["lists"])}
+                                    for k, v in sorted(by_status.items())},
+        "verified_cohorts": {k: {"impressions": v["impressions"], "lists": len(v["lists"]),
+                                 "students": len(v["students"])} for k, v in sorted(cohorts.items())},
+        "lists_by_fallback_reason": dict(sorted(fallbacks.items())),
+    }
+
+
+def usable_events(events: list[dict], config: dict) -> list[dict]:
+    """Rows of lists the exposure policy allows: their impressions and the feedback on them."""
+    allowed = EXPOSURE_POLICIES[config["exposures"]]
+    lists = list_exposures(events)
+    keep = []
+    for row in events:
+        key = (row["student"], row["request_id"] if row["event"] == "shown" else row["list_id"] or row["request_id"])
+        if lists.get(key) in allowed:
+            keep.append(row)
+    return keep
 
 
 def inputs_from_events(events: list[dict]) -> dict | None:
@@ -183,6 +263,9 @@ def parse_gate_decision(text: str) -> dict:
 
 
 def measure(events: list[dict], config: dict) -> dict:
+    """Gate volumes count only lists the exposure policy allows; all lists are summarized."""
+    summary = provenance_summary(events, list_exposures(events))
+    events = usable_events(events, config)
     labeled = set(config["labels"]["positive"]) | set(config["labels"]["negative"])
     shown = [row for row in events if row["event"] == "shown"]
     times = [parse_time(row["created_at"]) for row in shown]
@@ -192,6 +275,8 @@ def measure(events: list[dict], config: dict) -> dict:
     for row in shown:
         versions[row["scoring_version"]] = versions.get(row["scoring_version"], 0) + 1
     return {
+        "exposure_policy": config["exposures"],
+        "provenance": summary,
         "event_rows": len(events),
         "span_days": (max(times) - min(times)).total_seconds() / 86400 if times else 0.0,
         "users_with_impression": len({row["student"] for row in shown}),
@@ -284,6 +369,14 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
     for (student, request_id, course, event), row in unique.items():
         if event == "shown":
             shown.setdefault((student, request_id), {})[course] = row
+    # Only lists the exposure policy allows; learned-model lists are never used.
+    allowed, lists = EXPOSURE_POLICIES[config["exposures"]], list_exposures(events)
+    excluded_lists = set()
+    for key in list(shown):
+        if lists[key] not in allowed:
+            drop(f"list_{lists[key]}")
+            excluded_lists.add(key)
+            del shown[key]
 
     labels: dict[tuple, list[dict]] = {}
     for (student, request_id, course, event), row in unique.items():
@@ -292,8 +385,13 @@ def build_dataset(events: list[dict], inputs: dict, config: dict, cutoff: dateti
         # The app sends feedback under a new request_id and names the list it was about.
         listed = row["list_id"] or request_id
         impression = shown.get((student, listed), {}).get(course)
-        if impression is None:
+        if (student, listed) in excluded_lists:
+            drop("feedback_on_excluded_list")
+        elif impression is None:
             drop("feedback_without_matching_impression")
+        elif any(row[name] != impression[name] for name in PROVENANCE):
+            # Feedback carries its list's original versions and cohort (the signed receipt).
+            drop("feedback_provenance_differs_from_its_list")
         elif parse_time(row["created_at"]) < parse_time(impression["created_at"]):
             drop("feedback_predates_impression")
         else:

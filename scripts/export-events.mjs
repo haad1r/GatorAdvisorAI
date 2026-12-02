@@ -5,6 +5,10 @@
  * the ranker was given, rebuilt from closed vocabularies. That snapshot holds
  * the student's survey answers, so treat the file as student data.
  *
+ * Each row also says which model served its list, its experiment cohort, and
+ * whether the server verified the list's signed receipt (docs/ml/model-serving.md).
+ * The receipt itself is never read or exported.
+ *
  *   EXPORT_SALT=<a long secret> node --env-file=.env.local scripts/export-events.mjs > events.jsonl
  *
  * Student ids are replaced by a keyed hash: the same salt gives the same
@@ -16,12 +20,12 @@ import { createHmac } from "node:crypto"
 import { pathToFileURL } from "node:url"
 import { createClient } from "@supabase/supabase-js"
 
-const COLUMNS = "user_id, course_code, event, scoring_version, survey_version, interest_list_version, record_version, request_id, position, created_at, context"
+const COLUMNS = "user_id, course_code, event, scoring_version, survey_version, interest_list_version, record_version, request_id, position, created_at, context, model_version, model_fallback, experiment_id, cohort, list_id, provenance_verified"
 const PAGE = 1000
 
 /* Change this when a field is added, removed or changes meaning: the runner and the
  * data-sufficiency gate decision (docs/ml/) both name it. */
-export const EXPORT_SCHEMA_VERSION = "events_export_v1"
+export const EXPORT_SCHEMA_VERSION = "events_export_v2"
 
 /* The closed vocabularies of survey_v1 and interests_v1 (a test keeps them in step). */
 export const INTERESTS = [
@@ -37,6 +41,14 @@ const CHOICES = {
   requirement_progress: ["yes", "no_preference"],
   exploration_mode: ["exploring", "settled"],
 }
+/* lib/server/recommendation-model.ts MODEL_FALLBACKS (a test keeps them in step). Anything
+ * else is exported as "unrecognized" rather than as free text. */
+export const MODEL_FALLBACKS = [
+  "provenance_unavailable", "unapproved", "artifact_unavailable", "schema", "identity", "timestamp", "expired",
+  "incompatible", "features", "reasons", "invalid_json_value", "invalid_output", "timeout", "model_error",
+]
+const MODEL_VERSION = /^model_logistic_\d{8}_[0-9a-f]{12}$/
+const EXPERIMENT_ID = /^[a-zA-Z0-9_-]{1,80}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ELIGIBILITY = { eligible: "eligible", conditional: "eligible_pending" }
 const FLAGS = ["yes", "no", "unknown"]
@@ -98,6 +110,20 @@ function snapshot(context) {
   }
 }
 
+/** Who served the list, as the server recorded it. Values outside the closed formats
+ * become "unrecognized", which training treats as not baseline-served. */
+function provenance(row) {
+  const known = (value, ok) => (value === null || value === undefined ? null : ok(value) ? value : "unrecognized")
+  const experiment = known(row.experiment_id, (v) => EXPERIMENT_ID.test(v))
+  return {
+    model_version: known(row.model_version, (v) => MODEL_VERSION.test(v)),
+    model_fallback: known(row.model_fallback, (v) => MODEL_FALLBACKS.includes(v)),
+    experiment_id: experiment,
+    cohort: experiment === null ? null : ["model", "holdback"].includes(row.cohort) ? row.cohort : "unrecognized",
+    provenance_verified: row.provenance_verified === true,
+  }
+}
+
 export function toExportRow(row, salt) {
   return {
     export_schema_version: EXPORT_SCHEMA_VERSION,
@@ -111,8 +137,10 @@ export function toExportRow(row, salt) {
     request_id: row.request_id,
     position: row.position,
     created_at: row.created_at,
-    // Feedback is sent under its own request_id; this names the list it was about.
-    list_id: UUID.test(row.context?.listId) ? row.context.listId : null,
+    // Feedback is sent under its own request_id; this names the list it was about. Verified
+    // rows have it as a column; older rows only in their context.
+    list_id: UUID.test(row.list_id) ? row.list_id : UUID.test(row.context?.listId) ? row.context.listId : null,
+    ...provenance(row),
     snapshot: row.event === "shown" ? snapshot(row.context) : null,
   }
 }

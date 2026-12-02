@@ -1,9 +1,9 @@
 # Model artifact format (`model_artifact_v1`)
 
 The file a training run hands to serving, for issue #11 (training/serving handoff)
-and [model-lifecycle.md](model-lifecycle.md). **Proposed, pending:** no code writes
-or reads it yet. Alan's training run writes it; Sid's server validates it and serves
-from it, or falls back to the baseline.
+and [model-lifecycle.md](model-lifecycle.md). Alan's training run writes it
+(`ml/model_artifact.py`); Sid's server validates it and serves from it, or falls
+back to the baseline. See the [implementation status](#december-1-implementation-status).
 
 All values are synthetic. No credentials or student-level data belong in an
 artifact. A complete, verifiable example is
@@ -163,8 +163,8 @@ apply (missing or duplicate candidates, invalid scores, unsupported reasons, err
 
 [`examples/model-artifact-valid.json`](examples/model-artifact-valid.json), complete
 and verifiable with the command above. Its digest is
-`ca3de5c555f4676e8f9b970209baa9ef3752b33e911d91cd912550331c473698`, so its version is
-`model_logistic_20270301_ca3de5c555f4`. It was trained on a snapshot of
+`e95d7e59be885e54cc316e6ea9b7573e38567773484c6aa2be92ca150c1a37f9`, so its version is
+`model_logistic_20270301_e95d7e59be88`. It was trained on a snapshot of
 2027-03-01T12:00Z, so it is valid from its `created_at` (15:04Z that day) until
 2027-03-31T12:00Z, if every compatible input matches.
 
@@ -212,4 +212,18 @@ its contribution (Reasons, point 1).
 
 ## December 1 implementation status
 
-The validator, RFC 8785 encoder, duplicate-key/size/UTF-8-bounded loader, scoring and factual reason checks are implemented and tested. They are wired into the server-side switch, approved registry, holdback and fallback path. See [model-serving.md](model-serving.md) for activation, signed event provenance and the step 3 owner handoff. The registry is empty; no model is promoted. Alan's Python artifact writer, shared cross-language execution and export/evaluation updates remain joint integration work.
+The validator, RFC 8785 encoder, duplicate-key/size/UTF-8-bounded loader, scoring and factual reason checks are implemented and tested. They are wired into the server-side switch, approved registry, holdback and fallback path. See [model-serving.md](model-serving.md) for activation, signed event provenance and the step 3 owner handoff. The registry is empty; no model is promoted.
+
+**Writer (Python):** `ml/model_artifact.py` writes this format from a comparison
+report, with its own RFC 8785 encoder (standard library only). It refuses a report
+that is synthetic (unless `--allow-synthetic`, for tests) or short of any promotion
+criterion, checks the claimed input versions against the ones the report
+evaluated, and never writes into `data/recommendations/models/`.
+
+**Shared tests:** `ml/fixtures/canonical-json-cases.json` holds byte-exact cases
+(numbers, UTF-16 key order, escapes, invalid Unicode, nesting) that both
+`ml/test_model_artifact.py` and `lib/ai/recommendations/model-artifact.test.ts`
+must reproduce. The Python test also compares 7,000 random doubles with Node's
+output, and the TypeScript test validates an artifact the Python writer produces
+from deliberately awkward numbers. The example file above was rewritten by the
+Python writer for `events_export_v2`, which the validator now requires.

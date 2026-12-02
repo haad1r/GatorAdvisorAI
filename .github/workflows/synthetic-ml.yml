@@ -8,6 +8,9 @@ on:
       - 'lib/engines/recommendations/scoring.ts'
       - 'scripts/export-events.mjs'
       - 'scripts/synthetic-baseline.ts'
+      - 'lib/ai/recommendations/model-artifact.ts'
+      - 'docs/ml/examples/**'
+      - 'data/recommendations/arranged-courses-v1.json'
   push:
     branches: [main]
     paths:
@@ -16,6 +19,9 @@ on:
       - 'lib/engines/recommendations/scoring.ts'
       - 'scripts/export-events.mjs'
       - 'scripts/synthetic-baseline.ts'
+      - 'lib/ai/recommendations/model-artifact.ts'
+      - 'docs/ml/examples/**'
+      - 'data/recommendations/arranged-courses-v1.json'
 
 jobs:
   synthetic-ml:

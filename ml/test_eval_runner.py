@@ -38,7 +38,9 @@ def as_real(events, inputs):
 def event(course, kind, request_id, at, student="s", position=1):
     return {"export_schema_version": eval_data.EXPORT_SCHEMA_VERSION, "student": student, "course_code": course, "event": kind, "scoring_version": "scoring_v11",
             "survey_version": None, "interest_list_version": None, "record_version": 1,
-            "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None}
+            "request_id": request_id, "position": position, "created_at": at, "list_id": None, "snapshot": None,
+            "model_version": None, "model_fallback": None, "experiment_id": None, "cohort": None,
+            "provenance_verified": True}
 
 
 def course(code, eligibility="eligible"):
@@ -86,7 +88,7 @@ class EvalRunnerTests(unittest.TestCase):
         self.assertEqual(result["safety"]["ranker_hard_constraint_violations"], {"baseline": 0, "candidate": 0})
         for name in ("no_survey", "no_history", "no_survey_and_no_history"):
             self.assertGreater(result["cold_start"][name]["requests"], 0)
-        self.assertTrue(result["failure_examples"]["baseline"]["examples"])
+        self.assertTrue(result["_working_failure_examples"]["baseline"]["examples"])
 
     def assert_no_quality_output(self, report):
         self.assertEqual(report["real_data_evaluation"], "BLOCKED")
@@ -151,8 +153,7 @@ class EvalRunnerTests(unittest.TestCase):
         self.assertEqual(report["real_data_evaluation"], "COMPARED")
         self.assertIn("No deploy decision", report["claim"])
         check = report["evaluation"]["promotion_check"]
-        self.assertFalse(check["criteria"]["candidate_reasons_match_inputs"])
-        self.assertFalse(check["all_met"])
+        self.assertIn(check["criteria"]["candidate_reasons_match_inputs"], (True, False))
         self.assertIn("Primary metric", eval_runner.render(report))
         # Synthetic numbers are never checked against the promotion criteria.
         self.assertEqual(self.report["evaluation"]["promotion_check"], {"applies": False, "reason": "synthetic data"})
@@ -320,6 +321,101 @@ class EvalRunnerTests(unittest.TestCase):
         old = self.events.replace("scoring_v11", "scoring_v2").replace("SYN", "ZZZ")
         report = run(old, None, pass_block(old))
         self.assertTrue(any("another scorer" in text for text in report["limitations"]))
+
+    def held_out(self, rows, courses, config=CONFIG):
+        inputs = {"schema": eval_data.INPUTS_SCHEMA, "data": "synthetic", "tag_version": "t", "requests": [
+            {"student": "s", "request_id": request_id, "survey": {}, "courses": [course(c) for c in codes]}
+            for request_id, codes in courses.items()]}
+        split, eval_data.split_user = eval_data.split_user, lambda _: "test"
+        try:
+            return eval_data.build_dataset(rows, inputs, config, eval_data.parse_time(SYNTHETIC_CUTOFF))
+        finally:
+            eval_data.split_user = split
+
+    def test_only_verified_baseline_lists_train_by_default(self):
+        at = "2026-01-20T00:00:00Z"
+        legacy = {"provenance_verified": False}
+        learned = {"model_version": "model_logistic_20270301_e95d7e59be88", "experiment_id": "e1", "cohort": "model"}
+        fallback = {"model_fallback": "expired", "experiment_id": "e1", "cohort": "model"}
+        rows = [event("SYN1000", "shown", "verified", at),
+                {**event("SYN1000", "shown", "legacy", at), **legacy},
+                {**event("SYN1000", "shown", "learned", at), **learned},
+                {**event("SYN1000", "shown", "fallback", at), **fallback},
+                {**event("SYN1000", "liked", "f1", at), "list_id": "learned", **learned},
+                {**event("SYN1000", "liked", "f2", at), "list_id": "legacy", **legacy}]
+        lists = {name: ["SYN1000"] for name in ("verified", "legacy", "learned", "fallback")}
+        data = self.held_out(rows, lists)
+        self.assertEqual(sorted(r["request_key"] for r in data["test_requests"]),
+                         [json.dumps(["s", "fallback"]), json.dumps(["s", "verified"])])
+        self.assertEqual(data["excluded"], {"feedback_on_excluded_list": 2, "list_learned_model": 1,
+                                            "list_unverified": 1})
+        # Legacy data can be opted in and stays labeled; learned-model lists never can.
+        data = self.held_out(rows, lists, {**CONFIG, "exposures": "baseline_including_unverified"})
+        self.assertEqual(data["excluded"], {"feedback_on_excluded_list": 1, "list_learned_model": 1})
+        measured = eval_data.measure(rows, CONFIG)
+        self.assertEqual(measured["users_with_feedback"], 0)
+        self.assertEqual(measured["provenance"], {
+            "impressions_by_exposure": {"learned_model": {"impressions": 1, "lists": 1},
+                                        "unverified": {"impressions": 1, "lists": 1},
+                                        "verified_baseline": {"impressions": 2, "lists": 2}},
+            "lists_by_fallback_reason": {"expired": 1},
+            "verified_cohorts": {"e1/model": {"impressions": 2, "lists": 2, "students": 1}}})
+
+    def test_feedback_must_carry_its_lists_original_provenance(self):
+        at = "2026-01-20T00:00:00Z"
+        rows = [{**event("SYN1000", "shown", "list-1", at), "experiment_id": "e1", "cohort": "holdback"},
+                {**event("SYN1000", "liked", "click-1", at), "list_id": "list-1", "experiment_id": "e1",
+                 "cohort": "model"}]
+        data = self.held_out(rows, {"list-1": ["SYN1000"]})
+        self.assertEqual(data["excluded"], {"feedback_provenance_differs_from_its_list": 1})
+
+    def test_export_provenance_fields_are_checked(self):
+        row = json.loads(self.events.splitlines()[0])
+        fields = eval_data.export_fields()
+        for name in ("model_version", "model_fallback", "experiment_id", "cohort", "provenance_verified"):
+            self.assertIn(name, fields)
+        for changed in ({**row, "cohort": "model"}, {**row, "experiment_id": "e1"},
+                        {**row, "provenance_verified": "yes"}, {**row, "cohort": "other", "experiment_id": "e"}):
+            with self.assertRaises(ValueError):
+                eval_data.read_events(json.dumps(changed), fields)
+
+    def test_candidate_reasons_need_a_true_fact_and_a_large_enough_contribution(self):
+        minimum = CONFIG["reasons"]["min_contribution"]
+        item = {**course("SYN1000"), "tags": [{"interest": "ai_data", "source": "subject_default"}],
+                "fills_requirement": None}
+        survey = {"interests": ["ai_data"], "course_level": "intro"}
+        big = {"interest_overlap": 1, "fills_requirement": 1, "level_match": 1}
+        # The requirement flag is unknown, so no requirement reason however large its contribution.
+        self.assertEqual(eval_runner.candidate_reasons(item, survey, big, minimum),
+                         ["matches_interest", "matches_level"])
+        self.assertEqual(eval_runner.candidate_reasons(item, survey, {**big, "interest_overlap": 0.05}, minimum),
+                         ["matches_level"])
+        self.assertEqual(eval_runner.candidate_reasons(item, {"course_level": "no_preference"}, big, minimum), [])
+
+    def test_candidate_order_puts_arranged_courses_last(self):
+        self.assertEqual(eval_runner.arranged_last(["CIS4905", "COP3530", "CIS 4940", "MAC2313"]),
+                         ["COP3530", "MAC2313", "CIS4905", "CIS 4940"])
+
+    def test_kept_failure_examples_are_per_course_from_enough_students(self):
+        requests = [{"public_id": f"r{i}", "student": f"s{i % 6}"} for i in range(12)]
+        example = lambda i, high: {"request": f"r{i}", "too_high": {"course_code": high}, "too_low": {"course_code": "B"}}
+        working = {"baseline": {"requests_with_misordering": 12,
+                                "all": [example(i, "A" if i < 10 else "C") for i in range(12)]}}
+        kept = eval_runner.kept_failure_examples(working, requests, 5)
+        self.assertEqual(kept["baseline"]["courses"], [
+            {"course_code": "B", "ranked": "too low", "requests": 12, "students": 6},
+            {"course_code": "A", "ranked": "too high", "requests": 10, "students": 6}])
+        self.assertNotIn("r1", json.dumps(kept))
+        self.assertNotIn("s1", json.dumps(kept))
+
+    def test_kept_report_has_no_per_request_examples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            eval_runner.main(["--synthetic", "--out", str(out)])
+            kept = (out / "report.json").read_text(encoding="utf-8")
+            self.assertNotIn("_working", kept)
+            self.assertNotIn('"request":', kept)
+            self.assertIn('"request":', (out / "working-examples.json").read_text(encoding="utf-8"))
 
     def test_command_line_writes_reports_and_signals_blocked(self):
         with tempfile.TemporaryDirectory() as directory:

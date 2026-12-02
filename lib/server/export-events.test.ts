@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { checkSalt, INTERESTS, toExportRow } from "../../scripts/export-events.mjs"
+import { checkSalt, INTERESTS, MODEL_FALLBACKS, toExportRow } from "../../scripts/export-events.mjs"
+import { MODEL_FALLBACKS as SERVER_FALLBACKS } from "./recommendation-model"
 import { interestIds } from "@/lib/engines/recommendations/inputs"
 
 const row = {
@@ -46,7 +47,40 @@ describe("event export", () => {
   })
 
   it("names the export format on every row", () => {
-    expect(toExportRow(row, salt).export_schema_version).toBe("events_export_v1")
+    expect(toExportRow(row, salt).export_schema_version).toBe("events_export_v2")
+  })
+
+  describe("serving provenance (docs/ml/model-serving.md)", () => {
+    const signed = {
+      model_version: "model_logistic_20270301_e95d7e59be88", model_fallback: null, experiment_id: "exp_2027_03",
+      cohort: "model", list_id: listId, provenance_verified: true,
+    }
+
+    it("exports who served the list, its cohort and whether the receipt was verified", () => {
+      expect(toExportRow({ ...row, ...signed, context: {} }, salt)).toMatchObject(signed)
+      expect(toExportRow({ ...row, ...signed, model_version: null, model_fallback: "expired" }, salt))
+        .toMatchObject({ model_version: null, model_fallback: "expired", cohort: "model" })
+    })
+
+    it("marks legacy rows unverified with no model or cohort, keeping the context's list id", () => {
+      expect(toExportRow({ ...row, context: { listId } }, salt)).toMatchObject({
+        model_version: null, model_fallback: null, experiment_id: null, cohort: null, list_id: listId, provenance_verified: false,
+      })
+      expect(toExportRow({ ...row, provenance_verified: "true" }, salt).provenance_verified).toBe(false)
+    })
+
+    it("never exports free text or a receipt in the provenance fields", () => {
+      const out = toExportRow({
+        ...row, model_version: "a@ufl.edu", model_fallback: "Error: a@ufl.edu", experiment_id: "a@ufl.edu", cohort: "x",
+        provenance: "receipt.signature", context: { listId, provenance: "receipt.signature" },
+      }, salt)
+      expect(out).toMatchObject({ model_version: "unrecognized", model_fallback: "unrecognized", experiment_id: "unrecognized", cohort: "unrecognized" })
+      expect(JSON.stringify(out)).not.toMatch(/ufl\.edu|receipt|signature/)
+    })
+
+    it("knows the same fallback reasons as the server", () => {
+      expect(MODEL_FALLBACKS).toEqual([...SERVER_FALLBACKS])
+    })
   })
 
   it("knows the same interests as the app", () => {
