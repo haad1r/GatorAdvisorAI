@@ -10,7 +10,7 @@ const STYLE: Record<ResultStatus, { label: string; icon: LucideIcon; className: 
   in_progress: { label: "In progress", icon: CircleDashedIcon, className: "bg-brand-blue/10 border-transparent" },
   not_met: { label: "Not met", icon: CircleIcon, className: "bg-muted border-transparent" },
   at_risk: { label: "At risk", icon: AlertTriangleIcon, className: "bg-attention border-transparent" },
-  upcoming: { label: "Upcoming", icon: CalendarClockIcon, className: "bg-muted border-transparent" },
+  upcoming: { label: "Upcoming", icon: CalendarClockIcon, className: "border-input bg-transparent" },
   unknown: { label: "Unknown", icon: HelpCircleIcon, className: "border-input border-dashed" },
 }
 
