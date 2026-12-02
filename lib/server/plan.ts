@@ -271,7 +271,9 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
   const programs = programIds ?? record.programs.map((p) => p.programId)
   const own = shapeOf(request, programIds)
   const mine = new Set(own.locks.map((l) => toCourseId(l.course)))
-  const registered = registeredLocks(leftOut, catalog).filter((l) => !mine.has(l.course))
+  // A registration the student took out of this plan isn't pinned; their saved courses keep it.
+  const dropped = new Set((request.removed ?? []).map(toCourseId))
+  const registered = registeredLocks(leftOut, catalog).filter((l) => !mine.has(l.course) && !dropped.has(l.course))
   const base = { ...own, locks: [...own.locks, ...registered] }
   const prefer = [...base.prefer, ...regularFirst(record, catalog, programs)]
   // Courses the student chose for credits described in words take those credits' place.
@@ -377,7 +379,7 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   try {
     const computed = computePlan(record, request, createBalancer(engine, record), inputs)
     const { shared, held: takenFor, pinned, registered } = computed
-    const { plan, removedFrom } = withoutRemoved(computed.result.plan, request.removed ?? [], registered)
+    const { plan, removedFrom } = withoutRemoved(computed.result.plan, request.removed ?? [])
     const result = { ...computed.result, plan }
     const history = new CourseHistory(record, engine.catalog)
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {

@@ -25,6 +25,7 @@ import { SubmitButton } from "@/components/forms/submit-button"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
 import type { ApiError, Coursework, CourseworkRow, ElectiveCreditRow, ImportDocument, ImportPreview } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
+import { useLeaveGuard } from "@/lib/use-leave-guard"
 import { useLoad } from "@/lib/api/use-load"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
 import { COURSE_CODE, GRADES, NOT_LISTED, confirmAll, hasSchool, isUpcomingTerm, mergeImport, withSchool, normalizeCourseCode, reviewCount, validateCoursework, type MergeSummary } from "@/lib/coursework"
@@ -242,6 +243,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
 
   const { rows } = draft
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  useLeaveGuard(dirty)
   const changes = summarize(baseline, draft)
   const toReview = reviewCount(draft)
 
@@ -403,7 +405,7 @@ function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm" aria-live="polite">
-            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes" : ""}
+            {save.kind === "saved" && !dirty ? "Saved." : dirty ? "Unsaved changes. Press Review and save to keep them." : ""}
           </p>
           {toReview > 1 && (
             <Button

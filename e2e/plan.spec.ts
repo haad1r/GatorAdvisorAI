@@ -85,6 +85,18 @@ test("a course with a choice can be swapped for another that fills the same requ
   await expect(page.getByRole("link", { name: "ENC 3246" })).toHaveCount(0)
 })
 
+test("a course you're registered for can be removed from the plan, which says to change it in ONE.UF", async ({ page }) => {
+  await courseMenu(page, "COT 3100", "Remove from plan", "Spring 2027")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByText(/You're still registered for it in Spring 2027: drop it in ONE.UF/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Import page" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "COT 3100" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Put it back" }).click()
+  await expect(saved(page)).toBeVisible()
+  await open(page, "Spring 2027")
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "COT 3100" })).toBeVisible()
+})
+
 test("a course you add is checked first and can be removed", async ({ page }) => {
   await open(page, "Spring 2028")
   await page.getByRole("button", { name: "Add a course to Spring 2028" }).click()

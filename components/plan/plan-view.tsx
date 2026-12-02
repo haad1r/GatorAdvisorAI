@@ -82,7 +82,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [dialog, setDialog] = React.useState<Dialog>(null)
   // Mounted only after the plan loads in the browser, so the address bar can be read here.
   const [view, setView] = React.useState<View>(() => (new URLSearchParams(window.location.search).get("view") === "breakdown" ? "breakdown" : "schedule"))
-  const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number } | null>(null)
+  const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number; registeredIn: string | null } | null>(null)
+  // A registered course moved or swapped in the plan: the registration itself is changed in ONE.UF.
+  const [registration, setRegistration] = React.useState<string | null>(null)
 
   const version = React.useRef(initial.saved?.version ?? 0)
   const [lastSaved, setLastSaved] = React.useState<PlanRequest | null>(initial.saved?.request ?? null)
@@ -144,6 +146,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
   function change(next: PlanRequest, message: string) {
     setJustRemoved(null)
+    setRegistration(null)
     setRequest(next)
     setAnnounce(message)
     setStatus("saving")
@@ -168,7 +171,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
     onUnpin: (code) => change({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, `The planner will place ${formatCourseCode(code)}.`),
-    onRemove: (course) => {
+    onRemove: (course, term) => {
       const code = course.courseCode!
       const locks = request.locks.filter((l) => l.courseCode !== code)
       const prefer = (request.prefer ?? []).filter((c) => c !== code)
@@ -177,7 +180,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       const removed = added ? (request.removed ?? []) : [...new Set([...(request.removed ?? []), code])]
       const needs = course.unlocks ? ` ${course.unlocks} later ${course.unlocks === 1 ? "course needs" : "courses need"} it first.` : ""
       change({ ...request, locks, prefer, removed }, `${formatCourseCode(code)} removed.${needs}`)
-      if (!added) setJustRemoved({ code, unlocks: course.unlocks })
+      if (!added) setJustRemoved({ code, unlocks: course.unlocks, registeredIn: course.registered ? term : null })
     },
   }
 
@@ -231,15 +234,31 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           {justRemoved && (
             <div className="-mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-destructive/30 bg-destructive/5 px-5 py-3 text-sm">
               <p className="flex-1">
-                <span className="font-semibold">{formatCourseCode(justRemoved.code)} removed.</span>{" "}
-                {justRemoved.unlocks
-                  ? `${justRemoved.unlocks} later ${justRemoved.unlocks === 1 ? "course needs" : "courses need"} it first; they're marked in red.`
-                  : "Its requirement now shows the gap in Breakdown."}
+                <span className="font-semibold">{formatCourseCode(justRemoved.code)} removed from this plan.</span>{" "}
+                {justRemoved.registeredIn ? (
+                  <>
+                    You&apos;re still registered for it in {justRemoved.registeredIn}: drop it in ONE.UF, and remove it on the{" "}
+                    <Link href="/import" className="font-medium underline underline-offset-4">
+                      Import page
+                    </Link>{" "}
+                    so your audit stops counting it.
+                  </>
+                ) : justRemoved.unlocks ? (
+                  `${justRemoved.unlocks} later ${justRemoved.unlocks === 1 ? "course needs" : "courses need"} it first; they're marked in red.`
+                ) : (
+                  "Its requirement now shows the gap in Breakdown."
+                )}
               </p>
               <Button variant="outline" className="h-10" onClick={() => putBack(justRemoved.code)}>
                 Put it back
               </Button>
             </div>
+          )}
+
+          {registration && (
+            <p role="status" className="-mt-4 rounded-xl border border-border bg-attention px-5 py-3 text-sm text-attention-foreground">
+              {registration}
+            </p>
           )}
 
           {view === "schedule" ? (
@@ -302,7 +321,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           onClose={() => setDialog(null)}
           onMove={(term) => {
             setDialog(null)
-            change(withLock(request, dialog.course.courseCode!, term), `${formatCourseCode(dialog.course.courseCode!)} moved to ${term}.`)
+            const code = formatCourseCode(dialog.course.courseCode!)
+            change(withLock(request, dialog.course.courseCode!, term), `${code} moved to ${term}.`)
+            if (dialog.course.registered) setRegistration(`${code} is now in ${term} in this plan. You're still registered for it in ${dialog.term}: change that in ONE.UF.`)
           }}
         />
       )}
@@ -314,10 +335,14 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
             setDialog(null)
             const old = dialog.course.courseCode!
             const prefer = [code, ...(request.prefer ?? []).filter((c) => c !== code && c !== old)]
+            // A registration is pinned to its term, so swapping it out also takes it out of the plan.
+            const removed = dialog.course.registered ? [...new Set([...(request.removed ?? []), old])] : request.removed
             change(
-              { ...request, prefer, locks: request.locks.filter((l) => l.courseCode !== old) },
+              { ...request, prefer, removed, locks: request.locks.filter((l) => l.courseCode !== old) },
               `${formatCourseCode(code)} instead of ${formatCourseCode(old)}.`
             )
+            if (dialog.course.registered)
+              setRegistration(`${formatCourseCode(code)} replaces ${formatCourseCode(old)} in this plan. You're still registered for ${formatCourseCode(old)} in ${dialog.term}: change that in ONE.UF.`)
           }}
         />
       )}

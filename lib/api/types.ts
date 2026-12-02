@@ -230,13 +230,13 @@ export type PlanCourse = {
   options: { courseCode: string; title: string | null }[]
   /** Corequisites planned in the same term. */
   takeWith: string[]
-  /** Any course but one the student is registered for can be taken out of the plan. */
+  /** Any course can be taken out of the plan; for one the student is registered for, the plan changes, not the registration. */
   removable: boolean
   /** Courses the student removed that this one needs first, directly or through another planned course. */
   blockedBy: string[]
   /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
   requirement: string | null
-  /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
+  /** Already registered for this term. The plan can still move, swap or remove it; the registration itself changes in ONE.UF. */
   registered: boolean
   /** For credits to choose: the requirement they belong to, for "Choose a course". For a chosen course: the requirement it fills. */
   hoursFor: string | null

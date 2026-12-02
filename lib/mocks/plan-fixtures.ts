@@ -272,7 +272,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         unlocks: unlocks(c.code),
         options,
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
-        removable: !registered,
+        removable: true,
         blockedBy: blockedBy(request.removed ?? [], c.code),
         requirement: chosenFor.has(c.code) ? "Interdisciplinary electives" : c.fills || (pinned ? "Your pick" : null),
         registered,

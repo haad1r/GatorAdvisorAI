@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { prepareRecord, type RecordInput } from "./academic-record"
+import type { PlanRequest } from "@/lib/api/types"
 
 vi.mock("@/lib/server/db", () => ({ db: () => ({}) }))
 const { buildPlan } = await import("./plan")
@@ -32,6 +33,25 @@ const built = buildPlan(record, { targetTerm: "Spring 2030", targetMode: "earlie
 if ("response" in built) throw new Error("no plan")
 const view = built.view
 
+describe("a course the student is registered for but hasn't taken", () => {
+  const plan = (over: Partial<PlanRequest>) => {
+    const built = buildPlan(record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], removed: [], ...over }, { leftOut })
+    if ("response" in built) throw new Error("no plan")
+    return built.view
+  }
+  const where = (view: ReturnType<typeof plan>, code: string) => view.terms.find((t) => t.courses.some((c) => c.courseCode === code))?.term
+
+  it("can be taken out of the plan, leaving the saved courses alone", () => {
+    const view = plan({ removed: ["ACG2021"] })
+    expect(where(view, "ACG2021")).toBeUndefined()
+    expect(view.breakdown.removedElsewhere).toContain("ACG2021")
+  })
+
+  it("can be moved to another term", () => {
+    expect(where(plan({ locks: [{ courseCode: "ACG2021", term: "Fall 2027" }] }), "ACG2021")).toBe("Fall 2027")
+  })
+})
+
 describe("the plan's timeline", () => {
   it("starts at the first UF term, with the current term's courses", () => {
     expect(view.history.map((t) => [t.term, t.status])).toEqual([["Fall 2026", "now"]])
@@ -47,7 +67,7 @@ describe("the plan's timeline", () => {
     const spring = view.terms.find((t) => t.term === "Spring 2027")!
     const acg = spring.courses.find((c) => c.courseCode === "ACG2021")
     const cop = spring.courses.find((c) => c.courseCode === "COP3503C")
-    expect(acg).toMatchObject({ registered: true, locked: false, removable: false, blockedBy: [] })
+    expect(acg).toMatchObject({ registered: true, locked: false, removable: true, blockedBy: [] })
     expect(cop).toMatchObject({ registered: true, locked: false })
     expect(spring.credits).toBeGreaterThanOrEqual(8)
   })

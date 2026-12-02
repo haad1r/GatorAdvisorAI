@@ -129,7 +129,23 @@ test("a failed save keeps every edit and says nothing was saved", async ({ page 
   await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
   await expect(page.getByText("Nothing was saved. Your edits are still here.")).toBeVisible()
   await expect(row.getByLabel("Grade")).toHaveValue("A")
-  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+  await expect(page.getByText("Unsaved changes. Press Review and save to keep them.")).toBeVisible()
+})
+
+test("leaving with unsaved changes asks first, and staying keeps them", async ({ page }) => {
+  const row = page.locator("li > fieldset").filter({ hasText: "CHM 2045" })
+  await row.getByRole("button", { name: /^Remove/ }).click()
+  await expect(page.getByText("Unsaved changes. Press Review and save to keep them.")).toBeVisible()
+  const plan = page.getByRole("link", { name: "Plan", exact: true }).filter({ visible: true }).first()
+
+  page.once("dialog", (d) => d.dismiss())
+  await plan.click()
+  await expect(page).toHaveURL(/\/import/)
+  await expect(page.locator("li > fieldset").filter({ hasText: "CHM 2045" })).toHaveCount(0)
+
+  page.once("dialog", (d) => d.accept())
+  await plan.click()
+  await expect(page).toHaveURL(/\/plan/)
 })
 
 test("a stale save keeps every edit, says why, and can load the latest", async ({ page }) => {
