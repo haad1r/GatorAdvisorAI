@@ -312,7 +312,8 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const balanced = balance(shape, goal, steps, smooth)
     const fixed = [...standing(shape)]
     if (balanced && fitsFor(shape)(balanced)) return { plan: asFitting(balanced), earliest: soonest, suggestions: null, standing: fixed }
-    const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[steps.length - 1] })
+    // Heavier summers didn't make it fit, so show the plan with the light ones the student expects.
+    const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[0] })
     return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest), standing: fixed }
   }
 

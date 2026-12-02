@@ -4,7 +4,8 @@ import type { PlanEstimate, PlanRequest } from "@/lib/api/types"
 import { validatePlanRequest } from "@/lib/plan"
 
 vi.mock("@/lib/server/db", () => ({ db: () => ({}) }))
-const { buildPlan } = await import("./plan")
+const { buildPlan, regularFirst, summerOnly } = await import("./plan")
+const { getEngine } = await import("./engine")
 const { estimatePrograms } = await import("./plan-estimate")
 
 const row = (id: string, code: string, grade: string, credits: number) => ({
@@ -64,6 +65,22 @@ describe("a plan with its own programs and summers", () => {
     const view = build({ summer: true, summerTerms: ["Summer 2028"] })
     const summers = view.terms.filter((t) => t.summer).map((t) => t.term)
     expect(summers.every((t) => t === "Summer 2028")).toBe(true)
+  })
+
+  it("leaves a summer-only course for last when a requirement has year-round options", () => {
+    // FRE 1180 runs only in summers; picked to make the CLAS language credits exactly, it couldn't fit and maxed the summers out.
+    const { catalog } = getEngine()
+    expect(summerOnly(catalog, "fre1180")).toBe(true)
+    expect(summerOnly(catalog, "fre1130")).toBe(false)
+    const first = regularFirst(record, catalog, ["ugeng-cps_bscs", "uglas-sta_ba"])
+    expect(first).toContain("fre1130")
+    expect(first).not.toContain("fre1180")
+  })
+
+  it("shows light summers when the graduation term can't be met anyway", () => {
+    const view = build({ programs: ["uglas-sta_ba"], summer: true, summerTerms: ["Summer 2027", "Summer 2028"], targetMode: "chosen", targetTerm: "Spring 2028", creditCap: 15 })
+    expect(view.status).toBe("infeasible")
+    for (const t of view.terms.filter((x) => x.summer)) expect(t.credits).toBeLessThanOrEqual(6)
   })
 
   it("still plans every summer for a plan saved with summers on and no list", () => {

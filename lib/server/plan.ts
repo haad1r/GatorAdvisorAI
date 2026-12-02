@@ -87,18 +87,25 @@ export const isArranged = (catalog: Catalog, id: string) => {
   return !!c && (c.creditsMin === 0 || ARRANGED.test(c.name))
 }
 
+/** Offered only in summers (UF term codes ending in 5): a plan that fills its summers first can't fit it, so it's a last resort. */
+export const summerOnly = (catalog: Catalog, id: string) => {
+  const offered = catalog.schedule.offeredTerms[id] ?? []
+  return offered.length > 0 && offered.every((code) => code.endsWith("5"))
+}
+
 const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
   !node ? [] : node.type === "and" || node.type === "or" ? node.items.flatMap(leavesOf) : node.type === "course" ? [node.course_id] : []
 
 /**
- * For each requirement whose list includes arranged courses, every regular
- * option first, so the planner only falls back on an arranged one when nothing
- * else fills it. Regular options are ordered the way the planner would roughly
+ * For each requirement whose list includes arranged or summer-only courses,
+ * every regular option first, so the planner only falls back on one of those
+ * when nothing else fills it (FRE 1180, summers only, would otherwise make 8
+ * credits of foreign language exactly with FRE 1130). Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
 export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
   const has = held(record)
-  const last = (id: string) => isArranged(catalog, id)
+  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id)
   const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
