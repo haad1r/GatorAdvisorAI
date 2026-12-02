@@ -79,7 +79,7 @@ A stale file turns search off (`--check` tells you). A search adds about 2,500 r
 
 ## Smoke check with a real key
 
-Signed in as a made-up student with a declared major and a few courses, ask:
+For a quick manual check, or use the scripted run of all 15 questions below. Signed in as a made-up student with a declared major and a few courses, ask:
 
 1. "Am I on track with Critical Tracking?" Expect "Engine results, picked by AI" and a UF Catalog source.
 2. "Can I take COP3530 next term?" Expect an answer matching the course page.
