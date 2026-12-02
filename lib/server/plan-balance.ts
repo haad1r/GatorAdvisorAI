@@ -26,6 +26,8 @@ export type Shape = {
   /** Credits per fall or spring term, at most. */
   load: number
   summer: boolean
+  /** The summers to plan ("Summer 2027"); without it every summer, when `summer` is on. */
+  summerTerms?: string[]
   locks: { course: string; term: Term }[]
   prefer: string[]
   programIds?: string[]
@@ -65,6 +67,10 @@ export function regularTargets(record: AcademicRecord): Term[] {
 }
 
 const key = (t: Term) => `${t.season} ${t.year}`
+const named = (t: Term) => `${t.season.charAt(0).toUpperCase()}${t.season.slice(1)} ${t.year}`
+/** Is this term one the plan may use? Fall and spring always; a summer when summers are on and it's chosen. */
+const plans = (shape: Pick<Shape, "summer" | "summerTerms">, t: Term) =>
+  t.season !== "summer" || (shape.summer && (!shape.summerTerms || shape.summerTerms.includes(named(t))))
 const sum = (cs: { credits: number }[]) => cs.reduce((n, c) => n + c.credits, 0)
 const label = (t: Term) => `${t.season[0].toUpperCase()}${t.season.slice(1)} ${t.year}`
 const isHoursBlocker = (r: { code: string; message: string }) => r.code === "credit_cap" && r.message.startsWith("No term has room for")
@@ -138,9 +144,9 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
       .filter((l) => compareTerms(l.term, t) === 0)
       .reduce((n, l) => n + (engine.catalog.courses[toCourseId(l.course)]?.creditsMin ?? ASSUMED_CREDITS), 0)
 
-  function termsTo(target: Term, summer: boolean) {
+  function termsTo(target: Term, shape: Pick<Shape, "summer" | "summerTerms">) {
     const out: Term[] = []
-    for (let t = start; compareTerms(t, target) <= 0; t = following(t)) if (summer || t.season !== "summer") out.push(t)
+    for (let t = start; compareTerms(t, target) <= 0; t = following(t)) if (plans(shape, t)) out.push(t)
     return out
   }
 
@@ -163,9 +169,14 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
   type Caps = { fallSpring: number; summer: number; overrides?: Map<string, number> }
 
   function run(shape: Shape, target: Term, caps: Caps): Plan {
-    const terms = termsTo(target, shape.summer)
+    // Summers the student didn't choose are locked, so the engine adds nothing to them.
+    const terms = termsTo(target, { summer: shape.summer })
+    const skipped = terms.filter((t) => !plans(shape, t))
     const capOf = (t: Term) =>
-      Math.max(lockCredits(shape, t), caps.overrides?.get(key(t)) ?? (t.season === "summer" ? caps.summer : caps.fallSpring))
+      // `|| 1` keeps a summer term's cap above 0. No caller reaches it today: a summer term is only in `terms` when
+      // summers are on, and then the cap is one of SUMMER_STEPS (6 or more); with summers off there are no summer
+      // terms at all (test "are not planned at all with summers off"). Removing it changes no plan; it is only a guard.
+      Math.max(lockCredits(shape, t), caps.overrides?.get(key(t)) ?? (t.season === "summer" ? caps.summer || 1 : caps.fallSpring))
     const termCaps = terms.map((t) => ({ term: t, credits: capOf(t) }))
     const id = JSON.stringify([shape, key(target), termCaps.map((c) => c.credits)])
     let plan = memo.get(id)
@@ -175,11 +186,13 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
         creditCap: caps.fallSpring,
         termCaps,
         summer: shape.summer,
+        ...(skipped.length && { lockedTerms: skipped }),
         locks: shape.locks,
         prefer: shape.prefer,
         ...(shape.programIds && { programIds: shape.programIds }),
       })
-      plan = recheckLocks(spreadHours(raw, shape.covered))
+      const chosen = { ...raw, terms: raw.terms.filter((t) => plans(shape, t.term) || t.courses.length > 0) }
+      plan = recheckLocks(spreadHours(chosen, shape.covered))
       memo.set(id, plan)
     }
     return plan
@@ -192,7 +205,7 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
    */
   const standingMemo = new Map<string, Set<string>>()
   function standing(shape: Shape): Set<string> {
-    const id = JSON.stringify([shape.summer, shape.prefer, shape.programIds])
+    const id = JSON.stringify([shape.summer, shape.summerTerms, shape.prefer, shape.programIds])
     let found = standingMemo.get(id)
     if (!found) {
       const targets = regularTargets(record)
@@ -260,7 +273,7 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const fits = fitsFor(shape)
     const front = run(shape, target, { fallSpring: shape.load, summer: summerSteps[summerSteps.length - 1] })
     if (!fits(front)) return null
-    const terms = termsTo(target, shape.summer)
+    const terms = termsTo(target, shape)
     const regular = terms.filter((t) => t.season !== "summer").length
     const summers = terms.length - regular
     for (const s of summerSteps) {
@@ -302,7 +315,10 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const balanced = balance(shape, goal, steps, smooth)
     const fixed = [...standing(shape)]
     if (balanced && fitsFor(shape)(balanced)) return { plan: asFitting(balanced), earliest: soonest, suggestions: null, standing: fixed }
-    const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[steps.length - 1] })
+    // Heavier summers didn't make it fit, so show the plan with the lightest ones (`steps[0]`: 6 credits, or
+    // 0 with summers off) rather than the heaviest, which only looked maxed out without helping. This changes
+    // what a saved plan shows only when it can't fit anyway; a plan that fits is returned above, unchanged.
+    const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[0] })
     return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest), standing: fixed }
   }
 

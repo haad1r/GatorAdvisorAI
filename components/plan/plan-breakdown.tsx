@@ -180,7 +180,7 @@ function RequirementRow({ requirement: r, onPutBack }: { requirement: BreakdownR
             <ul className="flex flex-col">
               {r.courses.map((c, i) => (
                 <li key={`${c.courseCode ?? c.label}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5 text-sm">
-                  <span className={cn(c.courseCode && "font-code font-semibold")}>{c.courseCode ? formatCourseCode(c.courseCode) : c.label}</span>
+                  <span className={cn(c.courseCode && "font-mono font-semibold")}>{c.courseCode ? formatCourseCode(c.courseCode) : c.label}</span>
                   <span className="text-muted-foreground">
                     {c.state === "done" ? `Done${c.term ? `, ${c.term}` : ""}` : c.state === "now" ? "Taking now" : `Planned for ${c.term}`}, {c.credits} cr
                   </span>

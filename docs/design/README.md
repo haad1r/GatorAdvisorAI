@@ -67,6 +67,7 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 | Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
 | Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
+| New plan | `/plan/new` | Programs with what each adds, pace (credits per term, start, graduation, summers), name; a summary with the total and Create plan |
 | Plan | `/plan` | Schedule view (choices, school-year rows, locks, problems) and Breakdown view (requirements as credit blocks, Gen Ed, Critical Tracking map, things to know, minor fit) |
 | Schedule | `/schedule`, `/schedule/build` | Week grid and list; builder with sections, meeting times, blocked times, compare and registration check |
 | Advisor | `/advisor` | Conversations, questions, engine answers with sources and notices |
@@ -116,6 +117,19 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 - Breakdown draws every credit as a block, grouped by course: done in ink (`--track-done`), taking now in orange, planned in a blue tint, and the gap as dashed red outlines, so "3 credits not planned" reads as three empty blocks. Each program opens with its credits in the hero size and one segmented bar; each requirement is a `<details>` row (status in words and an icon, then its courses and Put back for removed ones). Gen Ed is one list merged across programs. Requirements over 40 credits draw a slim bar instead of blocks.
 - Critical Tracking is a line of semesters: in a row on wide screens, where one stop opens below (the next deadline first, ringed in orange), and down the page on phones with every stop's details. Planned courses due by a milestone show as chips, red when planned after the deadline.
 - "Things to know" groups the checks in plain-language disclosures; problems start open, background starts closed.
+
+### New plan
+
+| Desktop | Phone |
+| --- | --- |
+| ![New plan, desktop](screens/plan-new-1280.png) | ![New plan, phone](screens/plan-new-375.png) |
+
+- "New plan" on the Plan page opens `/plan/new`; Duplicate in the tab menu still copies a plan. The first plan still builds itself from the defaults.
+- One card, three sections with plain headings (Programs, Pace, Name) and a line under each saying what it's for. Headings, not questions.
+- Programs start with the declared major, which can be removed. A type-to-filter box adds any major, minor or certificate (UF Online versions say so). Each row shows "+N credits": what it adds on top of the ones above it, so a shared course counts once. The arrow makes a program lead the plan.
+- Pace: the credits-per-term stepper, the start term (fixed: the next term), graduation ("As soon as possible" or a term, defaulting to the profile's), and one chip per summer up to graduation, all off to start.
+- The summary column (a bar above the tab bar on phones) carries the one bold moment: the credits left to take, with a bar split by what each program adds in the same colours as their dots. Under it, whether the plan fits by the graduation term, then Create plan.
+- The settings bar on the Plan page uses the same summer chips in place of the old switch.
 
 ### Schedule
 

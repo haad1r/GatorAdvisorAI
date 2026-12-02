@@ -174,6 +174,21 @@ export type PlanRequest = {
   removed?: string[]
   /** Programs this plan adds on top of the declared major (a second major or a minor), by id. At most 3. */
   programs?: string[]
+  /** This plan's own programs, primary first, in place of the declared major plus `programs`. At most 6. */
+  programIds?: string[]
+  /** The summers to plan ("Summer 2027"). Without it, `summer` means every summer. */
+  summerTerms?: string[]
+}
+
+/**
+ * Credits each chosen program adds on top of the ones before it; when all are known they add up to `total`.
+ * `adds` is null (and so is `total`) when the planner couldn't place every course even with years to spare:
+ * the number would be a floor, not an estimate, so it stays unknown. `blockers` counts problems the planner
+ * reported at that step (for example a Critical Tracking milestone already missed); with any, treat `adds` as approximate.
+ */
+export type PlanEstimate = {
+  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; adds: number | null; blockers: number }[]
+  total: number | null
 }
 
 /** One of the student's plans, for the tabs. */
@@ -220,13 +235,13 @@ export type PlanCourse = {
   options: { courseCode: string; title: string | null }[]
   /** Corequisites planned in the same term. */
   takeWith: string[]
-  /** Any course but one the student is registered for can be taken out of the plan. */
+  /** Any course can be taken out of the plan; for one the student is registered for, the plan changes, not the registration. */
   removable: boolean
   /** Courses the student removed that this one needs first, directly or through another planned course. */
   blockedBy: string[]
   /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
   requirement: string | null
-  /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
+  /** Already registered for this term. The plan can still move, swap or remove it; the registration itself changes in ONE.UF. */
   registered: boolean
   /** For credits to choose: the requirement they belong to, for "Choose a course". For a chosen course: the requirement it fills. */
   hoursFor: string | null
@@ -328,6 +343,8 @@ export type PlanView = {
   earlier: { credits: number; courses: number } | null
   /** Programs this plan adds on top of the major. */
   adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
+  /** Every program this plan covers, primary first; declared: the student's own major. */
+  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; declared: boolean }[]
   breakdown: PlanBreakdown
 }
 

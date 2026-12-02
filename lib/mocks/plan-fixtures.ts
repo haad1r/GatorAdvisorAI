@@ -3,6 +3,7 @@ import type {
   BreakdownRequirement,
   PlanBreakdown,
   PlanCheckItem,
+  PlanEstimate,
   PlanCourse,
   PlanMoveOption,
   PlanRequest,
@@ -138,11 +139,12 @@ const label = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`
 const seasonOf = (term: string) => term.split(" ")[0] as Season
 const sum = (xs: { credits: number }[]) => xs.reduce((n, x) => n + x.credits, 0)
 
-function termsTo(target: string, summer: boolean) {
+function termsTo(target: string, summer: boolean, summerTerms?: string[]) {
   const out: string[] = []
   for (const t of regularTerms("Spring 2027", 24)) {
     if (termIndex(t) > termIndex(target)) break
-    if (summer && t.startsWith("Fall")) out.push(`Summer ${t.split(" ")[1]}`)
+    const summerTerm = `Summer ${t.split(" ")[1]}`
+    if (summer && t.startsWith("Fall") && (!summerTerms || summerTerms.includes(summerTerm))) out.push(summerTerm)
     out.push(t)
   }
   return out
@@ -187,7 +189,7 @@ const sharedFor = (extra: MockCourse[]) => Math.min(HOURS.credits, extra.reduce(
 function attempt(request: PlanRequest, target: string, fallSpring: number, summerCap: number, extra: MockCourse[]): Attempt {
   const courses = coursesFor(request, extra)
   const pins = new Map([...REGISTERED, ...request.locks].map((l) => [l.courseCode, l.term]))
-  const termList = termsTo(target, request.summer)
+  const termList = termsTo(target, request.summer, request.summerTerms)
   const capOf = (t: string) => Math.max(sum(courses.filter((c) => pins.get(c.code) === t)), seasonOf(t) === "Summer" ? summerCap : fallSpring)
   const placed = new Map<string, string>()
   const credits = new Map(termList.map((t) => [t, 0]))
@@ -270,7 +272,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         unlocks: unlocks(c.code),
         options,
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
-        removable: !registered,
+        removable: true,
         blockedBy: blockedBy(request.removed ?? [], c.code),
         requirement: chosenFor.has(c.code) ? "Interdisciplinary electives" : c.fills || (pinned ? "Your pick" : null),
         registered,
@@ -409,6 +411,12 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     earlier: { credits: 9, courses: 2 },
     shared: extra.length ? { credits: sharedFor(extra), requirement: "Interdisciplinary electives", needsApproval: false } : null,
     breakdown: mockBreakdown(request, a, extra),
+    programs: (request.programIds ?? ["ugeng-cps_bscs", ...(request.programs ?? [])]).map((id) => ({
+      id,
+      name: programName(id),
+      kind: minorsFixture.programs.some((p) => p.id === id) ? ("minor" as const) : ("major" as const),
+      declared: id === "ugeng-cps_bscs",
+    })),
   }
 }
 
@@ -431,6 +439,21 @@ function planWith(request: PlanRequest, extra: MockCourse[] = []): PlanView {
   })
 }
 
+const programName = (id: string) => minorsFixture.programs.find((p) => p.id === id)?.name ?? programsFixture.programs.find((p) => p.id === id)?.name ?? id
+
+/** What each program adds on top of the ones before it: its own share, less a few credits shared with what came first. */
+export function mockEstimate(programIds: string[]): PlanEstimate {
+  const own = (id: string) => (id === "ugeng-cps_bscs" ? 76 : minorsFixture.programs.some((p) => p.id === id) ? 12 : 34)
+  const programs = programIds.map((id, i) => ({
+    id,
+    name: programName(id),
+    kind: minorsFixture.programs.some((p) => p.id === id) ? ("minor" as const) : ("major" as const),
+    adds: own(id) - (i ? 3 : 0),
+    blockers: 0,
+  }))
+  return { programs, total: programs.reduce((n, p) => n + (p.adds ?? 0), 0) }
+}
+
 export function mockPlan(request: PlanRequest): PlanView {
   return planWith(request)
 }
@@ -440,7 +463,7 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
   const where = new Map(now.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
   const from = where.get(courseCode)
   const last = request.targetMode === "earliest" ? regularTerms(now.targetTerm, 3)[2] : request.targetTerm
-  const options = termsTo(last, request.summer).map((term): PlanMoveOption => {
+  const options = termsTo(last, request.summer, request.summerTerms).map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.targetTerm, delayed: 0 }
     const moved = mockPlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] })
     const course = CORE.find((c) => c.code === courseCode)

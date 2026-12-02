@@ -50,11 +50,14 @@ test("fewer credits per term moves graduation later, and terms stay even", async
   for (const name of ["Spring 2027", "Fall 2027", "Spring 2028"]) expect(await creditsIn(page, name)).toBeLessThanOrEqual(12)
 })
 
-test("summer classes stay light, about 6 credits", async ({ page }) => {
-  await page.getByRole("switch", { name: /Take summer classes/ }).click()
+test("a summer you pick stays light, about 6 credits, and the others stay off", async ({ page }) => {
+  const summers = page.getByRole("group", { name: "Summers" })
+  await summers.getByRole("button", { name: "Summer 2027" }).click()
+  await expect(summers.getByRole("button", { name: "Summer 2027" })).toHaveAttribute("aria-pressed", "true")
   await expect(term(page, "Summer 2027")).toBeVisible()
   await expect(saved(page)).toBeVisible()
   expect(await creditsIn(page, "Summer 2027")).toBeLessThanOrEqual(6)
+  await expect(term(page, "Summer 2028")).toHaveCount(0)
 })
 
 test("moving a course says which terms work and what a move pushes back", async ({ page }) => {
@@ -80,6 +83,25 @@ test("a course with a choice can be swapped for another that fills the same requ
   await expect(saved(page)).toBeVisible()
   await expect(page.getByRole("link", { name: "ENC 2210" })).toBeVisible()
   await expect(page.getByRole("link", { name: "ENC 3246" })).toHaveCount(0)
+})
+
+test("a course you're registered for can be removed from the plan, which says to change it in ONE.UF", async ({ page }) => {
+  await courseMenu(page, "COT 3100", "Remove from plan", "Spring 2027")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByText(/You're still registered for it in Spring 2027: drop it in ONE.UF/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Import page" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "COT 3100" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Put it back" }).click()
+  await expect(saved(page)).toBeVisible()
+  await open(page, "Spring 2027")
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "COT 3100" })).toBeVisible()
+})
+
+test("a link to a plan that's been deleted opens the main plan instead of an error", async ({ page }) => {
+  await page.goto("/plan?plan=00000000-0000-4000-8000-000000000999")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await expect(page.getByText("Not found")).toHaveCount(0)
 })
 
 test("a course you add is checked first and can be removed", async ({ page }) => {

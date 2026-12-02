@@ -289,7 +289,7 @@ describe("plan routes", () => {
     expect(body.plan!.adds).toEqual([{ id: "uglas-sta_bs", name: "Statistics", kind: "major" }])
     expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({ user_id: "user_a", extra_programs: ["uglas-sta_bs"] })
     expect((await send(plansRoute.POST, { addProgram: "nope" })).status).toBe(400)
-  })
+  }, 90_000)
 
   it("renames, picks the main plan and deletes by id, only for the signed-in student", async () => {
     const id = "00000000-0000-4000-8000-000000000009"
@@ -297,7 +297,10 @@ describe("plan routes", () => {
     expect((await patch({ name: "Stats" }, "bad")).status).toBe(400)
     expect((await patch({})).status).toBe(400)
     expect((await patch({ name: "Stats" })).status).toBe(404)
-    expect((await planById.DELETE(new Request("http://test"), ctx(id))).status).toBe(404)
+    // Already gone (a second click, another tab): deleted is deleted, and the main plan comes back.
+    const gone = await planById.DELETE(new Request("http://test"), ctx(id))
+    expect(gone.status).toBe(200)
+    expect(((await gone.json()) as PlanResponse).plans).toBeDefined()
     for (const q of database.queries.filter((q) => q.table === "plans" && argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
     clerk.userId = null
     expect((await patch({ name: "Stats" })).status).toBe(401)

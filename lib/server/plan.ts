@@ -36,6 +36,8 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       // Plans saved before removing left a gap sent `avoid`.
       removed: [...new Set(b.removed ?? (b as { avoid?: string[] }).avoid ?? [])],
       programs: [...new Set(b.programs ?? [])],
+      ...(b.programIds && { programIds: [...b.programIds] }),
+      ...(b.summerTerms && { summerTerms: [...new Set(b.summerTerms)] }),
     },
   }
 }
@@ -45,6 +47,7 @@ const held = (record: AcademicRecord) => new Set([...record.attempts.map((a) => 
 export const shapeOf = (request: PlanRequest, programIds?: string[]): Shape => ({
   load: request.creditCap,
   summer: request.summer,
+  ...(request.summerTerms && { summerTerms: request.summerTerms }),
   locks: request.locks.map((l) => ({ course: l.courseCode, term: parseTermName(l.term) })),
   prefer: request.prefer ?? [],
   ...(programIds && { programIds }),
@@ -57,7 +60,9 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
     return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
   const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.removed ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
-  const added = request.programs ?? []
+  if ((request.programIds ?? []).some((id) => !Object.hasOwn(engine.catalog.programs, id)))
+    return fail("VALIDATION_ERROR", "Check your plan choices.", { programIds: ["One of the programs isn't in the catalog."] })
+  const added = request.programIds ? [] : (request.programs ?? [])
   if (added.some((id) => !Object.hasOwn(engine.catalog.programs, id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["One of the added programs isn't in the catalog."] })
   if (added.some((id) => record.programs.some((p) => p.programId === id)))
@@ -82,18 +87,25 @@ export const isArranged = (catalog: Catalog, id: string) => {
   return !!c && (c.creditsMin === 0 || ARRANGED.test(c.name))
 }
 
+/** Offered only in summers (UF term codes ending in 5): a plan that fills its summers first can't fit it, so it's a last resort. */
+export const summerOnly = (catalog: Catalog, id: string) => {
+  const offered = catalog.schedule.offeredTerms[id] ?? []
+  return offered.length > 0 && offered.every((code) => code.endsWith("5"))
+}
+
 const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
   !node ? [] : node.type === "and" || node.type === "or" ? node.items.flatMap(leavesOf) : node.type === "course" ? [node.course_id] : []
 
 /**
- * For each requirement whose list includes arranged courses, every regular
- * option first, so the planner only falls back on an arranged one when nothing
- * else fills it. Regular options are ordered the way the planner would roughly
+ * For each requirement whose list includes arranged or summer-only courses,
+ * every regular option first, so the planner only falls back on one of those
+ * when nothing else fills it (FRE 1180, summers only, would otherwise make 8
+ * credits of foreign language exactly with FRE 1130). Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
 export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
   const has = held(record)
-  const last = (id: string) => isArranged(catalog, id)
+  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id)
   const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
@@ -259,7 +271,9 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
   const programs = programIds ?? record.programs.map((p) => p.programId)
   const own = shapeOf(request, programIds)
   const mine = new Set(own.locks.map((l) => toCourseId(l.course)))
-  const registered = registeredLocks(leftOut, catalog).filter((l) => !mine.has(l.course))
+  // A registration the student took out of this plan isn't pinned; their saved courses keep it.
+  const dropped = new Set((request.removed ?? []).map(toCourseId))
+  const registered = registeredLocks(leftOut, catalog).filter((l) => !mine.has(l.course) && !dropped.has(l.course))
   const base = { ...own, locks: [...own.locks, ...registered] }
   const prefer = [...base.prefer, ...regularFirst(record, catalog, programs)]
   // Courses the student chose for credits described in words take those credits' place.
@@ -358,13 +372,17 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   if (refused) return { response: refused }
   const engine = getEngine()
   // A plan that adds a second major or minor is built on a copy of the record with it declared.
-  const added = (request.programs ?? []).filter((id) => engine.catalog.programs[id])
-  if (added.length)
+  // A plan set up with its own programs uses those, even without the declared major.
+  const declared = record.programs[0]?.programId
+  const own = request.programIds?.filter((id) => engine.catalog.programs[id])
+  const added = own ? own.filter((id) => id !== declared) : (request.programs ?? []).filter((id) => engine.catalog.programs[id])
+  if (own?.length) record = { ...structuredClone(record), programs: own.map((programId) => ({ programId })), recordVersion: `${record.recordVersion}+plan` }
+  else if (added.length)
     record = { ...structuredClone(record), programs: [...structuredClone(record.programs), ...added.map((programId) => ({ programId }))], recordVersion: `${record.recordVersion}+plan` }
   try {
     const computed = computePlan(record, request, createBalancer(engine, record), inputs)
     const { shared, held: takenFor, pinned, registered } = computed
-    const { plan, removedFrom } = withoutRemoved(computed.result.plan, request.removed ?? [], registered)
+    const { plan, removedFrom } = withoutRemoved(computed.result.plan, request.removed ?? [])
     const result = { ...computed.result, plan }
     const history = new CourseHistory(record, engine.catalog)
     const view = toPlanView(result.plan, engine.validatePlan(record, result.plan), engine.catalog, {
@@ -384,6 +402,12 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
       ...timeline(record, engine.catalog),
     })
     view.adds = added.map((id) => ({ id, name: engine.catalog.programs[id].name.split(" — ")[0], kind: engine.catalog.programs[id].kind }))
+    view.programs = record.programs.map(({ programId: id }) => ({
+      id,
+      name: engine.catalog.programs[id]?.name ?? id,
+      kind: engine.catalog.programs[id]?.kind ?? "major",
+      declared: id === declared,
+    }))
     view.breakdown = planBreakdown({
       plan: result.plan,
       view,
@@ -467,6 +491,8 @@ type SavedRow = {
   target_mode: "earliest" | "chosen"
   prefer: string[]
   avoid: string[]
+  program_ids: string[] | null
+  summer_terms: string[] | null
   record_version: number
   version: number
   updated_at: string
@@ -475,13 +501,19 @@ type CourseRow = { id: string; term: string; course_code: string; locked: boolea
 /** A pinned course chosen for credits described in words saves which requirement in `reason`. */
 const FILLS = "fills:"
 export const MAX_PLANS = 5
-const PLAN_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
+const LEGACY_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
+const PLAN_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+/** Postgres "undefined_column": the database hasn't had migration 20261202090000_plan_programs_summers.sql yet. */
+const NO_COLUMN = "42703"
 
 /** One plan with its courses: the one asked for, else the main one, else the newest. */
 async function savedPlan(userId: string, planId?: string) {
-  const all = await db().from("plans").select(PLAN_COLUMNS).eq("user_id", userId).order("created_at", { ascending: true })
+  const read = (columns: string) => db().from("plans").select(columns).eq("user_id", userId).order("created_at", { ascending: true })
+  let all = await read(PLAN_COLUMNS)
+  // Deploying before the migration must not take every plan read down: read the columns that exist. Saving a plan that sets its own programs or summers still needs the migration.
+  if (all.error?.code === NO_COLUMN) all = await read(LEGACY_COLUMNS)
   if (all.error) return { error: all.error }
-  const rows = (all.data ?? []) as SavedRow[]
+  const rows = (all.data ?? []) as unknown as SavedRow[]
   const row = planId ? rows.find((r) => r.id === planId) : (rows.find((r) => r.is_primary) ?? rows.at(-1))
   if (planId && !row) return { missing: true as const }
   if (!row) return { saved: null, rows }
@@ -492,7 +524,12 @@ async function savedPlan(userId: string, planId?: string) {
 
 function tabsOf(rows: SavedRow[]): PlanResponse["plans"] {
   const { catalog } = getEngine()
-  return rows.map((r) => ({ id: r.id, name: r.name, primary: r.is_primary, adds: (r.extra_programs ?? []).map((id) => catalog.programs[id]?.name.split(" — ")[0] ?? id) }))
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    primary: r.is_primary,
+    adds: (r.program_ids?.slice(1) ?? r.extra_programs ?? []).map((id) => catalog.programs[id]?.name.split(" — ")[0] ?? id),
+  }))
 }
 
 const keysOf = (courses: { term: string; code: string }[]) => courses.map((c) => `${c.term}|${c.code}`).sort().join()
@@ -541,6 +578,8 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     prefer: row.prefer ?? [],
     removed: row.avoid ?? [],
     programs: row.extra_programs ?? [],
+    ...(row.program_ids && { programIds: row.program_ids }),
+    ...(row.summer_terms && { summerTerms: row.summer_terms }),
   }
   const built = buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built
@@ -624,7 +663,9 @@ export async function savePlan(
     target_mode: request.targetMode ?? "chosen",
     prefer: request.prefer ?? [],
     avoid: request.removed ?? [],
-    extra_programs: request.programs ?? [],
+    extra_programs: request.programIds ? [] : (request.programs ?? []),
+    program_ids: request.programIds ?? null,
+    summer_terms: request.summerTerms ?? null,
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.
@@ -664,14 +705,23 @@ export async function savePlan(
  * A new plan, copied from another (the main one by default), optionally adding
  * a program on top of the major: "CS + Statistics" from the fit check.
  */
-export async function createPlan(userId: string, { name, copyFrom, addProgram }: { name?: string; copyFrom?: string; addProgram?: string }): Promise<{ planId: string } | Response> {
+export async function createPlan(
+  userId: string,
+  { name, copyFrom, addProgram, request: chosen }: { name?: string; copyFrom?: string; addProgram?: string; request?: PlanRequest }
+): Promise<{ planId: string } | Response> {
+  // Set up from "New plan": the student's own choices, saved as they are. They aren't merged with a copy, so naming a source too is refused rather than ignored.
+  if (chosen && (copyFrom || addProgram))
+    return fail("VALIDATION_ERROR", "Send either the plan's choices or a plan to copy, not both.", { request: ["Send either the plan's choices or a plan to copy, not both."] })
+  if (chosen) return savePlan(userId, 0, chosen, { create: { name: name?.trim().slice(0, 60) || "New plan" } })
   const source = await planResponse(userId, copyFrom)
   if ("response" in source) return source.response
   const base = source.data.saved?.request ?? source.data.defaults
   const { catalog } = getEngine()
   if (addProgram && !Object.hasOwn(catalog.programs, addProgram)) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
-  const programs = [...new Set([...(base.programs ?? []), ...(addProgram ? [addProgram] : [])])]
-  const request: PlanRequest = { ...base, programs }
+  const add = addProgram ? [addProgram] : []
+  const request: PlanRequest = base.programIds
+    ? { ...base, programIds: [...new Set([...base.programIds, ...add])] }
+    : { ...base, programs: [...new Set([...(base.programs ?? []), ...add])] }
   const short = (id: string) => catalog.programs[id].name.split(" — ")[0]
   const student = await studentRecord(userId)
   const major = "response" in student ? null : student.record.programs[0]?.programId

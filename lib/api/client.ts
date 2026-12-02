@@ -16,6 +16,7 @@ import type {
   ImportDocument,
   ImportPreview,
   PlanMoveOption,
+  PlanEstimate,
   PlanRequest,
   PlanResponse,
   PlanView,
@@ -80,7 +81,9 @@ export function createApiClient(transport: Transport) {
     savePlan: (version: number, request: PlanRequest, id?: string) =>
       call<PlanResponse>({ method: "PUT", path: "/api/plan", body: { version, ...request, ...(id && { id }) } }),
     /** A new plan, copied from the main one (or `copyFrom`), optionally adding a program on top of the major. */
-    createPlan: (body: { name?: string; copyFrom?: string; addProgram?: string }) => call<PlanResponse>({ method: "POST", path: "/api/plans", body }),
+    createPlan: (body: { name?: string; copyFrom?: string; addProgram?: string; request?: PlanRequest }) => call<PlanResponse>({ method: "POST", path: "/api/plans", body }),
+    /** Credits each program adds on top of the ones before it, for the New plan page. */
+    estimatePlan: (programIds: string[]) => call<PlanEstimate>({ method: "POST", path: "/api/plan/estimate", body: { programIds } }),
     /** Rename a plan, or make it the main one. */
     updatePlan: (id: string, body: { name?: string; primary?: true }) =>
       call<PlanResponse>({ method: "PATCH", path: `/api/plans/${encodeURIComponent(id)}`, body }),

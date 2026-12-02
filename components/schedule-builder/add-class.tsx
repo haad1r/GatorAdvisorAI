@@ -65,7 +65,7 @@ export function AddClass({
                 <li key={p.courseCode}>
                   <Button variant="outline" className="h-10" disabled={pending} onClick={() => open(p.courseCode.toLowerCase())}>
                     {added && <CheckIcon aria-hidden="true" />}
-                    <span className="font-code font-semibold">{formatCourseCode(p.courseCode)}</span>
+                    <span className="font-mono font-semibold">{formatCourseCode(p.courseCode)}</span>
                     {added && <span className="text-muted-foreground">in this schedule</span>}
                     {!added && p.title && <span className="sr-only"> {p.title}</span>}
                   </Button>

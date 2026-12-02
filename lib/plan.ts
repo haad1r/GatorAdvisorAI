@@ -9,6 +9,8 @@ export const MAX_CREDIT_CAP = 18
 export const MAX_LOCKS = 60
 export const MAX_PREFER = 60
 export const MAX_REMOVED = 60
+/** Programs one plan can cover: majors, minors and certificates together. */
+export const MAX_PLAN_PROGRAMS = 6
 
 const ORDER: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 }
 
@@ -46,6 +48,15 @@ export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined):
   const programs = r?.programs
   if (programs !== undefined && (!Array.isArray(programs) || programs.length > 3 || programs.some((id) => typeof id !== "string" || !/^[a-z0-9_-]+$/.test(id))))
     add("programs", "Choose up to 3 programs to add.")
+  const programIds = r?.programIds
+  if (
+    programIds !== undefined &&
+    (!Array.isArray(programIds) || programIds.length < 1 || programIds.length > MAX_PLAN_PROGRAMS || new Set(programIds).size !== programIds.length || programIds.some((id) => typeof id !== "string" || !/^[a-z0-9_-]+$/.test(id)))
+  )
+    add("programIds", `Choose 1 to ${MAX_PLAN_PROGRAMS} programs, each once.`)
+  const summerTerms = r?.summerTerms
+  if (summerTerms !== undefined && (!Array.isArray(summerTerms) || summerTerms.length > 12 || summerTerms.some((t) => typeof t !== "string" || !/^Summer \d{4}$/.test(t))))
+    add("summerTerms", "Choose summers like Summer 2027.")
   const removed = r?.removed ?? (r as { avoid?: unknown } | undefined)?.avoid
   if (removed !== undefined && (!Array.isArray(removed) || removed.length > MAX_REMOVED || removed.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
     add("removed", "Removed courses need a course code.")

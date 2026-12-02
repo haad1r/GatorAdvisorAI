@@ -35,7 +35,7 @@ import {
 import { auditFixture, trackingFixture } from "./audit-fixtures"
 import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
-import { minorsFixture, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
+import { minorsFixture, mockEstimate, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
@@ -159,7 +159,8 @@ export const routes: Record<string, Handler> = {
 
   "GET /api/profile": () => ok(store.profile),
 
-  "GET /api/programs": (_body, query) => ok(query.get("kind") === "minor" ? minorsFixture : programsFixture),
+  "GET /api/programs": (_body, query) =>
+    ok(query.get("kind") === "minor" ? minorsFixture : query.get("kind") === "certificate" ? { catalogYears: programsFixture.catalogYears, programs: [] } : programsFixture),
 
   "PUT /api/profile": (body) => {
     const profile = body as Profile
@@ -263,7 +264,17 @@ export const routes: Record<string, Handler> = {
     return ok({ question, answer })
   },
 
-  "GET /api/plan": (_body, query) => ok(mockPlanResponse(query.get("id"))),
+  "GET /api/plan": (_body, query) => {
+    const id = query.get("id")
+    // As the real API: a plan id that's gone is not found, never silently the main plan.
+    if (id && !store.plans.some((p) => p.id === id)) return fail({ code: "NOT_FOUND", message: "That plan doesn't exist anymore." })
+    return ok(mockPlanResponse(id))
+  },
+  "POST /api/plan/estimate": (body) => {
+    const ids = (body as { programIds?: string[] } | null)?.programIds ?? []
+    if (!ids.length || ids.length > 6) return invalid({ programIds: ["Choose 1 to 6 programs."] })
+    return ok(mockEstimate(ids))
+  },
 
   "POST /api/plan/generate": (body) => {
     const errors = validatePlanRequest(body as PlanRequest)
@@ -290,8 +301,15 @@ export const routes: Record<string, Handler> = {
   },
 
   "POST /api/plans": (body) => {
-    const { name, copyFrom, addProgram } = (body ?? {}) as { name?: string; copyFrom?: string; addProgram?: string }
+    const { name, copyFrom, addProgram, request } = (body ?? {}) as { name?: string; copyFrom?: string; addProgram?: string; request?: PlanRequest }
     if (store.plans.length >= 5) return fail({ code: "VALIDATION_ERROR", message: "You can keep up to 5 plans. Delete one first." })
+    if (request) {
+      const errors = validatePlanRequest(request)
+      if (hasErrors(errors)) return invalid(errors)
+      const plan: MockPlan = { id: mockPlanId(), name: name?.trim() || "New plan", primary: store.plans.length === 0, version: 1, request: structuredClone(request) }
+      store.plans.push(plan)
+      return ok(mockPlanResponse(plan.id))
+    }
     const source = store.plans.find((p) => p.id === copyFrom) ?? mainPlan()
     const base = source?.request ?? planDefaults
     const programs = [...new Set([...(base.programs ?? []), ...(addProgram ? [addProgram] : [])])]

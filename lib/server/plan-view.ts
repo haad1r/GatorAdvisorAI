@@ -232,7 +232,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
           takeWith: c.courseId
             ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
             : [],
-          removable: !!c.courseId && !registered,
+          removable: !!c.courseId,
           blockedBy: c.courseId ? [...(blocked.get(c.courseId) ?? [])].map(code) : [],
           requirement: (forHours && groupName(catalog, forHours)) ?? requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
           registered,
@@ -267,6 +267,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     shared: context.shared ?? null,
     history: context.history ?? [],
     adds: [],
+    programs: [],
     earlier: context.earlier ?? null,
     breakdown: { programs: [], genEd: [], tracking: [], removedElsewhere: [] },
   }

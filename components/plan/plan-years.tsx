@@ -19,7 +19,7 @@ export type CourseActions = {
   onDetails: (course: PlanCourse, term: string) => void
   onUnpin: (courseCode: string) => void
   /** The course comes out of the plan and nothing replaces it. */
-  onRemove: (course: PlanCourse) => void
+  onRemove: (course: PlanCourse, term: string) => void
 }
 
 /** Courses at least this many later courses depend on get a note: moving them moves a lot. */
@@ -120,7 +120,7 @@ function HistoryColumn({ term }: { term: PlanHistoryTerm }) {
           <li key={c.courseCode} className="flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="flex items-baseline gap-2">
-                <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-code text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
+                <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-mono text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
                   {formatCourseCode(c.courseCode)}
                 </Link>
                 <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
@@ -244,7 +244,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
   const link = (
     <Link
       href={`/courses/${c.courseCode.toLowerCase()}`}
-      className={cn("font-code text-sm font-semibold underline-offset-4 hover:underline", blocked ? "text-destructive" : "text-brand-blue")}
+      className={cn("font-mono text-sm font-semibold underline-offset-4 hover:underline", blocked ? "text-destructive" : "text-brand-blue")}
       aria-describedby={blocked ? `${c.courseCode}-${term.replace(" ", "-")}-blocked` : undefined}
     >
       {code}
@@ -284,10 +284,10 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
             <EllipsisIcon aria-hidden="true" />
           </MenuTrigger>
           <MenuContent>
-            {!c.registered && <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>}
-            {c.options.length > 0 && !c.registered && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
+            <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
+            {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
             {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
-            {c.removable && <MenuItem onClick={() => actions.onRemove(c)}>Remove from plan</MenuItem>}
+            {c.removable && <MenuItem onClick={() => actions.onRemove(c, term)}>Remove from plan</MenuItem>}
             <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
           </MenuContent>
         </Menu>

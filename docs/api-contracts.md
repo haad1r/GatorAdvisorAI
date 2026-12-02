@@ -710,7 +710,7 @@ The engine's planner fills each term up to its cap before the next, which front-
 A student can keep up to 5 plans. One is the main plan (`plans[].primary`), which the dashboard and `POST /api/plan/add` use. A plan can add up to 3 programs on top of the major (`programs`, e.g. `["uglas-sta_bs"]`); it's planned on a copy of the record with them declared, and `plan.adds` names them.
 
 - `GET /api/plan?id=<plan id>` opens one plan (the main one without `id`). `PUT /api/plan` takes `id` to save into that plan.
-- `POST /api/plans` `{ name?, copyFrom?, addProgram? }` makes a new plan from the main one (or `copyFrom`), optionally adding a program; 201 with the new plan as `GET /api/plan?id=` returns it.
+- `POST /api/plans` `{ name?, request? }` saves the choices from the New plan page (`/plan/new`) as a new plan. `{ name?, copyFrom?, addProgram? }` instead copies the main plan (or `copyFrom`), optionally adding a program (Duplicate, and the minor fit card). 201 with the new plan as `GET /api/plan?id=` returns it. `/plan?plan=<id>` opens that plan's tab.
 - `PATCH /api/plans/:id` `{ name?, primary?: true }` renames a plan or makes it the main one. `DELETE /api/plans/:id` deletes one (not the last; a deleted main plan hands the role to the oldest left). Both return a plan as `GET /api/plan` does.
 
 Every plan response also carries `plans` (the tabs: `id`, `name`, `primary`, `adds`), and `saved` carries the plan's `id` and `name`. The plan view carries `history` (terms from the first UF term through the current one, with grades) and `earlier` (credit from before it).
@@ -745,7 +745,7 @@ Response:
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way):
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way. `programIds` (optional, 1 to 6): the plan's own programs, primary first, in place of the declared major plus `programs`; it may leave the declared major out. `summerTerms` (optional): the summers to plan, such as `["Summer 2027"]`; without it, `summer: true` means every summer. The list is exactly the student's pick: if the plan's graduation term later moves out, summers after the ones listed stay unplanned until picked, they are not added for the student):
 
 ```json
 {
@@ -845,6 +845,8 @@ Per course: `unlocks` is how many later planned courses need it first; `options`
 
 `shared` (null unless a second program fills hours the major describes in words): `{ "credits": 12, "requirement": "Interdisciplinary Electives", "needsApproval": false }`.
 
+`programs` lists every program the plan covers, primary first, each with `declared: true` when it's the student's own major (a plan from New plan may leave it out). `adds` is the same list without the declared major.
+
 `breakdown` is the plan by requirement, for the Breakdown view:
 
 ```json
@@ -904,6 +906,27 @@ Request:
 ```
 
 Response: same shape as GET /api/plan. With `targetMode: "earliest"` the saved `target_graduation` is the term the plan worked out.
+
+### POST /api/plan/estimate
+
+For the New plan page: the credits each program adds on top of the ones before it, in the order sent. Saves nothing. Body `{ "programIds": ["ugeng-cps_bscs", "uglas-mat_umn"] }` (1 to 6 catalog ids).
+Errors: 401, 400 (none, too many, or not in the catalog), 404 (no profile), 429 (over 30 calls a minute for one student), 500.
+
+```json
+{
+  "programs": [
+    { "id": "ugeng-cps_bscs", "name": "Computer Science", "kind": "major", "adds": 76, "blockers": 0 },
+    { "id": "uglas-mat_umn", "name": "Mathematics", "kind": "minor", "adds": 9, "blockers": 0 }
+  ],
+  "total": 85
+}
+```
+
+The planner runs once per prefix of the list (8 years ahead, no credit limit that matters), so a course two programs share counts once and prerequisites still needed are included; `adds` is the difference each program makes, as it comes out (it can be below zero when a program changes which options the planner picks for the others), and they add up to `total` exactly. It's an estimate: hours a minor's courses fill in the major are only shared once the plan is built, and the same list can total a few credits differently in another order.
+
+Unknown stays unknown: when the planner can't place every course at a step (it leaves courses or requirement slots unplaced even with 8 years), its planned total is only a floor, so that program's `adds` and every later program's are `null`, and `total` is `null` when the last step is unfinished. `blockers` is how many problems the planner reported at that step (a Critical Tracking milestone already missed, for example); with any, show `adds` as approximate.
+
+The planner is the cost, so the answer is cached per student, record version and program list for 60 seconds, and a student gets 30 calls a minute (429 `QUOTA_EXCEEDED` after). Both are per server instance, in memory (`lib/server/rate-limit.ts`): they stop a loop or a stuck client, not a determined attacker.
 
 ### POST /api/plan/move
 
