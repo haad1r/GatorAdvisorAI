@@ -174,6 +174,16 @@ export type PlanRequest = {
   removed?: string[]
   /** Programs this plan adds on top of the declared major (a second major or a minor), by id. At most 3. */
   programs?: string[]
+  /** This plan's own programs, primary first, in place of the declared major plus `programs`. At most 6. */
+  programIds?: string[]
+  /** The summers to plan ("Summer 2027"). Without it, `summer` means every summer. */
+  summerTerms?: string[]
+}
+
+/** Credits each chosen program adds on top of the ones before it; they add up to `total`. */
+export type PlanEstimate = {
+  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; adds: number }[]
+  total: number
 }
 
 /** One of the student's plans, for the tabs. */
@@ -328,6 +338,8 @@ export type PlanView = {
   earlier: { credits: number; courses: number } | null
   /** Programs this plan adds on top of the major. */
   adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
+  /** Every program this plan covers, primary first; declared: the student's own major. */
+  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; declared: boolean }[]
   breakdown: PlanBreakdown
 }
 

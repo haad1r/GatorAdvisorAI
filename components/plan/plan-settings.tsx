@@ -4,7 +4,7 @@ import { MinusIcon, PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
-import { Switch } from "@/components/ui/switch"
+import { SummerChips, summersBetween } from "@/components/plan/summer-chips"
 import type { PlanRequest, PlanView } from "@/lib/api/types"
 import { MAX_CREDIT_CAP, MIN_CREDIT_CAP, termIndex } from "@/lib/plan"
 
@@ -29,6 +29,10 @@ export function PlanSettings({
   const earliest = request.targetMode === "earliest"
   const terms = termOptions.includes(request.targetTerm) ? termOptions : [...termOptions, request.targetTerm].sort((a, b) => termIndex(a) - termIndex(b))
   const setLoad = (n: number) => onChange({ ...request, creditCap: n }, `Up to ${n} credits a term.`)
+  // The summers up to graduation; for "as soon as possible", up to the term the plan worked out.
+  const summers = summersBetween(termOptions[0] ?? request.targetTerm, earliest ? (plan?.targetTerm ?? request.targetTerm) : request.targetTerm)
+  // A plan saved before summers could be picked one by one had them all on.
+  const chosen = request.summerTerms ?? (request.summer ? summers : [])
 
   return (
     <section aria-labelledby="plan-settings" className="flex flex-col gap-4 border-y border-border py-5">
@@ -60,15 +64,19 @@ export function PlanSettings({
           <span id="plan-summer-label" className="text-sm font-medium">
             Summers
           </span>
-          <label className="flex min-h-10 items-center gap-2.5 text-sm">
-            <Switch
-              checked={request.summer}
-              aria-labelledby="plan-summer-label plan-summer-text"
-              onCheckedChange={(on) => onChange({ ...request, summer: on }, on ? "Summer classes added." : "Summer classes removed.")}
-            />
-            <span id="plan-summer-text">Take summer classes</span>
-          </label>
-          <p className="max-w-56 text-xs text-muted-foreground">Summers get about 6 credits, filled after fall and spring.</p>
+          <SummerChips
+            summers={summers}
+            chosen={chosen}
+            labelledBy="plan-summer-label"
+            describedBy="plan-summer-note"
+            onToggle={(summer, on) => {
+              const next = on ? [...chosen, summer].sort((a, b) => termIndex(a) - termIndex(b)) : chosen.filter((x) => x !== summer)
+              onChange({ ...request, summer: next.length > 0, summerTerms: next }, on ? `Classes in ${summer}.` : `No classes in ${summer}.`)
+            }}
+          />
+          <p id="plan-summer-note" className="max-w-64 text-xs text-muted-foreground">
+            About 6 credits in each summer you pick, filled after fall and spring.
+          </p>
         </div>
 
         <div className="flex flex-col gap-1.5 sm:max-w-64">

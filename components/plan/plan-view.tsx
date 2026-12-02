@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -29,7 +30,15 @@ const SAVE_DELAY_MS = 400
 export function PlanView() {
   const api = useApi()
   // Which tab is open; undefined is the main plan. A response from creating or changing plans is shown as is.
-  const [open, setOpen] = React.useState<{ id?: string; data?: PlanResponse; nonce: number }>({ nonce: 0 })
+  // "/plan?plan=<id>" (from New plan) opens that tab; the address then goes back to plain /plan.
+  const asked = useSearchParams().get("plan") ?? undefined
+  const [open, setOpen] = React.useState<{ id?: string; data?: PlanResponse; nonce: number }>(() => ({ id: asked, nonce: 0 }))
+  React.useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("plan")) return
+    url.searchParams.delete("plan")
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+  }, [])
   const fetcher = React.useCallback(
     () => (open.data ? Promise.resolve({ ok: true as const, data: open.data }) : api.getPlan(open.id)),
     [api, open]
@@ -45,6 +54,7 @@ export function PlanView() {
   }
   return <Planner key={`${state.data.saved?.id ?? "new"}-${open.nonce}`} initial={state.data} onReload={retry} onShow={show} />
 }
+
 
 export type SaveStatus = "saving" | "saved" | "failed"
 type View = "schedule" | "breakdown"
@@ -188,7 +198,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       if (pending()) return setAnnounce("Wait for your plan to save, then try again.")
       onShow(id)
     },
-    onNew: () => tabAction(() => api.createPlan({ copyFrom: planId.current }), "New plan made from this one."),
+    onDuplicate: () => tabAction(() => api.createPlan({ copyFrom: planId.current }), "A copy of this plan is open."),
     onRename: (id, name) => tabAction(() => api.updatePlan(id, { name }), `Plan renamed to ${name}.`),
     onMakeMain: (id) => tabAction(() => api.updatePlan(id, { primary: true }), "This is now your main plan."),
     onDelete: (id) => tabAction(() => api.deletePlan(id), "Plan deleted."),

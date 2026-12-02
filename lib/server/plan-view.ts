@@ -267,6 +267,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     shared: context.shared ?? null,
     history: context.history ?? [],
     adds: [],
+    programs: [],
     earlier: context.earlier ?? null,
     breakdown: { programs: [], genEd: [], tracking: [], removedElsewhere: [] },
   }

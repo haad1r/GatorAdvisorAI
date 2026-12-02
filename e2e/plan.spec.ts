@@ -50,11 +50,14 @@ test("fewer credits per term moves graduation later, and terms stay even", async
   for (const name of ["Spring 2027", "Fall 2027", "Spring 2028"]) expect(await creditsIn(page, name)).toBeLessThanOrEqual(12)
 })
 
-test("summer classes stay light, about 6 credits", async ({ page }) => {
-  await page.getByRole("switch", { name: /Take summer classes/ }).click()
+test("a summer you pick stays light, about 6 credits, and the others stay off", async ({ page }) => {
+  const summers = page.getByRole("group", { name: "Summers" })
+  await summers.getByRole("button", { name: "Summer 2027" }).click()
+  await expect(summers.getByRole("button", { name: "Summer 2027" })).toHaveAttribute("aria-pressed", "true")
   await expect(term(page, "Summer 2027")).toBeVisible()
   await expect(saved(page)).toBeVisible()
   expect(await creditsIn(page, "Summer 2027")).toBeLessThanOrEqual(6)
+  await expect(term(page, "Summer 2028")).toHaveCount(0)
 })
 
 test("moving a course says which terms work and what a move pushes back", async ({ page }) => {

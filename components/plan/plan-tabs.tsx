@@ -1,18 +1,23 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { EllipsisIcon, PlusIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
 import type { PlanTab } from "@/lib/api/types"
 
+/** As lib/server/plan.ts allows. */
+export const MAX_PLANS = 5
+
 export type TabActions = {
   onOpen: (id: string) => void
-  onNew: () => void
+  /** A copy of the open plan, as a new tab. */
+  onDuplicate: () => void
   onRename: (id: string, name: string) => void
   onMakeMain: (id: string) => void
   onDelete: (id: string) => void
@@ -73,6 +78,7 @@ export function PlanTabs({ plans, active, busy, actions }: { plans: PlanTab[]; a
           </MenuTrigger>
           <MenuContent align="start">
             <MenuItem onClick={() => setRenaming(current)}>Rename…</MenuItem>
+            {plans.length < MAX_PLANS && <MenuItem onClick={actions.onDuplicate}>Duplicate this plan</MenuItem>}
             {!current.primary && <MenuItem onClick={() => actions.onMakeMain(current.id)}>Make this my main plan</MenuItem>}
             {plans.length > 1 && (
               <MenuItem className="text-destructive" onClick={() => actions.onDelete(current.id)}>
@@ -82,10 +88,17 @@ export function PlanTabs({ plans, active, busy, actions }: { plans: PlanTab[]; a
           </MenuContent>
         </Menu>
       )}
-      <Button variant="ghost" className="mb-0.5 ml-auto h-10 text-muted-foreground" disabled={busy || plans.length >= 5} onClick={actions.onNew}>
-        <PlusIcon aria-hidden="true" />
-        New plan
-      </Button>
+      {plans.length < MAX_PLANS && !busy ? (
+        <Link href="/plan/new" className={cn(buttonVariants({ variant: "ghost" }), "mb-0.5 ml-auto h-10 text-muted-foreground")}>
+          <PlusIcon aria-hidden="true" />
+          New plan
+        </Link>
+      ) : (
+        <Button variant="ghost" className="mb-0.5 ml-auto h-10 text-muted-foreground" disabled>
+          <PlusIcon aria-hidden="true" />
+          New plan
+        </Button>
+      )}
       {renaming && (
         <RenameDialog
           plan={renaming}

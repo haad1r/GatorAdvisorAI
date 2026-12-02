@@ -57,7 +57,23 @@ export function PlanSummary({
         </p>
       </div>
 
-      {plan.adds.length > 0 && (
+      {request.programIds ? (
+        <p className="max-w-[70ch] text-sm">
+          This plan covers{" "}
+          {plan.programs.map((p, i) => (
+            <React.Fragment key={p.id}>
+              {i > 0 && (i === plan.programs.length - 1 ? " and " : ", ")}
+              <strong className="font-semibold">
+                {p.name} ({p.kind})
+              </strong>
+            </React.Fragment>
+          ))}
+          .
+          {!plan.programs.some((p) => p.declared) && (
+            <span className="text-muted-foreground"> It leaves out your declared major; your audit and dashboard still follow your profile.</span>
+          )}
+        </p>
+      ) : plan.adds.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
           <span>
             This plan adds{" "}
