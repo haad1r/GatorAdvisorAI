@@ -16,7 +16,7 @@ export async function courseEligibility(
 ): Promise<{ body: CourseEligibility; sources: SourceReference[]; recordVersion: string } | { response: Response }> {
   const engine = getEngine()
   const id = courseId.toLowerCase().replace(/\s+/g, "")
-  if (!engine.catalog.courses[id]) return { response: fail("NOT_FOUND", `No course "${id}" in the catalog.`) }
+  if (!Object.hasOwn(engine.catalog.courses, id)) return { response: fail("NOT_FOUND", `No course "${id}" in the catalog.`) }
 
   const loaded = await loadRecordInput(userId)
   if ("response" in loaded) return loaded

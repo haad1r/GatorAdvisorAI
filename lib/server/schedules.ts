@@ -138,8 +138,8 @@ export function toRpcSections(save: ScheduleSave) {
     meetings: s.meetings.map((m) => ({
       kind: m.kind,
       day: m.kind === "exam" ? (m.start && m.examDate ? weekdayOf(m.examDate) : null) : m.day,
-      start_time: m.start,
-      end_time: m.end,
+      start_time: m.start || null,
+      end_time: m.end || null,
       exam_date: m.kind === "exam" ? m.examDate : null,
       location: m.location?.trim() || null,
       online: m.online,
