@@ -4,9 +4,11 @@ import { createAcademicEngine } from ".."
 import { loadCatalog } from "../catalog/load"
 import { recommendSynthetic } from "./synthetic-pipeline"
 
+// Loaded once at collection, outside any test timeout (1 to 2 s alone, several times that in a busy full run).
+const catalog = loadCatalog("data")
+
 describe("local synthetic recommendation pipeline", () => {
   it("filters using the engine, retains evidence, suppresses dismissals and avoids duplicate courses", () => {
-    const catalog = loadCatalog("data")
     const engine = createAcademicEngine(catalog)
     const record = JSON.parse(readFileSync("lib/engines/examples/record.json", "utf8"))
     const term = { season: "spring" as const, year: 2027 }
@@ -26,7 +28,7 @@ describe("local synthetic recommendation pipeline", () => {
     expect(result.versions).toEqual(engine.filterCandidates(record, [kept], term).versions)
   }, 20000)
   it("fails closed when academic evidence versions differ", () => {
-    const engine = createAcademicEngine(loadCatalog("data"))
+    const engine = createAcademicEngine(catalog)
     const record = JSON.parse(readFileSync("lib/engines/examples/record.json", "utf8"))
     const inconsistent = { ...engine, requirementFlags: (...args: Parameters<typeof engine.requirementFlags>) => {
       const result = engine.requirementFlags(...args)

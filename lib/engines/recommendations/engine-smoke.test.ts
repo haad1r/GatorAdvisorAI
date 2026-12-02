@@ -5,11 +5,13 @@ import { createAcademicEngine, toScoringFlags } from ".."
 import { loadCatalog } from "../catalog/load"
 import { rank } from "./scoring"
 
+// Loaded once at collection, outside any test timeout (1 to 2 s alone, several times that in a busy full run).
+const catalog = loadCatalog("data")
+
 // Local synthetic smoke check only. It is not the owner-confirmed live handoff
 // and does not implement persistence, dismissals, or a recommendation API.
 describe("synthetic academic-engine and recommendation smoke check", () => {
   it("scores engine candidates while preserving unknown requirement flags", () => {
-    const catalog = loadCatalog("data")
     const record = JSON.parse(readFileSync(join("lib", "engines", "examples", "record.json"), "utf8"))
     const engine = createAcademicEngine(catalog)
     const filtered = engine.filterCandidates(record, Object.keys(catalog.courses), { season: "spring", year: 2027 })
