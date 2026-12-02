@@ -56,7 +56,7 @@ checkRegistration(catalog, record, {
   term: { season: "spring", year: 2027 },
   sections,            // Section[]: the chosen ones
   blocked,             // BlockedTime[], optional
-  creditLimit: 15,     // optional; no default
+  creditLimit: 18,     // optional; no default. UF_MAX_CREDITS is 18 (catalog: over 18 needs college approval)
   chosenCredits: {},   // hours for variable-credit courses
 });                    // -> RegistrationCheck
 
@@ -132,7 +132,7 @@ Two meetings conflict when they share a weekday, a minute and a date.
 `pass`. `timeStatus` reports overlaps alone and is never `no_conflict` while
 any chosen section has an unknown time. `pass` means nothing was found in what
 was checked; show `caveats` with it (seats, holds, restrictions, unverified
-meeting data, travel time, and the credit limit when none was given).
+meeting data, travel time, and the credit limit when none was given). When the limit is `UF_MAX_CREDITS` (18), `credit_cap` says over 18 needs college approval (petition) and some colleges differ, and a `credit_limit_college_may_differ` caveat is added.
 
 | check | error | unknown | warning |
 |---|---|---|---|

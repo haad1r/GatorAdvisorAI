@@ -10,5 +10,5 @@
 export * from "./schemas";
 export { meetingFromRow, meetingFromScheduleMeeting, type ScheduleMeetingRow } from "./adapters";
 export { compareSections, compareWithBlocked, timesKnown, type Comparison } from "./conflicts";
-export { checkRegistration } from "./registration";
+export { checkRegistration, UF_MAX_CREDITS } from "./registration";
 export { generateSchedules, type GenerateRuntime } from "./generate";

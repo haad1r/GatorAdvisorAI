@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { loadCatalog } from "../catalog/load";
 import { CourseHistory } from "../history";
 import { AcademicRecord, type Catalog, type Milestone, TrackingResult } from "../schemas";
-import { enrolledSemesters, evaluateTracking, planTrackingSlots } from "../tracking";
+import { enrolledSemesters, evaluateTracking, planTrackingSlots, semesterTerm } from "../tracking";
 
 const catalog = loadCatalog(join(__dirname, "..", "..", "..", "data"));
 const example = (name: string): unknown =>
@@ -57,6 +57,32 @@ describe("semesters", () => {
 
   it("a summer start is heading into semester 1", () => {
     expect(enrolledSemesters({ season: "summer", year: 2026 }, { season: "summer", year: 2026 })).toBe(1);
+  });
+
+  // firstTerm is the first term as a degree-seeking UF student (docs/database.md),
+  // so prior-college terms never add semesters.
+  it("a transfer student's semester 1 is their first UF fall or spring", () => {
+    // Two years at another school, then UF from Fall 2026: semester 1, not 5.
+    const uf = { season: "fall", year: 2026 } as const;
+    expect(enrolledSemesters(uf, { season: "fall", year: 2026 })).toBe(1);
+    expect(enrolledSemesters(uf, { season: "spring", year: 2027 })).toBe(2);
+    expect(semesterTerm(uf, 1)).toEqual({ season: "fall", year: 2026 });
+    expect(semesterTerm(uf, 3)).toEqual({ season: "fall", year: 2027 });
+  });
+
+  it("a summer start makes the next fall semester 1, and summers never count", () => {
+    const first = { season: "summer", year: 2026 } as const;
+    expect(enrolledSemesters(first, { season: "summer", year: 2026 })).toBe(1);
+    expect(enrolledSemesters(first, { season: "fall", year: 2026 })).toBe(1);
+    expect(enrolledSemesters(first, { season: "spring", year: 2027 })).toBe(2);
+    expect(semesterTerm(first, 1)).toEqual({ season: "fall", year: 2026 });
+    expect(semesterTerm(first, 2)).toEqual({ season: "spring", year: 2027 });
+  });
+
+  it("an admitted student whose first term is next fall is in semester 0 until then", () => {
+    const first = { season: "fall", year: 2027 } as const;
+    expect(enrolledSemesters(first, { season: "fall", year: 2026 })).toBe(0);
+    expect(enrolledSemesters(first, { season: "fall", year: 2027 })).toBe(1);
   });
 });
 

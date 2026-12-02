@@ -121,7 +121,7 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is on unless set to `false`; no person has reviewed its matches.
 - The learned recommendation model is off and nothing is registered for serving; ranking is the baseline.
 - Recommendation weights are unvalidated; no student feedback has been evaluated.
-- The registration check has no credit limit and cannot rule on overlaps without typed meeting times.
+- The registration check uses UF's 18-credit university maximum, not the student's college limit (some colleges differ; over 18 needs college approval), and cannot rule on overlaps without typed meeting times.
 
 **Policy**
 - RMP numbers come from a private API against RMP's terms and robots.txt; the team accepted the risk on 2026-11-18 (README).

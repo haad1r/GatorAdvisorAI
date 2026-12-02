@@ -65,6 +65,6 @@ To rerun it and refresh these images: `DEMO_SHOTS=$PWD/docs/demo npm run test:e2
 
 - **Meeting times:** UF's public data has none, so students type them in; schedule generation isn't used.
 - **Unknown results:** about 45% of prerequisites can't be read from the catalog; they show as Unknown, never as met. The engine computes only the overall GPA, so the audit leaves out major and upper-division GPAs, and Critical Tracking's GPA rules show as Unknown.
-- **Credit limit:** the registration check has no source for one, and says so.
+- **Credit limit:** the registration check uses UF's university maximum of 18 credits per term (catalog, Course Load Requirements). Over 18 is flagged as needing college approval (a petition); some colleges differ and the check doesn't know the student's college, and it says so.
 - **Recommendations:** the AI team's ranker, using subject-level interest tags nobody has reviewed yet. For this student it ranked individual study, practical work and co-op courses first; worth a look by the AI team.
 - **The advisor** isn't in this run: its replies call Gemini, and the key and spending limits are Haadi's to set up.

@@ -54,7 +54,7 @@ Response:
 
 ### PUT /api/profile
 
-Creates or replaces it. `major` is a catalog program id or `undeclared`; `catalogYear` one with data. The email comes from Clerk. 403 while the account is being deleted.
+Creates or replaces it. `major` is a catalog program id or `undeclared`; `catalogYear` one with data. `entryTerm` is the first term as a degree-seeking UF student (transfers: the first UF term, not the first college term; a summer start's semester 1 is the next fall), from eight years back through the next Fall. The email comes from Clerk. 403 while the account is being deleted.
 Errors: 401, 500, 400 (fieldErrors), 403.
 
 Request:
@@ -652,6 +652,11 @@ Errors: 401, 400 (`fieldErrors` like `sections.0.meetings.0.end`, or a class not
 ### DELETE /api/schedules/:id
 
 Deletes it; if it was primary, the most recently changed one left in the term becomes primary. Returns the term's list (as GET).
+Errors: 401, 404, 500.
+
+### POST /api/schedules/:id/check
+
+Runs the registration check on a saved schedule. The credit limit is UF's university maximum of 18 credits per term (UF catalog, Course Load Requirements). Over 18 is an `error` issue `credit_cap` whose message says going over needs college approval (a petition) and that some colleges differ; a `caveats` entry says the check doesn't know the student's college. This is separate from the plan's `creditCap` (6-18, default 15), which is a planning choice.
 Errors: 401, 404, 500.
 
 ### POST /api/schedules/:id/primary

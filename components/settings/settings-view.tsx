@@ -32,6 +32,7 @@ import { useApi } from "@/lib/api/use-api"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
 import {
   CLASS_STANDING_OPTIONS,
+  ENTRY_TERM_HELP,
   entryTermOptions,
   gradTermOptions,
   withCurrent,
@@ -180,7 +181,7 @@ function ProfileForm({ initial, programs }: { initial: Profile; programs: Progra
           programs.catalogYears.map((y) => ({ value: y, label: y })),
           "Usually the year you started at UF. Only years we have catalog data for are listed."
         )}
-        {select("entryTerm", withCurrent(entryTermOptions(), profile.entryTerm), "Used to count your semesters for Critical Tracking.")}
+        {select("entryTerm", withCurrent(entryTermOptions(), profile.entryTerm), ENTRY_TERM_HELP)}
         {select("expectedGraduation", withCurrent(gradTermOptions(), profile.expectedGraduation))}
       </div>
       <div className="flex flex-wrap items-center gap-3">

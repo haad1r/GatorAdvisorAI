@@ -1,5 +1,5 @@
 import "server-only"
-import { checkRegistration } from "@/lib/engines/schedule"
+import { checkRegistration, UF_MAX_CREDITS } from "@/lib/engines/schedule"
 import { parseCourseId } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Catalog } from "@/lib/engines/schemas/catalog"
@@ -8,9 +8,15 @@ import type { SavedSchedule, ScheduleCheck } from "@/lib/api/types"
 
 const ELIGIBILITY = { eligible: "eligible", eligible_pending: "pending", not_eligible: "not_eligible", unknown: "unknown" } as const
 
-/** Runs Haadi's registration check on a saved schedule. No credit limit: there's no source for one, and a caveat says so. */
+/**
+ * Runs Haadi's registration check on a saved schedule, against UF's 18-credit
+ * university maximum (catalog "Course Load Requirements"). Going over needs
+ * college approval and some colleges differ, so the message says that rather
+ * than calling it forbidden. The planner's 15-credit default is a separate
+ * planning preference (lib/plan.ts).
+ */
 export function checkSchedule(catalog: Catalog, record: AcademicRecord, s: SavedSchedule): ScheduleCheck {
-  const r = checkRegistration(catalog, record, { term: termOfCode(s.term), sections: toEngineSections(s), blocked: toEngineBlocked(s) })
+  const r = checkRegistration(catalog, record, { term: termOfCode(s.term), sections: toEngineSections(s), blocked: toEngineBlocked(s), creditLimit: UF_MAX_CREDITS })
   const code = (id: string) => s.sections.find((x) => parseCourseId(x.courseCode) === id)?.courseCode ?? id.toUpperCase()
   return {
     scheduleId: s.id,

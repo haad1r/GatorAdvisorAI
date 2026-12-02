@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateEligibility } from "../../eligibility";
-import { checkRegistration } from "../registration";
+import { checkRegistration, UF_MAX_CREDITS } from "../registration";
 import { RegistrationCheck, type ScheduleIssue, type Section } from "../schemas";
 import { asynchronous, catalog, meeting, record, section, SPRING_2027, tba } from "./fixtures";
 
@@ -49,6 +49,22 @@ describe("registration check", () => {
     const r = check([section("amh2020", "90002", [tba])]);
     expect(RegistrationCheck.safeParse({ ...r, timeStatus: "no_conflict" }).success).toBe(false);
     expect(RegistrationCheck.safeParse({ ...r, status: "pass" }).success).toBe(false);
+  });
+
+  it("knows UF's university maximum: over 18 needs college approval, not a flat ban", () => {
+    expect(UF_MAX_CREDITS).toBe(18);
+    const big = (id: string, n: string, day: "MON" | "TUE") => section(id, n, [meeting(day, "09:35", "10:25")], { creditsMin: 10, creditsMax: 10 });
+    const two = [big("phi2010", "91001", "MON"), big("amh2020", "91002", "TUE")];
+    const over = check(two, { creditLimit: UF_MAX_CREDITS });
+    expect(codes(over.issues)).toEqual(["credit_cap"]);
+    expect(over.issues[0].message).toMatch(/over 18 needs college approval [(]petition[)]/i);
+    expect(over.issues[0].message).toMatch(/some colleges differ/i);
+    expect(over.caveats.map((c) => c.code)).toContain("credit_limit_college_may_differ");
+    expect(check([two[0]], { creditLimit: UF_MAX_CREDITS }).issues).toEqual([]);
+    // A limit the student chose is not described as UF's rule.
+    const own = check(two, { creditLimit: 15 });
+    expect(own.issues[0].message).not.toMatch(/petition/i);
+    expect(own.caveats.map((c) => c.code)).not.toContain("credit_limit_college_may_differ");
   });
 
   it("checks the credit limit without guessing hours", () => {
