@@ -73,7 +73,7 @@ How an answer works:
 - If the second call fails or is rejected, no passage is shown.
 - A failed or refused (usage limit) search leaves the answer as without it.
 - Passage text is web page text and treated as untrusted: the model is told it is data, it is never part of choosing tools, and a reply with anything but offered ids is rejected. It can still sway which offered ids are picked.
-- Passages are general rules. They are not checked against the student's catalog year or record.
+- Each quote carries its passage's catalog year (the `catalog_year` column) and the server compares it with the student's profile catalog year: the chat says the text is from another year (`differs`), or that the year can't be compared (`unknown`, including an empty year on either side). Only the same year shows no extra line. The quote is always the page as read on the date shown. Passages are still general rules, not checked against the rest of the student's record, and a regulation page holds one year's text, so older catalog years are not available.
 
 A stale file turns search off (`--check` tells you). A search adds about 2,500 reserved tokens to a question that finds passages, so fewer questions fit in the daily limit.
 
@@ -98,4 +98,4 @@ A question reserves roughly 6,000 to 10,000 tokens (a deliberately high estimate
 
 ## Not done
 
-Policy pages beyond the seven listed, catalog-year applicability of quotes, quoted course descriptions or description-based course search, schedule generation/check tools, elective-slot recommendation requests, advisor recommendation exposure logging, streaming, OpenAI as a second provider (or an agreed scope decision to drop it), explanations written by the model, and an evaluation with a real model of whether it picks the right facts. The local read-only course search, saved-schedule and recommendation tools do not establish live acceptance; see `docs/advisor/issue-51-status-2026-11-30.md`.
+Policy pages beyond the seven listed, quoted course descriptions or description-based course search, schedule generation/check tools, elective-slot recommendation requests, advisor recommendation exposure logging, streaming, OpenAI as a second provider (or an agreed scope decision to drop it), explanations written by the model, and an evaluation with a real model of whether it picks the right facts. The local read-only course search, saved-schedule and recommendation tools do not establish live acceptance; see `docs/advisor/issue-51-status-2026-11-30.md`.

@@ -40,6 +40,7 @@ test("a catalog question shows the quoted passage with its page, date and warnin
   await expect(quotes.locator("blockquote").first()).toContainText("Sample passage, not real catalog text.")
   await expect(quotes.getByRole("link", { name: /Academic Standing \(opens in a new tab\)/ })).toHaveAttribute("href", /^https:\/\/catalog\.ufl\.edu\//)
   await expect(quotes.getByText("· read Nov 30, 2026").first()).toBeVisible()
+  await expect(quotes.getByText("This text is from the 2022-2023 catalog", { exact: false })).toBeVisible()
   await expect(log.getByText("Quoted word for word from UF catalog pages", { exact: false })).toBeVisible()
   // Quotes alone: no claim that engine results were picked.
   await expect(log.getByText("The AI chose which results to show", { exact: false })).toHaveCount(0)
