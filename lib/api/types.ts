@@ -339,7 +339,7 @@ export type PlanView = {
   shared: { credits: number; requirement: string; needsApproval: boolean } | null
   /** Terms from the student's first UF term through the current one, oldest first. */
   history: PlanHistoryTerm[]
-  /** Transfer, dual enrollment and exam credit from before the first UF term. */
+  /** Transfer, dual enrollment and exam credit, whatever term UF lists it under. Past terms count UF courses only. */
   earlier: { credits: number; courses: number } | null
   /** Programs this plan adds on top of the major. */
   adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
@@ -938,7 +938,8 @@ export type CourseSummary = {
   /** As UF prints it: "COP 3530". */
   code: string
   name: string
-  credits: { min: number; max: number }
+  /** null for a schedule-only course with no section in the open terms; show "Credits not listed", never 0. */
+  credits: { min: number; max: number } | null
   genEd: GenEdArea[]
   quest: Quest | null
   department: { slug: string; name: string }

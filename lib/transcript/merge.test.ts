@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { emptyCoursework, mergeImport } from "@/lib/coursework"
+import { emptyCoursework, mergeImport, NOT_LISTED } from "@/lib/coursework"
+import { EXAM } from "@/lib/transcript/common"
 import type { CourseworkRow, ElectiveCreditRow, ImportPreview } from "@/lib/api/types"
 
 const row = (id: string, courseCode: string, over: Partial<CourseworkRow> = {}): CourseworkRow => ({
@@ -33,6 +34,22 @@ describe("mergeImport", () => {
     const out = mergeImport(mine, preview([row("i", "CHM2045", { grade: "A-" })]), id)
     expect(out.summary.updated).toBe(1)
     expect(out.coursework.rows).toMatchObject([{ id: "a", status: "completed", grade: "A-" }])
+  })
+
+  it("fills in the school the audit left out when the transcript names it, and never overrides the student's", () => {
+    const fromAudit = { ...emptyCoursework(), rows: [row("a", "BSC2010", { source: "transfer", grade: null, institution: NOT_LISTED, reviewNotes: ["The audit shows P"] })] }
+    const transcript = preview([row("i", "BSC2010", { source: "transfer", grade: null, institution: EXAM, reviewStatus: "confirmed" })])
+    const out = mergeImport(fromAudit, transcript, id)
+    expect(out.summary.updated).toBe(1)
+    expect(out.coursework.rows).toMatchObject([{ id: "a", institution: EXAM, reviewStatus: "confirmed" }])
+    const mine = { ...emptyCoursework(), rows: [row("a", "BSC2010", { source: "transfer", institution: "Santa Fe College" })] }
+    expect(mergeImport(mine, transcript, id).coursework.rows[0].institution).toBe("Santa Fe College")
+  })
+
+  it("keeps the student's own review status and notes when the school was left out of the audit", () => {
+    const transcript = preview([row("i", "BSC2010", { source: "transfer", grade: null, institution: EXAM, reviewStatus: "confirmed" })])
+    const mine = { ...emptyCoursework(), rows: [row("a", "BSC2010", { source: "transfer", grade: null, institution: NOT_LISTED, reviewStatus: "confirmed", reviewNotes: ["Checked with my advisor"] })] }
+    expect(mergeImport(mine, transcript, id).coursework.rows[0]).toMatchObject({ institution: EXAM, reviewStatus: "confirmed", reviewNotes: ["Checked with my advisor"] })
   })
 
   it("keeps a retake in another term", () => {

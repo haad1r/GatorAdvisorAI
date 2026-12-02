@@ -318,12 +318,13 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
  */
 function timeline(record: AcademicRecord, catalog: Catalog): { history: PlanHistoryTerm[]; earlier: PlanView["earlier"] } {
   const first = record.firstTerm
-  const inRange = (t?: Term) => !!t && compareTerms(t, first) >= 0 && compareTerms(t, record.currentTerm) <= 0
+  // UF posts AP, IB and transfer credit under the first UF term; it wasn't taken then, so it isn't counted there.
+  const ufAttempts = record.attempts.filter((a) => a.source === "uf")
   const terms: Term[] = []
   for (let t = first; compareTerms(t, record.currentTerm) <= 0; t = following(t))
-    if (t.season !== "summer" || record.attempts.some((a) => a.term && compareTerms(a.term, t) === 0)) terms.push(t)
+    if (t.season !== "summer" || ufAttempts.some((a) => a.term && compareTerms(a.term, t) === 0)) terms.push(t)
   const history = terms.map((t): PlanHistoryTerm => {
-    const here = record.attempts.filter((a) => a.term && compareTerms(a.term, t) === 0)
+    const here = ufAttempts.filter((a) => a.term && compareTerms(a.term, t) === 0)
     return {
       term: termName(t),
       status: compareTerms(t, record.currentTerm) === 0 ? "now" : "done",
@@ -337,7 +338,9 @@ function timeline(record: AcademicRecord, catalog: Catalog): { history: PlanHist
       })),
     }
   })
-  const before = record.attempts.filter((a) => !inRange(a.term) && (!a.term || compareTerms(a.term, first) < 0) && a.grade !== "W")
+  // Credit from before the first UF term: transfer work that earned credit, and UF work dated before the history starts.
+  const earned = (a: (typeof record.attempts)[number]) => a.status === "completed" && a.credits > 0 && !["W", "WF", "E", "F", "U", "I", "NG"].includes(a.grade ?? "")
+  const before = record.attempts.filter((a) => earned(a) && (a.source !== "uf" || (a.term && compareTerms(a.term, first) < 0)))
   const credits = before.reduce((n, a) => n + a.credits, 0) + record.examCredits.reduce((n, e) => n + e.credits, 0)
   const courses = before.length + record.examCredits.length
   return { history, earlier: courses ? { credits, courses } : null }

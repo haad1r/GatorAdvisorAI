@@ -8,6 +8,8 @@ export { NOT_LISTED }
 
 /** The school given for credit the degree audit lists as "Exam or Test". */
 export const EXAM = "Credit by exam"
+export const EXAM_NOTE =
+  "Credit by exam (AP, IB, AICE or CLEP). It has no grade, so a later course that needs a minimum grade in this one may show its prerequisite as unconfirmed."
 
 const SEASON: Record<string, string> = { spr: "Spring", spring: "Spring", sum: "Summer", summer: "Summer", fall: "Fall" }
 
