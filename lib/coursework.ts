@@ -131,6 +131,10 @@ export function mergeImport(current: Coursework, preview: ImportPreview, newId: 
     if (rows[i].status === "in_progress" && incoming.status === "completed") {
       rows[i] = { ...incoming, id: rows[i].id }
       summary.updated++
+    } else if (rows[i].institution === NOT_LISTED && incoming.institution && incoming.institution !== NOT_LISTED) {
+      // The audit left the school out; this document names it ("Credit by exam" on the transcript).
+      rows[i] = { ...rows[i], institution: incoming.institution, reviewStatus: incoming.reviewStatus, reviewNotes: incoming.reviewNotes }
+      summary.updated++
     } else summary.skipped++
   }
 

@@ -324,7 +324,7 @@ export type PlanView = {
   shared: { credits: number; requirement: string; needsApproval: boolean } | null
   /** Terms from the student's first UF term through the current one, oldest first. */
   history: PlanHistoryTerm[]
-  /** Transfer, dual enrollment and exam credit from before the first UF term. */
+  /** Transfer, dual enrollment and exam credit, whatever term UF lists it under. Past terms count UF courses only. */
   earlier: { credits: number; courses: number } | null
   /** Programs this plan adds on top of the major. */
   adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]

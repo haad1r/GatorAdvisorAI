@@ -43,6 +43,17 @@ describe("the plan's timeline", () => {
     expect(view.earlier).toEqual({ credits: 11, courses: 3 })
   })
 
+  it("counts exam and transfer credit UF posts under the first term with the earlier credit, not in that term", () => {
+    const withExams = prepareRecord({
+      ...input,
+      attempts: [...input.attempts, row("x1", "PSY2012", "Fall 2026", "completed", null, 3, "transfer"), row("x2", "ECO2013", "Fall 2026", "completed", null, 4, "transfer")],
+    })
+    const built = buildPlan(withExams.record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], removed: [] }, { leftOut: withExams.leftOut })
+    if ("response" in built) throw new Error("no plan")
+    expect(built.view.history[0]).toMatchObject({ term: "Fall 2026", credits: 8 })
+    expect(built.view.earlier).toEqual({ credits: 18, courses: 5 })
+  })
+
   it("keeps next term's registrations in that term, even a course no requirement needs", () => {
     const spring = view.terms.find((t) => t.term === "Spring 2027")!
     const acg = spring.courses.find((c) => c.courseCode === "ACG2021")

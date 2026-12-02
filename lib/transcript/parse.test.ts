@@ -65,6 +65,7 @@ describe("degree audit", () => {
 
 /* The same audit printed wide: one header row per list, a row of values per course, the status underneath. */
 const HEADER = ["Course", "Credits", "Term", "Grade", "Status"]
+const HISTORY_HEADER = ["Term", "Course", "Course Title", "Credits", "Grade", "Requirement Designation"]
 const wide = [
   ...header,
   ["Degree Audit"],
@@ -120,7 +121,6 @@ describe("degree audit printed wide", () => {
 })
 
 describe("degree audit course history", () => {
-  const HISTORY_HEADER = ["Term", "Course", "Course Title", "Credits", "Grade", "Requirement Designation"]
   const withHistory = parseDocument("degree_audit", [
     ["Degree Audit"], LIST, HEADER,
     ["MAC 2311 - Analyt Geom and Calc 1", "4", "Spr 2026", "C", "Completed at UF"],
@@ -133,14 +133,46 @@ describe("degree audit course history", () => {
     ["Fall 2026", "COP 3530", "Data Struc/Algorithms", "3", "Math Requirement"],
   ])
 
-  it("adds attempts only the history lists, and flags them", () => {
+  it("adds attempts only the history lists, as it states them", () => {
     expect(withHistory.rows.map((r) => [r.courseCode, r.term, r.grade, r.status])).toEqual([
       ["MAC2311", "Spring 2026", "C", "completed"],
       ["MAC2311", "Fall 2025", "E", "completed"],
       ["COP3530", "Fall 2026", null, "in_progress"],
     ])
     expect(withHistory.rows[0].reviewStatus).toBe("confirmed")
-    expect(withHistory.rows[1]).toMatchObject({ source: "uf", reviewStatus: "needs-review", reviewNotes: [expect.stringMatching(/only in the audit's course history/)] })
+    expect(withHistory.rows[1]).toMatchObject({ source: "uf", reviewStatus: "confirmed" })
+  })
+})
+
+describe("degree audit whose requirements list options, with exam credit in the course history", () => {
+  // An invented student: AP and IB credit posted to the first UF term, some of it duplicated.
+  const audit = parseDocument("degree_audit", [
+    ["Degree Audit"], LIST, HEADER,
+    ["ENC 1101 - Expos and Argu Writing", "3", "Fall 2025", "P", "Exam or Test"],
+    ["Course History"], HISTORY_HEADER,
+    ["Fall 2025", "BSC 2010", "Integra Princ Biol 1", "3", "P"],
+    ["Fall 2025", "CHM", "Chem for Liberal Arts", "3", "P"], ["1020"],
+    ["Repeat Code:", "N – No Credit Awarded (also"], ["does not count in GPA)"],
+    ["Fall 2025", "ENC 1101", "Expos and Argu", "3", "P", "Writing Requirement 6000"],
+    ["Fall 2025", "ENC 1101", "Expos and Argu", "3", "P", "Writing Requirement 6000"],
+    ["Repeat Code:", "R – Repeated Course (count in"], ["GPA but no credit awarded)"],
+    ["Fall 2025", "COP", "Prog Fundamentals 1", "4", "B"], ["3502C"],
+    ["Fall 2026", "COP", "Data Struc/Algorithms", "3", "Math Requirement"], ["3530"],
+  ])
+
+  it("leaves out credit the audit marks as not awarded, and says which", () => {
+    expect(audit.rows.map((r) => r.courseCode)).toEqual(["ENC1101", "BSC2010", "COP3502C", "COP3530"])
+    expect(audit.warnings.join(" ")).toMatch(/marks CHM 1020 as no credit awarded/)
+    expect(audit.warnings.join(" ")).not.toMatch(/ENC 1101 as no credit/)
+  })
+
+  it("trusts a UF grade from the history, and asks where P credit came from", () => {
+    expect(audit.rows.find((r) => r.courseCode === "COP3502C")).toMatchObject({ source: "uf", grade: "B", reviewStatus: "confirmed" })
+    expect(audit.rows.find((r) => r.courseCode === "COP3530")).toMatchObject({ status: "in_progress", reviewStatus: "confirmed" })
+    expect(audit.rows.find((r) => r.courseCode === "BSC2010")).toMatchObject({
+      source: "transfer", grade: null, reviewStatus: "needs-review", reviewNotes: [expect.stringMatching(/shows P/)],
+    })
+    expect(audit.warnings.join(" ")).toMatch(/FloridaShines transcript does/)
   })
 })
 
@@ -218,6 +250,33 @@ describe("transcript", () => {
   it("marks another school's courses as transfer", () => {
     const other = parseDocument("transcript", [["Transcript Report"], ["Fall 2025", "Santa Fe College"], ["ENC 1101", "Composition", "A", "3.00", "3.00", "3.00"]])
     expect(other.rows[0]).toMatchObject({ source: "transfer", institution: "Santa Fe College" })
+  })
+})
+
+describe("transcript with exam credit", () => {
+  // An invented student's AP and IB block: attempted, earned, carried.
+  const exams = parseDocument("transcript", [
+    ["Transcript Report"],
+    ["Fall 2025", "Credit by Exam"],
+    ["BSC 2010", "Integra Princ Biol 1", "P", "3.00", "3.00", "0.00"],
+    ["CHM 1020", "Chem for Liberal Arts", "P", "3.00", "0.00", "0.00"],
+    ["ENC 1101", "Expos and Argu Writing", "P", "3.00", "3.00", "0.00"],
+    ["ENC 1101", "Expos and Argu Writing", "R", "P", "3.00", "0.00", "0.00"],
+    ["Fall 2025", "University of Florida", "Undergraduate"],
+    ["COP 3502C", "Prog Fundamentals 1", "B", "4.00", "4.00", "4.00"],
+    ["MAC 2311", "Analyt Geom and Calc 1", "E", "4.00", "0.00", "4.00"],
+  ])
+
+  it("saves exam credit as such, with the earned credits", () => {
+    expect(exams.rows.find((r) => r.courseCode === "BSC2010")).toMatchObject({ source: "transfer", institution: "Credit by exam", grade: null, credits: 3 })
+    expect(exams.rows.filter((r) => r.courseCode === "ENC1101")).toHaveLength(1)
+  })
+
+  it("leaves out exam credit that earned nothing, but keeps a failed UF course", () => {
+    expect(exams.rows.some((r) => r.courseCode === "CHM1020")).toBe(false)
+    expect(exams.rows.find((r) => r.courseCode === "MAC2311")).toMatchObject({ grade: "E", credits: 4, source: "uf" })
+    expect(exams.warnings.join(" ")).toMatch(/no credit earned for CHM 1020 \(/)
+    expect(exams.warnings.join(" ")).toMatch(/Exam credit \(AP, IB, AICE, CLEP\) is saved/)
   })
 })
 
