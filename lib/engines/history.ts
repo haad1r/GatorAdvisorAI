@@ -1,4 +1,4 @@
-import type { Catalog } from "./schemas/catalog";
+import type { Catalog, RequisiteNode } from "./schemas/catalog";
 import type { AcademicRecord, Grade } from "./schemas/record";
 import type { TakenStatus } from "./schemas/results";
 import { type RequisiteValue, combineOr } from "./status";
@@ -53,11 +53,61 @@ export function displayCode(catalog: Catalog, courseId: string): string {
 /** The course number's level: "gly4155c" -> 4000. */
 export const courseLevel = (courseId: string) => Number(courseId[3]) * 1000;
 
+/** How far down a prerequisite chain a higher course vouches for a lower one. */
+const IMPLIED_DEPTH = 6;
+/** Unparsed text whose courses are a floor ("test credit for MAC 1147 or higher"), not a note ("recommended") or an exclusion. */
+const FLOOR = /\bor (higher|above)\b|\bhigher[- ]level\b/i;
+const NEGATED = /\b(not|no credit|cannot|except|excluding|recommended)\b/i;
+
+/** The courses a prerequisite tree asks for, including those named in its unparsed text ("MAC 1147 or higher"). */
+function requiredIds(node: RequisiteNode | null | undefined): string[] {
+  if (!node) return [];
+  if (node.type === "and" || node.type === "or") return node.items.flatMap(requiredIds);
+  if (node.type === "course") return [node.course_id];
+  if (node.type === "unparsed") return FLOOR.test(node.text) && !NEGATED.test(node.text) ? (node.mentions ?? []) : [];
+  return [];
+}
+
+export type Implied = { value: "met" | "pending"; by: string };
+
 export class CourseHistory {
+  private impliedMemo: Map<string, Implied> | undefined;
+
   constructor(
     readonly record: AcademicRecord,
     readonly catalog: Catalog,
   ) {}
+
+  /** A course the record has no attempt of, vouched for by one it holds: passing
+   *  MAC 2313 means its chain down to MAC 1147 was met. For prerequisites and
+   *  Critical Tracking only; it never earns requirement credit. */
+  implied(courseId: string): Implied | null {
+    if (!this.impliedMemo) {
+      const memo = new Map<string, Implied>();
+      const ids = new Set([...this.record.attempts.map((a) => a.courseId), ...this.record.examCredits.flatMap((e) => e.courseIds)]);
+      for (const top of ids) {
+        const value = this.best(top).value;
+        if (value !== "met" && value !== "pending") continue;
+        const seen = new Set([top]);
+        let frontier = [top];
+        for (let depth = 0; depth < IMPLIED_DEPTH && frontier.length; depth++) {
+          const next: string[] = [];
+          for (const id of frontier)
+            for (const lower of requiredIds(this.catalog.courses[id]?.prerequisite?.tree)) {
+              if (seen.has(lower)) continue;
+              seen.add(lower);
+              next.push(lower);
+              if (memo.get(lower)?.value !== "met") memo.set(lower, { value, by: top });
+            }
+          frontier = next;
+        }
+      }
+      this.impliedMemo = memo;
+    }
+    // The student's own attempt decides, even a failing or ungraded one.
+    if (this.record.attempts.some((a) => a.courseId === courseId) || this.record.examCredits.some((e) => e.courseIds.includes(courseId))) return null;
+    return this.impliedMemo.get(courseId) ?? null;
+  }
 
   /** Every holding of a course, judged against an optional minimum grade.
    *  completed + meets the minimum: met. completed, no grade: unknown.

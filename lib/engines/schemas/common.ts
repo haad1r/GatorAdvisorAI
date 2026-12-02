@@ -182,6 +182,7 @@ export const ReasonCode = z.enum([
   "waived",
   "substitution_applied",
   "overlap_allowed",
+  "implied_by_higher",
   "listed_twice",
   "gpa_below_minimum",
   // course filtering (requirement flags, candidate filter)

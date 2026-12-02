@@ -1,4 +1,4 @@
-import { CourseHistory, displayCode } from "./history";
+import { CourseHistory, type Implied, displayCode } from "./history";
 import { type MilestoneStatus, type RequisiteValue, combineAnd, combineMilestones, combineOr } from "./status";
 import { type Reason, type Term, nextRegularTerm } from "./schemas/common";
 import type { Catalog, Milestone, Program } from "./schemas/catalog";
@@ -210,13 +210,24 @@ function evaluateCourses(
     };
   // UF: "A grade of S is equal to a C (2.0) or better."
   const min: Grade | undefined = m.minGrade === "S" ? "C" : (m.minGrade ?? undefined);
-  const judged = slots.map((alternatives) => {
+  // A higher course vouches for a lower one only when the slot isn't met or under way on its own.
+  const vouched = new Map<string, Implied>();
+  const judge = (alternatives: Slot, vouch: boolean) => {
     const options = alternatives.map((set) => {
-      const each = set.map((id) => ({ id, value: ctx.history.best(id, min).value }));
+      const each = set.map((id) => {
+        const own = ctx.history.best(id, min).value;
+        const higher = vouch && own !== "met" && own !== "pending" ? ctx.history.implied(id) : null;
+        if (higher) vouched.set(id, higher);
+        return { id, value: higher ? higher.value : own };
+      });
       return { set, each, value: combineAnd(each.map((c) => c.value)) };
     });
     const value = combineOr(options.map((o) => o.value));
     return { alternatives, options, value, chosen: options.find((o) => o.value === value) };
+  };
+  const judged = slots.map((alternatives) => {
+    const own = judge(alternatives, false);
+    return own.value === "met" || own.value === "pending" ? own : judge(alternatives, true);
   });
   const required = demandOf(m, slots);
   const tally = (v: RequisiteValue) => judged.filter((j) => j.value === v).length;
@@ -231,10 +242,15 @@ function evaluateCourses(
   const satisfiedBy = judged.filter((j) => j.value === "met").flatMap((j) => j.chosen!.set);
   const open = judged.filter((j) => j.value !== "met");
   const pendingCourses =
-    value === "met" ? [] : open.filter((j) => j.value === "pending").flatMap((j) => j.chosen!.each.filter((c) => c.value === "pending").map((c) => c.id));
+    value === "met" ? [] : open.filter((j) => j.value === "pending").flatMap((j) => j.chosen!.each.filter((c) => c.value === "pending").map((c) => vouched.get(c.id)?.by ?? c.id));
   const missing = value === "met" ? [] : open.map((j) => j.alternatives.map((set) => set.map(code).join(" + ")).join(" or "));
 
   const reasons: Reason[] = [];
+  for (const id of satisfiedBy)
+    if (vouched.has(id)) {
+      const { value: v, by } = vouched.get(id)!;
+      reasons.push({ code: "implied_by_higher", message: `${code(id)} counts as done: you ${v === "met" ? "passed" : "are taking"} ${code(by)}, which needs it.`, courseIds: [id, by] });
+    }
   const grade = m.minGrade ? ` with a ${m.minGrade === "S" ? "grade of S (or C or better)" : `minimum grade of ${m.minGrade}`}` : "";
   const weaker = undercut(ctx.program, m, slots, earlier);
   if (weaker && value !== "not_met") {
