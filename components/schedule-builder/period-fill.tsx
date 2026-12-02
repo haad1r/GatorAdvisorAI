@@ -47,7 +47,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
           Add times by class period
         </p>
         <p className="text-sm text-muted-foreground">
-          {table === "summer" ? "Summer periods, 75 minutes each." : "Fall and spring periods, 50 minutes each."} You can still type any time yourself below.
+          {table === "summer" ? "Summer periods, 75 minutes each." : "Fall and spring periods, 50 minutes each."}
         </p>
       </div>
       <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_7rem_7rem]">

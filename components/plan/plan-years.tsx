@@ -6,6 +6,7 @@ import { AlertTriangleIcon, BanIcon, CalendarCheckIcon, ChevronDownIcon, Ellipsi
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
+import { ClassCard } from "@/components/classes/class-card"
 import { Tooltip } from "@/components/ui/tooltip"
 import type { PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
@@ -20,6 +21,8 @@ export type CourseActions = {
   onUnpin: (courseCode: string) => void
   /** The course comes out of the plan and nothing replaces it. */
   onRemove: (course: PlanCourse, term: string) => void
+  /** Open the section and times for a class in a term with a published schedule. */
+  onClass: (course: PlanCourse, term: PlanTerm) => void
 }
 
 /** Courses at least this many later courses depend on get a note: moving them moves a lot. */
@@ -178,7 +181,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
         ) : (
           <ul className="flex flex-col">
             {term.courses.map((c, i) => (
-              <CourseLine key={`${c.courseCode ?? c.label}-${i}`} course={c} term={term.term} actions={actions} />
+              <CourseLine key={`${c.courseCode ?? c.label}-${i}`} course={c} term={term.term} plannedTerm={term} actions={actions} />
             ))}
           </ul>
         )}
@@ -203,7 +206,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
   )
 }
 
-function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: string; actions?: CourseActions }) {
+function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCourse; term: string; plannedTerm: PlanTerm; actions?: CourseActions }) {
   if (!c.courseCode) {
     const name = c.requirement ?? c.label
     return (
@@ -251,6 +254,66 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
     </Link>
   )
 
+  const notes = (
+    <>
+      {blocked && (
+        <p id={`${c.courseCode}-${term.replace(" ", "-")}-blocked`} className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+          <BanIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          {blocked}
+        </p>
+      )}
+      {c.requirement && <p className="text-xs text-muted-foreground">{c.requirement}</p>}
+      {flags.length > 0 && (
+        <ul className="flex flex-col gap-0.5 pt-0.5">
+          {flags.map((f) => (
+            <li key={f.text} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <f.icon aria-hidden="true" className="size-3.5 shrink-0" />
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+  const menu = actions && (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="icon" className="-mr-2 size-10 shrink-0 text-muted-foreground" aria-label={`Change ${code}`} />}>
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent>
+        {plannedTerm.code && <MenuItem onClick={() => actions.onClass(c, plannedTerm)}>Section and times…</MenuItem>}
+        <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
+        {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
+        {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
+        {c.removable && <MenuItem onClick={() => actions.onRemove(c, term)}>Remove from plan</MenuItem>}
+        <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+
+  // A term with a published schedule: a class card, with what's been entered about it.
+  if (plannedTerm.code)
+    return (
+      <li className="py-1">
+        <ClassCard
+          size="compact"
+          courseCode={c.courseCode}
+          title={c.title}
+          credits={c.credits}
+          detail={c.details}
+          onOpen={actions && (() => actions.onClass(c, plannedTerm))}
+          className={cn(blocked && "border-destructive")}
+          actions={
+            <>
+              {c.deadline && <TrackingFlag deadline={c.deadline} atEdge />}
+              {menu}
+            </>
+          }
+          footer={<div className="flex flex-col gap-0.5">{notes}</div>}
+        />
+      </li>
+    )
+
   return (
     <li className={cn("flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0", blocked && "border-l-2 border-l-destructive pl-2")}>
       <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", blocked && "opacity-70")}>
@@ -260,44 +323,15 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
           {c.deadline && <TrackingFlag deadline={c.deadline} />}
         </p>
         {c.title && <p className="text-sm leading-snug">{c.title}</p>}
-        {blocked && (
-          <p id={`${c.courseCode}-${term.replace(" ", "-")}-blocked`} className="flex items-center gap-1.5 text-xs font-medium text-destructive">
-            <BanIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {blocked}
-          </p>
-        )}
-        {c.requirement && <p className="text-xs text-muted-foreground">{c.requirement}</p>}
-        {flags.length > 0 && (
-          <ul className="flex flex-col gap-0.5 pt-0.5">
-            {flags.map((f) => (
-              <li key={f.text} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <f.icon aria-hidden="true" className="size-3.5 shrink-0" />
-                {f.text}
-              </li>
-            ))}
-          </ul>
-        )}
+        {notes}
       </div>
-      {actions && (
-        <Menu>
-          <MenuTrigger render={<Button variant="ghost" size="icon" className="-mr-2 size-10 shrink-0 text-muted-foreground" aria-label={`Change ${code}`} />}>
-            <EllipsisIcon aria-hidden="true" />
-          </MenuTrigger>
-          <MenuContent>
-            <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
-            {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
-            {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
-            {c.removable && <MenuItem onClick={() => actions.onRemove(c, term)}>Remove from plan</MenuItem>}
-            <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
-          </MenuContent>
-        </Menu>
-      )}
+      {menu}
     </li>
   )
 }
 
 /** A small flag beside the credits; what it means shows on hover, focus or tap. */
-function TrackingFlag({ deadline }: { deadline: string }) {
+function TrackingFlag({ deadline, atEdge = false }: { deadline: string; atEdge?: boolean }) {
   const text = `Critical Tracking: finish by ${deadline}`
   return (
     <span
@@ -309,7 +343,7 @@ function TrackingFlag({ deadline }: { deadline: string }) {
       <FlagIcon aria-hidden="true" className="size-3.5" />
       <span
         aria-hidden="true"
-        className="pointer-events-none invisible absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-56 -translate-x-1/2 rounded-md bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity group-hover/flag:visible group-hover/flag:opacity-100 group-focus/flag:visible group-focus/flag:opacity-100 motion-reduce:transition-none"
+        className={cn("pointer-events-none invisible absolute bottom-full z-20 mb-1 w-max max-w-56 rounded-md bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity group-hover/flag:visible group-hover/flag:opacity-100 group-focus/flag:visible group-focus/flag:opacity-100 motion-reduce:transition-none", atEdge ? "right-0" : "left-1/2 -translate-x-1/2")}
       >
         {text}
       </span>

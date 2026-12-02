@@ -15,7 +15,7 @@ import { UnscheduledList } from "@/components/calendar/unscheduled-list"
 import { WeekGrid } from "@/components/calendar/week-grid"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, MeetingEntry, SavedSchedule, SavedSection, ScheduleTerm } from "@/lib/api/types"
+import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
@@ -36,6 +36,7 @@ export function ScheduleEditor({
   schedule,
   term,
   planned,
+  details,
   busy,
   onSaved,
   onDirty,
@@ -48,6 +49,8 @@ export function ScheduleEditor({
   term: ScheduleTerm
   /** Courses the student's main plan has in this term. */
   planned: PlannedCourse[]
+  /** What's been entered about this term's classes. */
+  details: ClassDetail[]
   /** Another action (create, delete, primary) is running. */
   busy: boolean
   onSaved: (s: SavedSchedule) => void
@@ -227,7 +230,7 @@ export function ScheduleEditor({
           </ul>
         )}
         {draft.sections.length < MAX_SECTIONS ? (
-          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} planned={planned} inSchedule={draft.sections.map((s) => s.courseCode.toUpperCase())} onAdd={add} />
+          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} planned={planned} details={details} inSchedule={draft.sections.map((s) => s.courseCode.toUpperCase())} onAdd={add} />
         ) : (
           <p className="text-sm text-muted-foreground">A schedule can have up to {MAX_SECTIONS} classes.</p>
         )}

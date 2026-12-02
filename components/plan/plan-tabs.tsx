@@ -67,6 +67,12 @@ export function PlanTabs({ plans, active, busy, actions }: { plans: PlanTab[]; a
             >
               {p.primary && <StarIcon aria-label="Main plan" className="size-3.5 fill-current text-primary" />}
               {p.name}
+              {p.credits !== null && (
+                <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                  {p.credits}
+                  <span className="sr-only"> credits</span>
+                </span>
+              )}
             </button>
           )
         })}
