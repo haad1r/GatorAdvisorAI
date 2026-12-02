@@ -43,7 +43,7 @@ describe("GET /api/schedule", () => {
 
   it("is an empty week without a primary schedule for that term", async () => {
     database.respond = () => ({ data: null })
-    expect(await (await get("2027-02-15")).json()).toEqual({ term: "Spring 2027", weekStart: "2027-02-15", meetings: [] })
+    expect(await (await get("2027-02-15")).json()).toEqual({ termCode: "2271", term: "Spring 2027", weekStart: "2027-02-15", meetings: [] })
   })
 
   it("reads the term's primary schedule, only the user's rows", async () => {

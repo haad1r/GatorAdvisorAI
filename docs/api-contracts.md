@@ -754,7 +754,9 @@ What the student entered about a class they're planning, kept by term and course
 - `DELETE /api/class-details?term=&courseCode=` clears it and returns the term's remaining details.
 - Saving a schedule (`PUT /api/schedules/:id`) writes its sections' class numbers and meetings back, so the most recent edit wins.
 
-In plan responses, each `PlanTerm` has `code` (the schedule term code, or null when no schedule is published) and each course in such a term has `details`. `PlanView.credits.total` is earned + in progress + planned; each `PlanTab.credits` is the total at its last save (null before totals were kept).
+In plan responses, each `PlanTerm` has `code` (the schedule term code, or null when no schedule is published) and each course in such a term has `details`. `PlanView.credits.uf` is `{ taken, now, planned, total }`: credits from UF classes only (exam and transfer credit are left out), measured in the app against 120. Each `PlanTab.credits` is that total, refreshed when the plan is saved or opened (null before totals were kept).
+
+`WeekSchedule` also carries `termCode`, each meeting a `classNumber`, and a class with no weekly meetings is listed with `time: null`.
 
 ### POST /api/plan/generate
 

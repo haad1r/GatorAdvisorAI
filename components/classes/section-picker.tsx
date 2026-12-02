@@ -56,9 +56,10 @@ export function SectionPicker({
                     onClick={() => onPick({ classNumber: s.classNumber, section: s.section, delivery: s.delivery, instructors: g.instructors })}
                   >
                     {chosen && <CheckIcon aria-hidden="true" />}
-                    {added ? "Added: section " : selected === undefined ? "Add section " : "Section "}
-                    {s.section}
-                    <span className="text-muted-foreground"> · {s.delivery ? DELIVERY_LABEL[s.delivery] : "Section"}</span>
+                    {added ? "Added: " : selected === undefined ? "Add " : ""}
+                    <span className="sr-only">class </span>
+                    <span className="font-mono">{s.classNumber}</span>
+                    {s.delivery && <span className="text-muted-foreground"> {DELIVERY_LABEL[s.delivery]}</span>}
                     <span className="sr-only"> of {code}</span>
                   </Button>
                 </li>

@@ -176,6 +176,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
           term={term}
           planned={planned}
           details={details}
+          onDetails={refreshDetails}
           busy={busy}
           onSaved={saved}
           onDirty={setDirty}

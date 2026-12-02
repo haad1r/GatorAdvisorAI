@@ -2,6 +2,7 @@ import "server-only"
 import { db } from "@/lib/server/db"
 import { getEngine } from "@/lib/server/engine"
 import { ratingsFor } from "@/lib/server/courses"
+import { isOnline } from "@/lib/schedule"
 import { toCourseId } from "@/lib/engines/schemas/common"
 import type { MeetingKind, ScheduleMeeting, WeekSchedule, Weekday } from "@/lib/api/types"
 
@@ -39,7 +40,7 @@ type MeetingRow = {
 /** The student's primary schedule for the term containing `weekStart` (a Monday), as one week of meetings. */
 export async function weekSchedule(userId: string, weekStart: string): Promise<WeekSchedule> {
   const term = termOfWeek(weekStart)
-  const empty: WeekSchedule = { term: term.name, weekStart, meetings: [] }
+  const empty: WeekSchedule = { termCode: term.code, term: term.name, weekStart, meetings: [] }
 
   const schedule = await db().from("schedules").select("id").eq("user_id", userId).eq("term", term.code).eq("is_primary", true).maybeSingle()
   if (schedule.error) throw schedule.error
@@ -59,10 +60,12 @@ export async function weekSchedule(userId: string, weekStart: string): Promise<W
 
   const classNumbers = rows.map((r) => r.class_number).filter((n): n is string => !!n)
   const offered = classNumbers.length
-    ? await db().schema("catalog").from("sections").select("class_number, instructors").eq("term", term.code).in("class_number", classNumbers)
+    ? await db().schema("catalog").from("sections").select("class_number, instructors, delivery").eq("term", term.code).in("class_number", classNumbers)
     : { data: [], error: null }
   if (offered.error) throw offered.error
-  const teachers = new Map((offered.data as { class_number: string; instructors: string[] }[]).map((s) => [s.class_number, s.instructors]))
+  const published = offered.data as { class_number: string; instructors: string[]; delivery?: string | null }[]
+  const teachers = new Map(published.map((s) => [s.class_number, s.instructors]))
+  const deliveries = new Map(published.map((s) => [s.class_number, s.delivery]))
   const ratings = await ratingsFor([...new Set([...teachers.values()].flat())])
 
   const weekEnd = addDays(weekStart, 6)
@@ -82,10 +85,28 @@ export async function weekSchedule(userId: string, weekStart: string): Promise<W
       courseCode: section.course_code,
       title: catalog.courses[toCourseId(section.course_code)]?.name ?? section.course_code,
       section: section.section ?? "",
+      classNumber: section.class_number,
       kind: m.kind,
       time: day && start && end ? { day, start, end } : null,
       location: m.location,
       online: m.online,
+      instructors: (section.class_number ? (teachers.get(section.class_number) ?? []) : []).map((name) => ({ name, rating: ratings.get(name) ?? null })),
+    })
+  }
+
+  // A class with no weekly meetings (online, or not announced) is still listed.
+  const weekly = new Set(((meetings.data ?? []) as MeetingRow[]).filter((m) => m.kind !== "exam").map((m) => m.schedule_section_id))
+  for (const section of rows.filter((r) => !weekly.has(r.id))) {
+    out.push({
+      id: `${section.id}-none`,
+      courseCode: section.course_code,
+      title: catalog.courses[toCourseId(section.course_code)]?.name ?? section.course_code,
+      section: section.section ?? "",
+      classNumber: section.class_number,
+      kind: "lecture",
+      time: null,
+      location: null,
+      online: isOnline(section.class_number ? deliveries.get(section.class_number) : null),
       instructors: (section.class_number ? (teachers.get(section.class_number) ?? []) : []).map((name) => ({ name, rating: ratings.get(name) ?? null })),
     })
   }

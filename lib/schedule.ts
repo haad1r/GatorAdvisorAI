@@ -118,6 +118,9 @@ export function isOffGrid(m: ScheduleMeeting) {
   return m.time !== null && !WEEKDAYS.includes(m.time.day)
 }
 
+/** Fully online ("AD") classes needn't have days, times or a room. */
+export const isOnline = (delivery: string | null | undefined) => delivery === "AD"
+
 export function dayName(day: Weekday) {
   return DAY_NAMES[day]
 }

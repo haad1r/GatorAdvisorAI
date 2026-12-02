@@ -119,7 +119,7 @@ function mockPlanResponse(id: string | null) {
   return {
     plans: store.plans.map((p) => {
       const view = mockPlan(p.request)
-      return { id: p.id, name: p.name, primary: p.primary, adds: view.adds.map((a) => a.name), credits: view.credits.total }
+      return { id: p.id, name: p.name, primary: p.primary, adds: view.adds.map((a) => a.name), credits: view.credits.uf.total }
     }),
     saved: plan ? { id: plan.id, name: plan.name, version: plan.version, savedAt: "2026-11-29T12:00:00Z", request: plan.request, stale: false } : null,
     plan: plan ? withClasses(mockPlan(plan.request)) : null,
@@ -142,6 +142,11 @@ function savePlanMock(id: string | undefined, version: number, request: PlanRequ
   return { id: created.id }
 }
 
+const mockTermCode = (week: string) => {
+  const [year, month] = week.split("-").map(Number)
+  return `2${String(year % 100).padStart(2, "0")}${month <= 4 ? 1 : month <= 7 ? 5 : 8}`
+}
+
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
@@ -155,7 +160,7 @@ export const routes: Record<string, Handler> = {
     const meetings = await Promise.all(
       base.map(async (m) => ({ ...m, instructors: await sectionInstructors(m.courseCode.toLowerCase(), "2268", m.section) }))
     )
-    return ok({ term: termFor(week), weekStart: week, meetings })
+    return ok({ termCode: mockTermCode(week), term: termFor(week), weekStart: week, meetings })
   },
 
   "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),

@@ -38,5 +38,5 @@ test("add to plan saves the course in that term, and the plan shows it locked th
   await page.getByRole("link", { name: "Open plan" }).click()
   const spring = page.locator("li", { has: page.getByRole("heading", { level: 4, name: "Spring 2027" }) })
   await expect(spring.getByRole("link", { name: "STA 3032" })).toBeVisible()
-  await expect(spring.getByText("You added this")).toBeVisible()
+  await expect(spring.getByRole("img", { name: "You added this" })).toBeVisible()
 })

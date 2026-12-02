@@ -5,6 +5,7 @@ import { CheckIcon, CloudAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { PlanRequest, PlanView } from "@/lib/api/types"
 import type { SaveStatus } from "@/components/plan/plan-view"
+import { UfCredits } from "@/components/plan/uf-credits"
 
 const SAVE_LABEL: Record<SaveStatus, { text: string; icon: typeof CheckIcon }> = {
   saving: { text: "Saving…", icon: LoaderCircleIcon },
@@ -51,18 +52,10 @@ export function PlanSummary({
             </>
           )}
         </h2>
-        <div className="flex flex-col items-start gap-2 sm:items-end">
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
-            <save.icon aria-hidden="true" className={status === "saving" ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
-            {save.text}
-          </p>
-          <p className="flex items-baseline gap-2">
-            <span className="text-5xl leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-7xl">{plan.credits.total}</span>
-            <span className="text-base text-muted-foreground sm:text-lg">
-              credits<span className="sr-only"> in this degree plan</span>
-            </span>
-          </p>
-        </div>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
+          <save.icon aria-hidden="true" className={status === "saving" ? "size-4 animate-spin motion-reduce:animate-none" : "size-4"} />
+          {save.text}
+        </p>
       </div>
 
       {request.programIds ? (
@@ -147,6 +140,7 @@ export function PlanSummary({
           )}
         </div>
       )}
+      <UfCredits plan={plan} />
     </section>
   )
 }

@@ -1,20 +1,25 @@
 "use client"
 
-import { Trash2Icon } from "lucide-react"
+import * as React from "react"
+import { ChevronDownIcon, Trash2Icon } from "lucide-react"
+import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { DELIVERY_LABEL, formatCredits } from "@/components/courses/labels"
+import { formatCredits } from "@/components/courses/labels"
 import { InstructorRating } from "@/components/ratings/instructor-rating"
-import type { MeetingEntry, SavedSection } from "@/lib/api/types"
+import { ClassCard } from "@/components/classes/class-card"
 import { MeetingFields } from "@/components/classes/meeting-fields"
+import type { MeetingEntry, SavedSection } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import type { FormState } from "@/lib/forms"
+import { isOnline } from "@/lib/schedule"
 
-/** One class in the schedule and the meeting times the student entered for it. */
+/** One class in the schedule: folded to its card once it has times, open to edit them. */
 export function SectionEditor({
   section,
   index: i,
   termCode,
   form,
+  openedAt = 0,
   onChange,
   onRemove,
 }: {
@@ -23,43 +28,61 @@ export function SectionEditor({
   /** The schedule's term, e.g. "2271"; picks the class period chart. */
   termCode: string
   form: FormState
+  /** Goes up each time something else asks for this class to open. */
+  openedAt?: number
   onChange: (meetings: MeetingEntry[]) => void
   onRemove: () => void
 }) {
   const code = formatCourseCode(section.courseCode)
+  const [open, setOpen] = React.useState(() => section.meetings.length === 0 && !isOnline(section.delivery))
+  const [seen, setSeen] = React.useState(openedAt)
+  if (openedAt !== seen) {
+    setSeen(openedAt)
+    if (openedAt) setOpen(true)
+  }
+  // A class with an error to fix opens itself.
+  const broken = Object.keys(form.fieldErrors ?? {}).some((k) => k.startsWith(`sections.${i}.`))
+  const shown = open || broken
+  const fields = `class-${section.classNumber}-fields`
+  const ref = React.useRef<HTMLFieldSetElement>(null)
+  React.useEffect(() => {
+    if (openedAt) ref.current?.scrollIntoView({ block: "start" })
+  }, [openedAt])
 
   return (
-    <fieldset className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+    <fieldset ref={ref} className="flex scroll-mt-20 flex-col gap-3">
       <legend className="sr-only">
-        {code} section {section.section}
+        {code} class {section.classNumber}
       </legend>
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">
-            {code} <span className="font-normal">{section.title}</span>
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Section {section.section} · class #{section.classNumber}
-            {section.credits ? ` · ${formatCredits(section.credits)}` : ""}
-            {section.delivery ? ` · ${DELIVERY_LABEL[section.delivery]}` : ""}
-          </p>
-          {section.instructors.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">Instructor not announced yet.</p>
-          ) : (
-            <div className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
-              {section.instructors.map((t) => (
-                <InstructorRating key={t.name} instructor={t} />
-              ))}
-            </div>
-          )}
-        </div>
-        <Button variant="ghost" className="h-10" onClick={onRemove}>
-          <Trash2Icon aria-hidden="true" />
-          Remove<span className="sr-only"> {code}</span>
-        </Button>
+      <ClassCard
+        courseCode={section.courseCode}
+        title={section.title}
+        credits={section.credits?.max ?? null}
+        detail={section}
+        onOpen={() => setOpen(!shown)}
+        openLabel={`${shown ? "Hide" : "Edit"} ${code} times`}
+        actions={
+          <>
+            <Button type="button" variant="ghost" size="icon" className="size-10 text-muted-foreground" aria-expanded={shown} aria-controls={fields} aria-label={`${code} details`} onClick={() => setOpen(!shown)}>
+              <ChevronDownIcon aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", shown && "rotate-180")} />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="-mr-2 size-10 text-muted-foreground" aria-label={`Remove ${code}`} onClick={onRemove}>
+              <Trash2Icon aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
+      <div id={fields} className={cn("flex flex-col gap-3 rounded-lg border border-border bg-card p-4", !shown && "hidden")}>
+        {section.instructors.length > 0 && (
+          <div className="grid gap-3 text-sm sm:grid-cols-2">
+            {section.instructors.map((t) => (
+              <InstructorRating key={t.name} instructor={t} />
+            ))}
+          </div>
+        )}
+        {section.credits && section.credits.min !== section.credits.max && <p className="text-sm text-muted-foreground">{formatCredits(section.credits)}</p>}
+        <MeetingFields idPrefix={`sections.${i}`} code={code} termCode={termCode} meetings={section.meetings} form={form} online={isOnline(section.delivery)} onChange={onChange} />
       </div>
-
-      <MeetingFields idPrefix={`sections.${i}`} code={code} termCode={termCode} meetings={section.meetings} form={form} onChange={onChange} />
     </fieldset>
   )
 }

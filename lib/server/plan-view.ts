@@ -1,4 +1,5 @@
 import "server-only"
+import { ufCredits } from "@/lib/plan"
 import { toDisplayCode } from "@/lib/engines"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import type { Term } from "@/lib/engines/schemas/common"
@@ -252,7 +253,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     assumptions: unique(plan.assumptions.map((a) => a.message)),
     issues: (check?.issues ?? []).map((i) => ({ severity: i.severity, message: i.message, term: i.term ? termName(i.term) : null })),
     notIncluded: NOT_INCLUDED,
-    credits: { ...plan.totals, total: plan.totals.earned + plan.totals.inProgress + plan.totals.planned },
+    credits: { ...plan.totals, uf: ufCredits(context.history ?? [], plan.totals.planned) },
     targetMode: context.mode,
     load: context.load,
     earliestTerm: context.earliest ? termName(context.earliest) : null,

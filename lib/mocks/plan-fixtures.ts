@@ -14,7 +14,7 @@ import type {
   WhatIfRequest,
   WhatIfView,
 } from "@/lib/api/types"
-import { regularTerms, termIndex } from "@/lib/plan"
+import { regularTerms, termIndex, ufCredits } from "@/lib/plan"
 import { programsFixture } from "./fixtures"
 import { trackingFixture } from "./audit-fixtures"
 
@@ -401,7 +401,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
       "UF residency and upper-division credit minimums.",
       "Class times, seats, holds and permissions. A course in the plan isn't a registration guarantee.",
     ],
-    credits: { planned: sum(a.terms), earned: 31, inProgress: 13, total: sum(a.terms) + 31 + 13 },
+    credits: { planned: sum(a.terms), earned: 31, inProgress: 13, uf: ufCredits(HISTORY, sum(a.terms)) },
     targetMode: request.targetMode ?? "chosen",
     load: request.creditCap,
     earliestTerm: soonest,

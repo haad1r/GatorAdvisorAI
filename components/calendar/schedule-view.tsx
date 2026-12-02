@@ -9,12 +9,13 @@ import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, WeekSchedule } from "@/lib/api/types"
+import type { ApiError, ScheduleMeeting, WeekSchedule } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { addDays, daysToShow, formatWeekRange, mondayOf, todayInGainesville, unscheduled } from "@/lib/schedule"
 import { AgendaList } from "./agenda-list"
 import { InstructorsDialog } from "./instructors-dialog"
-import { UnscheduledList } from "./unscheduled-list"
+import { ClassPeek } from "./class-peek"
+import { OnlineTiles } from "./online-tiles"
 import { WeekGrid } from "./week-grid"
 
 type State =
@@ -30,6 +31,7 @@ export function ScheduleView() {
   const [view, setView] = React.useState<"grid" | "list">("grid")
   const [state, setState] = React.useState<State>({ kind: "loading" })
   const [attempt, setAttempt] = React.useState(0)
+  const [open, setOpen] = React.useState<ScheduleMeeting | null>(null)
 
   React.useEffect(() => {
     let live = true
@@ -141,19 +143,28 @@ export function ScheduleView() {
 
       {state.kind === "ok" && meetings.length > 0 && (
         <>
+          <OnlineTiles meetings={unscheduled(meetings)} onSelect={setOpen} />
           {timed.length > 0 && (
             <>
               {/* Phones and tablets always get the list; desktop gets the chosen view. */}
               <div className={cn(view === "grid" ? "lg:hidden" : "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
-                <AgendaList days={days} meetings={meetings} today={today} />
+                <AgendaList days={days} meetings={meetings} today={today} onSelect={setOpen} />
               </div>
               {view === "grid" && (
-                <WeekGrid days={days} meetings={meetings} today={today} className="hidden min-h-0 flex-1 lg:block" />
+                <WeekGrid days={days} meetings={meetings} today={today} onSelect={setOpen} className="hidden min-h-0 flex-1 lg:block" />
               )}
             </>
           )}
-          <UnscheduledList meetings={unscheduled(meetings)} />
         </>
+      )}
+      {open && state.kind === "ok" && state.data.termCode && (
+        <ClassPeek
+          meeting={open}
+          meetings={meetings}
+          term={{ code: state.data.termCode, name: state.data.term }}
+          onClose={() => setOpen(null)}
+          onSaved={() => setAttempt((n) => n + 1)}
+        />
       )}
     </div>
   )

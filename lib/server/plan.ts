@@ -656,6 +656,12 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
   await attachClassDetails(userId, built.view)
+  // Keep the tab's total in step with what the plan shows now.
+  const total = built.view.credits.uf.total
+  if (row.total_credits !== undefined && row.total_credits !== total) {
+    const kept = await db().from("plans").update({ total_credits: total }).eq("user_id", userId).eq("id", row.id)
+    if (!kept.error) row.total_credits = total
+  }
   return {
     data: { plans: tabsOf(read.rows), saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions },
   }
@@ -732,7 +738,7 @@ export async function savePlan(
     extra_programs: request.programIds ? [] : (request.programs ?? []),
     program_ids: request.programIds ?? null,
     summer_terms: request.summerTerms ?? null,
-    total_credits: built.view.credits.total,
+    total_credits: built.view.credits.uf.total,
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.

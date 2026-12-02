@@ -87,3 +87,12 @@ export function CalendarEvent({
     </article>
   )
 }
+
+/** A button over a calendar block, so the block itself keeps its own label. */
+export function OpenClass({ meeting, onSelect }: { meeting: ScheduleMeeting; onSelect: (m: ScheduleMeeting) => void }) {
+  return (
+    <button type="button" onClick={() => onSelect(meeting)} className="absolute inset-0 cursor-pointer rounded-md outline-none hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring">
+      <span className="sr-only">Open {meetingLabel(meeting)}</span>
+    </button>
+  )
+}

@@ -2,24 +2,27 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CheckIcon, ClockIcon, MapPinIcon, StarIcon, UserIcon, UsersIcon } from "lucide-react"
+import { PencilIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { SHOW_RMP } from "@/components/ratings/instructor-rating"
-import type { ClassDetail } from "@/lib/api/types"
-import { roomSummaries, timeSummaries } from "@/lib/class-summary"
+import type { ClassDetail, Instructor } from "@/lib/api/types"
+import { lastName, timeRows } from "@/lib/class-summary"
 import { formatCourseCode } from "@/lib/format"
+import { isOnline } from "@/lib/schedule"
+
+export type ClassInfo = Pick<ClassDetail, "classNumber" | "delivery" | "instructors" | "meetings">
 
 /**
- * One planned class and what's been entered about it. Filled pieces are solid
- * chips; missing ones are dashed chips that open the details when tapped.
+ * One class and what's been entered about it. Anything not entered simply isn't
+ * there, so cards look alike. The whole card opens it when `onOpen` is given.
  */
 export function ClassCard({
   courseCode,
   title,
   credits,
   detail,
-  size = "full",
   onOpen,
+  openLabel,
   actions,
   footer,
   className,
@@ -27,110 +30,103 @@ export function ClassCard({
   courseCode: string
   title: string | null
   credits: number | null
-  detail: ClassDetail | null
-  size?: "compact" | "full"
-  /** Opens the details; the chips are only buttons when this is given. */
+  detail: ClassInfo | null
   onOpen?: () => void
-  /** Top right: a menu or button. */
+  openLabel?: string
+  /** Top right: status icons, menu or button. */
   actions?: React.ReactNode
   footer?: React.ReactNode
   className?: string
 }) {
   const code = formatCourseCode(courseCode)
-  const compact = size === "compact"
-  const times = detail ? timeSummaries(detail.meetings) : []
-  const rooms = detail ? roomSummaries(detail.meetings) : []
   return (
-    <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-card", compact ? "px-3 py-2" : "px-4 py-3", className)}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex items-baseline gap-2">
-            <Link href={`/courses/${courseCode.toLowerCase()}`} className="font-mono text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
+    <div
+      className={cn(
+        "group/card relative isolate flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3 py-2.5",
+        onOpen && "transition-colors hover:border-foreground/30 motion-reduce:transition-none",
+        className
+      )}
+    >
+      {onOpen && (
+        <button type="button" onClick={onOpen} className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring">
+          <span className="sr-only">{openLabel ?? `Edit ${code} class and times`}</span>
+        </button>
+      )}
+      <div>
+        <div className="flex min-h-7 items-center gap-2">
+          <p className="flex min-w-0 flex-1 items-baseline gap-2">
+            <Link href={`/courses/${courseCode.toLowerCase()}`} className="relative z-10 font-mono text-sm font-semibold whitespace-nowrap text-brand-blue underline-offset-4 hover:underline">
               {code}
             </Link>
-            {credits !== null && <span className="text-xs tabular-nums text-muted-foreground">{credits} cr</span>}
+            {credits !== null && <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">{credits} cr</span>}
           </p>
-          {title && <p className={cn("text-sm leading-snug", compact && "truncate")}>{title}</p>}
+          <div className="-my-1.5 flex shrink-0 items-center">
+            {onOpen && <PencilIcon aria-hidden="true" className="mr-1 size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 motion-reduce:transition-none" />}
+            {actions && <div className="relative z-10 flex items-center">{actions}</div>}
+          </div>
         </div>
-        {actions}
+        {title && <p className="line-clamp-1 text-sm leading-snug">{title}</p>}
       </div>
-      <ul className="flex flex-wrap gap-1.5" aria-label={`Details for ${code}`}>
-        <Chip icon={UsersIcon} label="Section" value={detail?.section ? `Sec ${detail.section}` : null} code={code} onOpen={onOpen} />
-        {detail?.instructors.length ? (
-          detail.instructors.map((i) => (
-            <Chip
-              key={i.name}
-              icon={UserIcon}
-              label="Instructor"
-              value={i.name}
-              code={code}
-              onOpen={onOpen}
-              extra={
-                SHOW_RMP && i.rating?.quality != null ? (
-                  <span className="inline-flex items-center gap-0.5 font-semibold">
-                    <StarIcon aria-hidden="true" className="size-3 fill-current text-brand-orange-text" />
-                    {i.rating.quality.toFixed(1)}
-                    <span className="sr-only"> out of 5 on RateMyProfessors</span>
-                  </span>
-                ) : null
-              }
-            />
-          ))
-        ) : (
-          <Chip icon={UserIcon} label="Instructor" value={null} code={code} onOpen={onOpen} />
-        )}
-        {times.length ? times.map((t) => <Chip key={t} icon={ClockIcon} label="Times" value={t} code={code} onOpen={onOpen} />) : <Chip icon={ClockIcon} label="Times" value={null} code={code} onOpen={onOpen} />}
-        {rooms.length ? rooms.map((r) => <Chip key={r} icon={MapPinIcon} label="Room" value={r} code={code} onOpen={onOpen} />) : <Chip icon={MapPinIcon} label="Room" value={null} code={code} onOpen={onOpen} />}
-      </ul>
+      <ClassFacts detail={detail} />
       {footer}
     </div>
   )
 }
 
-function Chip({
-  icon: Icon,
-  label,
-  value,
-  extra,
-  code,
-  onOpen,
-}: {
-  icon: typeof CheckIcon
-  label: string
-  value: string | null
-  extra?: React.ReactNode
-  code: string
-  onOpen?: () => void
-}) {
-  const body = (
+/** The instructor and class number, then one row per time with its room. */
+export function ClassFacts({ detail, timesOnly = false }: { detail: ClassInfo | null; timesOnly?: boolean }) {
+  if (!detail) return null
+  const rows = timeRows(detail.meetings)
+  const online = rows.length === 0 && isOnline(detail.delivery)
+  return (
     <>
-      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-      <span className="truncate">{value ?? label}</span>
-      {extra}
+      {!timesOnly && (detail.instructors.length > 0 || detail.classNumber) && (
+        <p className="flex items-baseline justify-between gap-3 text-sm">
+          <Instructors instructors={detail.instructors} />
+          {detail.classNumber && (
+            <span className="ml-auto font-mono text-xs text-muted-foreground">
+              <span className="sr-only">Class number </span>
+              {detail.classNumber}
+            </span>
+          )}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <ul className="grid grid-cols-[auto_auto_1fr] gap-x-3 gap-y-0.5 border-t border-border pt-1.5 text-[13px] tabular-nums">
+          {rows.map((r) => (
+            <li key={`${r.days}${r.time}${r.room}${r.kind}`} className="col-span-3 grid grid-cols-subgrid">
+              <span className="font-semibold">{r.days}</span>
+              <span>{r.time}</span>
+              <span className="line-clamp-1 text-right text-muted-foreground">{[r.kind, r.room].filter(Boolean).join(" · ")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {online && <p className="border-t border-border pt-1.5 text-[13px] text-muted-foreground">Online</p>}
     </>
   )
-  const style = cn(
-    "inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border px-2.5 text-xs",
-    value ? "border-transparent bg-muted text-foreground" : "border-dashed border-input text-muted-foreground"
-  )
+}
+
+function Instructors({ instructors }: { instructors: Instructor[] }) {
+  if (instructors.length === 0) return null
+  const rated = instructors.filter((i) => i.rating?.quality != null).sort((a, b) => b.rating!.quality! - a.rating!.quality!)[0]
+  const names = instructors.map((i) => i.name).join(", ")
   return (
-    <li className="max-w-full">
-      {onOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          // 40px touch target around a smaller chip.
-          className={cn(style, "relative cursor-pointer outline-none after:absolute after:-inset-y-1.5 after:inset-x-0 hover:border-foreground/40 focus-visible:ring-3 focus-visible:ring-ring/50")}
-          aria-label={value ? `${code} ${label.toLowerCase()}: ${value}. Edit` : `Add ${code} ${label.toLowerCase()}`}
-        >
-          {body}
-        </button>
-      ) : (
-        <span className={style}>
-          <span className="sr-only">{label}: </span>
-          {value ? body : <span className="inline-flex items-center gap-1"><Icon aria-hidden="true" className="size-3.5" />{label}<span className="sr-only"> not added</span></span>}
+    <span className="flex min-w-0 items-baseline gap-1.5" title={names}>
+      <span className="line-clamp-1 font-medium">
+        <span aria-hidden="true">{instructors.map((i) => lastName(i.name)).join(", ")}</span>
+        <span className="sr-only">{names}</span>
+      </span>
+      {SHOW_RMP && rated && (
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold tabular-nums">
+          <StarIcon aria-hidden="true" className="size-3 self-center fill-current text-brand-orange-text" />
+          {rated.rating!.quality!.toFixed(1)}
+          <span className="sr-only">
+            {" "}
+            out of 5 on RateMyProfessors from {rated.rating!.numRatings} {rated.rating!.numRatings === 1 ? "rating" : "ratings"}
+          </span>
         </span>
       )}
-    </li>
+    </span>
   )
 }

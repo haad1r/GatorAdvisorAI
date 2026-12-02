@@ -7,6 +7,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
 import { ClassCard } from "@/components/classes/class-card"
+import { CourseFlag } from "@/components/classes/course-flag"
 import { Tooltip } from "@/components/ui/tooltip"
 import type { PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
@@ -235,7 +236,8 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
   }
 
   const code = formatCourseCode(c.courseCode)
-  const flags: { icon: typeof FlagIcon; text: string }[] = []
+  const flags: { icon: typeof FlagIcon; text: string; alert?: boolean }[] = []
+  if (c.deadline) flags.push({ icon: FlagIcon, text: `Critical Tracking: finish by ${c.deadline}`, alert: true })
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })
   if (c.registered) flags.push({ icon: CalendarCheckIcon, text: "Registered" })
@@ -262,25 +264,16 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
         </p>
       )}
       {c.requirement && <p className="text-xs text-muted-foreground">{c.requirement}</p>}
-      {flags.length > 0 && (
-        <ul className="flex flex-col gap-0.5 pt-0.5">
-          {flags.map((f) => (
-            <li key={f.text} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <f.icon aria-hidden="true" className="size-3.5 shrink-0" />
-              {f.text}
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   )
+  const icons = flags.map((f) => <CourseFlag key={f.text} {...f} />)
   const menu = actions && (
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="icon" className="-mr-2 size-10 shrink-0 text-muted-foreground" aria-label={`Change ${code}`} />}>
         <EllipsisIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuContent>
-        {plannedTerm.code && <MenuItem onClick={() => actions.onClass(c, plannedTerm)}>Section and times…</MenuItem>}
+        {plannedTerm.code && <MenuItem onClick={() => actions.onClass(c, plannedTerm)}>Class and times…</MenuItem>}
         <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>
         {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
         {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
@@ -295,7 +288,6 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
     return (
       <li className="py-1">
         <ClassCard
-          size="compact"
           courseCode={c.courseCode}
           title={c.title}
           credits={c.credits}
@@ -304,7 +296,7 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
           className={cn(blocked && "border-destructive")}
           actions={
             <>
-              {c.deadline && <TrackingFlag deadline={c.deadline} atEdge />}
+              {icons}
               {menu}
             </>
           }
@@ -319,33 +311,14 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
         <p className="flex items-baseline gap-2">
           {blocked ? <Tooltip content={blocked}>{link}</Tooltip> : link}
           <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
-          {c.deadline && <TrackingFlag deadline={c.deadline} />}
         </p>
         {c.title && <p className="text-sm leading-snug">{c.title}</p>}
         {notes}
       </div>
-      {menu}
+      <div className="flex shrink-0 items-center">
+        {icons}
+        {menu}
+      </div>
     </li>
-  )
-}
-
-/** A small flag beside the credits; what it means shows on hover, focus or tap. */
-function TrackingFlag({ deadline, atEdge = false }: { deadline: string; atEdge?: boolean }) {
-  const text = `Critical Tracking: finish by ${deadline}`
-  return (
-    <span
-      tabIndex={0}
-      role="img"
-      aria-label={text}
-      className="group/flag relative inline-flex size-6 items-center justify-center self-center rounded-sm text-brand-orange-text outline-none focus-visible:ring-3 focus-visible:ring-ring"
-    >
-      <FlagIcon aria-hidden="true" className="size-3.5" />
-      <span
-        aria-hidden="true"
-        className={cn("pointer-events-none invisible absolute bottom-full z-20 mb-1 w-max max-w-56 rounded-md bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity group-hover/flag:visible group-hover/flag:opacity-100 group-focus/flag:visible group-focus/flag:opacity-100 motion-reduce:transition-none", atEdge ? "right-0" : "left-1/2 -translate-x-1/2")}
-      >
-        {text}
-      </span>
-    </span>
   )
 }

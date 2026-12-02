@@ -8,6 +8,7 @@ import { ErrorPanel } from "@/components/feedback/error-panel"
 import { CourseSearchBox } from "@/components/courses/course-search-box"
 import { SHOW_RMP } from "@/components/ratings/instructor-rating"
 import { ClassCard } from "@/components/classes/class-card"
+import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
 import { SectionPicker } from "@/components/classes/section-picker"
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, ClassDetail, CourseDetail, SavedSection, ScheduleTerm } from "@/lib/api/types"
@@ -23,6 +24,7 @@ export function AddClass({
   details = [],
   inSchedule = [],
   onAdd,
+  onDetails,
 }: {
   term: ScheduleTerm
   taken: string[]
@@ -32,6 +34,8 @@ export function AddClass({
   /** Course codes already in this schedule. */
   inSchedule?: string[]
   onAdd: (section: SavedSection) => void
+  /** A class's details were saved or cleared from its card. */
+  onDetails: () => void
 }) {
   const api = useApi()
   const [course, setCourse] = React.useState<CourseDetail | null>(null)
@@ -47,6 +51,7 @@ export function AddClass({
     else setError(r.error)
   }
 
+  const [editing, setEditing] = React.useState<PlannedCourse | null>(null)
   const detailOf = (code: string) => details.find((d) => d.courseCode === code) ?? null
   // The plan's classes, then any other class with something entered for this term.
   const classes = [
@@ -94,6 +99,7 @@ export function AddClass({
                     title={c.title}
                     credits={c.credits || null}
                     detail={detailOf(c.courseCode)}
+                    onOpen={() => setEditing(c)}
                     className="h-full"
                     actions={
                       added ? (
@@ -114,6 +120,19 @@ export function AddClass({
             })}
           </ul>
         </div>
+      )}
+      {editing && (
+        <ClassDetailsDialog
+          courseCode={editing.courseCode}
+          title={editing.title}
+          term={term}
+          detail={detailOf(editing.courseCode)}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            onDetails()
+          }}
+        />
       )}
       <CourseSearchBox id="add-class-query" hidden={!!course} disabled={pending} onPick={(c) => open(c.id)} />
       {error && <ErrorPanel {...toErrorPanel(error)} />}

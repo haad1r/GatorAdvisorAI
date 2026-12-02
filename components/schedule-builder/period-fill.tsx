@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { FormField } from "@/components/forms/form-field"
 import type { MeetingEntry, MeetingKind, Weekday } from "@/lib/api/types"
@@ -22,20 +23,21 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
   const [kind, setKind] = React.useState<MeetingKind>("lecture")
   const [from, setFrom] = React.useState("")
   const [through, setThrough] = React.useState("")
+  const [room, setRoom] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
   const [done, setDone] = React.useState("")
   const periods = PERIODS[table]
   const fromIndex = periods.findIndex((p) => p.period === from)
 
   function apply() {
-    const r = addPeriodMeetings(meetings, { table, kind, days, from, through })
+    const r = addPeriodMeetings(meetings, { table, kind, days, from, through, location: room })
     if (!r.ok) {
       setDone("")
       return setError(r.error)
     }
     setError(null)
     const added = r.meetings.length - meetings.filter((m) => m.kind === "exam" || m.day || m.start || m.end || m.location || m.online).length
-    setDone(added === 0 ? "Those meeting times are already listed." : `Added ${added} meeting ${added === 1 ? "time" : "times"} to ${code}.`)
+    setDone(added === 0 ? (room.trim() ? "Room updated." : "Those meeting times are already listed.") : `Added ${added} meeting ${added === 1 ? "time" : "times"} to ${code}.`)
     onChange(r.meetings)
   }
 
@@ -50,7 +52,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
           {table === "summer" ? "Summer periods, 75 minutes each." : "Fall and spring periods, 50 minutes each."}
         </p>
       </div>
-      <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_7rem_7rem]">
+      <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_7rem_7rem_minmax(8rem,12rem)]">
         <FormField id={`${id}.kind`} label="Type" className="col-span-2 sm:col-span-1">
           {(p) => (
             <NativeSelect {...p} value={kind} onChange={(e) => setKind(e.target.value as MeetingKind)}>
@@ -93,6 +95,9 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
               ))}
             </NativeSelect>
           )}
+        </FormField>
+        <FormField id={`${id}.room`} label="Room" className="col-span-2 sm:col-span-1">
+          {(p) => <Input {...p} maxLength={60} placeholder="CSE E119" value={room} onChange={(e) => setRoom(e.target.value)} />}
         </FormField>
       </div>
       <fieldset className="grid max-w-sm grid-cols-6 gap-x-2">

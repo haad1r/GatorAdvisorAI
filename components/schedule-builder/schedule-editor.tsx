@@ -11,11 +11,12 @@ import { ErrorPanel } from "@/components/feedback/error-panel"
 import { FormField } from "@/components/forms/form-field"
 import { FormErrorSummary } from "@/components/forms/form-error-summary"
 import { AgendaList } from "@/components/calendar/agenda-list"
-import { UnscheduledList } from "@/components/calendar/unscheduled-list"
+import { OnlineTiles } from "@/components/calendar/online-tiles"
+import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
 import { WeekGrid } from "@/components/calendar/week-grid"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, ScheduleTerm } from "@/lib/api/types"
+import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, ScheduleMeeting, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
@@ -37,6 +38,7 @@ export function ScheduleEditor({
   term,
   planned,
   details,
+  onDetails,
   busy,
   onSaved,
   onDirty,
@@ -51,6 +53,7 @@ export function ScheduleEditor({
   planned: PlannedCourse[]
   /** What's been entered about this term's classes. */
   details: ClassDetail[]
+  onDetails: () => void
   /** Another action (create, delete, primary) is running. */
   busy: boolean
   onSaved: (s: SavedSchedule) => void
@@ -66,6 +69,9 @@ export function ScheduleEditor({
   const [save, setSave] = React.useState<SaveState>({ kind: "idle" })
   const [pending, setPending] = React.useState(false)
   const [announce, setAnnounce] = React.useState("")
+  const [peek, setPeek] = React.useState<string | null>(null)
+  /** The class whose fields the calendar's Edit asked to open. */
+  const [opened, setOpened] = React.useState<{ classNumber: string; at: number } | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   const [deleteError, setDeleteError] = React.useState<ApiError | null>(null)
 
@@ -83,7 +89,7 @@ export function ScheduleEditor({
     change({ sections: draft.sections.map((s, j) => (j === i ? { ...s, meetings } : s)) })
 
   function add(section: SavedSection) {
-    change({ sections: [...draft.sections, section] }, `Added ${formatCourseCode(section.courseCode)} section ${section.section}. Not saved yet.`)
+    change({ sections: [...draft.sections, section] }, `Added ${formatCourseCode(section.courseCode)} class ${section.classNumber}. Not saved yet.`)
   }
 
   function remove(i: number) {
@@ -121,6 +127,8 @@ export function ScheduleEditor({
   })
 
   const meetings = weeklyMeetings(draft)
+  const peeked = draft.sections.find((s) => s.classNumber === peek)
+  const select = (m: ScheduleMeeting) => setPeek(m.classNumber ?? null)
   const exams = draft.sections.flatMap((s) => s.meetings.filter((m) => m.kind === "exam").map((m) => ({ s, m })))
   const credits = draft.sections.reduce((t, s) => ({ min: t.min + (s.credits?.min ?? 0), max: t.max + (s.credits?.max ?? 0) }), { min: 0, max: 0 })
 
@@ -224,13 +232,21 @@ export function ScheduleEditor({
           <ul className="flex flex-col gap-3">
             {draft.sections.map((s, i) => (
               <li key={s.classNumber}>
-                <SectionEditor section={s} index={i} termCode={term.code} form={form} onChange={(m) => setSection(i, m)} onRemove={() => remove(i)} />
+                <SectionEditor
+                  section={s}
+                  index={i}
+                  termCode={term.code}
+                  form={form}
+                  openedAt={opened?.classNumber === s.classNumber ? opened.at : 0}
+                  onChange={(m) => setSection(i, m)}
+                  onRemove={() => remove(i)}
+                />
               </li>
             ))}
           </ul>
         )}
         {draft.sections.length < MAX_SECTIONS ? (
-          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} planned={planned} details={details} inSchedule={draft.sections.map((s) => s.courseCode.toUpperCase())} onAdd={add} />
+          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} planned={planned} details={details} inSchedule={draft.sections.map((s) => s.courseCode.toUpperCase())} onAdd={add} onDetails={onDetails} />
         ) : (
           <p className="text-sm text-muted-foreground">A schedule can have up to {MAX_SECTIONS} classes.</p>
         )}
@@ -247,17 +263,17 @@ export function ScheduleEditor({
             Overlaps aren&apos;t checked here.
           </p>
         </div>
+        <OnlineTiles meetings={unscheduled(meetings)} onSelect={select} />
         {meetings.some((m) => m.time) ? (
           <>
             <div className="lg:hidden">
-              <AgendaList days={WEEK} meetings={meetings} today="" />
+              <AgendaList days={WEEK} meetings={meetings} today="" onSelect={select} />
             </div>
-            <WeekGrid days={WEEK} meetings={meetings} today="" className="hidden h-[34rem] lg:block" />
+            <WeekGrid days={WEEK} meetings={meetings} today="" onSelect={select} className="hidden h-[34rem] lg:block" />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Add meeting times to see your week.</p>
         )}
-        <UnscheduledList meetings={unscheduled(meetings)} />
         {draft.blocks.length > 0 && (
           <p className="text-sm">
             <span className="font-medium">Blocked: </span>
@@ -274,6 +290,20 @@ export function ScheduleEditor({
 
       {/* Keyed by version: a check of an older save is cleared when a new one lands. */}
       <RegistrationCheck key={schedule.version} scheduleId={schedule.id} dirty={dirty} />
+
+      {peeked && (
+        <ClassDetailsDialog
+          courseCode={peeked.courseCode}
+          title={peeked.title}
+          term={term}
+          detail={peeked}
+          onClose={() => setPeek(null)}
+          onEdit={() => {
+            setPeek(null)
+            setOpened((o) => ({ classNumber: peeked.classNumber, at: (o?.at ?? 0) + 1 }))
+          }}
+        />
+      )}
 
       <p aria-live="polite" className="sr-only">
         {announce}

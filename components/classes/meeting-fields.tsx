@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -23,6 +24,7 @@ export function MeetingFields({
   termCode,
   meetings,
   form,
+  online = false,
   onChange,
 }: {
   idPrefix: string
@@ -31,9 +33,21 @@ export function MeetingFields({
   termCode: string
   meetings: MeetingEntry[]
   form: FormState
+  /** A fully online class: no fields unless the student asks for them. */
+  online?: boolean
   onChange: (meetings: MeetingEntry[]) => void
 }) {
   const update = (j: number, patch: Partial<MeetingEntry>) => onChange(meetings.map((m, k) => (k === j ? { ...m, ...patch } : m)))
+  const [asked, setAsked] = React.useState(false)
+  if (online && meetings.length === 0 && !asked)
+    return (
+      <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+        Online, no set times.
+        <Button type="button" variant="link" className="h-10 px-0" onClick={() => setAsked(true)}>
+          Add times<span className="sr-only"> for {code}</span>
+        </Button>
+      </p>
+    )
   return (
     <>
       <PeriodFill id={`${pre}.periods`} code={code} termCode={termCode} meetings={meetings} onChange={onChange} />
@@ -41,7 +55,7 @@ export function MeetingFields({
       {meetings.length === 0 ? (
         <p className="text-sm text-muted-foreground">No times yet.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="@container flex flex-col gap-3">
           {meetings.map((m, j) => {
             const key = (f: string) => `${pre}.meetings.${j}.${f}`
             const err = (f: string) => fieldError(form, key(f))
@@ -49,7 +63,7 @@ export function MeetingFields({
             const untimed = !exam && !m.day
             const label = `${KIND_LABEL[m.kind]} ${j + 1} of ${code}`
             return (
-              <li key={j} className="grid grid-cols-2 items-start gap-3 border-t border-border pt-3 sm:grid-cols-3 lg:grid-cols-[8rem_9rem_7rem_7rem_minmax(8rem,1fr)_auto_auto]">
+              <li key={j} className="grid grid-cols-2 items-start gap-3 border-t border-border pt-3 @md:grid-cols-3 @2xl:grid-cols-4 @3xl:grid-cols-[7rem_8rem_6.5rem_6.5rem_minmax(6rem,1fr)_auto_auto] @3xl:gap-2">
                 <FormField id={key("kind")} label="Type" error={err("kind")}>
                   {(p) => (
                     <NativeSelect

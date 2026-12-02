@@ -2,7 +2,7 @@ import type { FieldErrors } from "@/lib/forms"
 import type { ClassDetailSave, MeetingEntry, SavedSchedule, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
 import type { BlockedTime as EngineBlocked, Meeting, Section } from "@/lib/engines/schedule/schemas"
 import { parseCourseId, type Term } from "@/lib/engines/schemas/common"
-import { toMinutes } from "@/lib/schedule"
+import { isOnline, toMinutes } from "@/lib/schedule"
 
 /*
  * The schedule builder's rules, checked the same way by the page, the mock
@@ -131,21 +131,23 @@ export function toSave(s: SavedSchedule): ScheduleSave {
 
 /** A schedule's weekly meetings in the calendar's shape, for previews. Exams are left out. */
 export function weeklyMeetings(s: Pick<SavedSchedule, "sections">): ScheduleMeeting[] {
-  return s.sections.flatMap((section) =>
-    section.meetings
-      .filter((m) => m.kind !== "exam")
-      .map((m, i) => ({
+  return s.sections.flatMap((section) => {
+    const weekly = section.meetings.filter((m) => m.kind !== "exam")
+    // A class with no weekly times is still listed: online, or to be announced.
+    const listed = weekly.length ? weekly : [{ ...emptyMeeting(), online: isOnline(section.delivery) }]
+    return listed.map((m, i) => ({
         id: `${section.classNumber}-${i}`,
         courseCode: section.courseCode,
         title: section.title,
         section: section.section,
+        classNumber: section.classNumber,
         kind: m.kind,
         time: m.day && m.start && m.end ? { day: m.day, start: m.start, end: m.end } : null,
         location: m.location,
         online: m.online,
         instructors: section.instructors,
-      }))
-  )
+    }))
+  })
 }
 
 export type ScheduleFacts = {

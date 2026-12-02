@@ -330,8 +330,8 @@ export type PlanView = {
   issues: { severity: "error" | "warning"; message: string; term: string | null }[]
   /** What no plan here covers, so it never looks more complete than it is. */
   notIncluded: string[]
-  /** total: earned, in progress and planned together, the plan's degree total. */
-  credits: { planned: number; earned: number; inProgress: number; total: number }
+  /** uf: classes taken at UF, this term and planned; exam and transfer credit aren't in it. */
+  credits: { planned: number; earned: number; inProgress: number; uf: { taken: number; now: number; planned: number; total: number } }
   targetMode: "earliest" | "chosen"
   /** Most credits per fall or spring term the plan was built with. */
   load: number
@@ -666,6 +666,7 @@ export type ScheduleMeeting = {
   courseCode: string
   title: string
   section: string
+  classNumber?: string | null
   kind: MeetingKind
   /**
    * Local America/New_York wall-clock time ("HH:MM", 24h). null when the
@@ -680,6 +681,8 @@ export type ScheduleMeeting = {
 }
 
 export type WeekSchedule = {
+  /** UF term code ("2271"). */
+  termCode?: string
   term: string
   /** Monday of the week, "YYYY-MM-DD". */
   weekStart: string
