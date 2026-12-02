@@ -55,7 +55,7 @@ export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setChosen(s.milestones[0].id)}
-                  className="flex min-h-10 flex-col items-center gap-2 rounded-lg px-2 pb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="flex min-h-10 flex-col items-center gap-2 rounded-lg px-2 pb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring"
                 >
                   <Dot status={worst} next={next} selected={selected} />
                   <span className={cn("text-sm font-semibold", selected && "text-brand-blue")}>Semester {s.semester}</span>

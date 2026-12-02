@@ -304,7 +304,7 @@ function TrackingFlag({ deadline }: { deadline: string }) {
       tabIndex={0}
       role="img"
       aria-label={text}
-      className="group/flag relative inline-flex size-6 items-center justify-center self-center rounded-sm text-brand-orange-text outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group/flag relative inline-flex size-6 items-center justify-center self-center rounded-sm text-brand-orange-text outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <FlagIcon aria-hidden="true" className="size-3.5" />
       <span

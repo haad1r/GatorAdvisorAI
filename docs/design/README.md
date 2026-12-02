@@ -22,12 +22,13 @@
 | `--foreground` / `--background` | `#0E1525` / `#FFFFFF` | `#ECEDF0` / `#16171B` | Body text and surfaces |
 | `--canvas` | `#F3F4F7` | `#0D0E11` | Page background behind cards |
 | `--muted-foreground` | `#596173` | `#A2A6B0` | Secondary text (6.2:1 light, 7.3:1 dark) |
-| `--border` / `--input` | `#E6E9EF` / `#D3D8E1` | `#2A2D34` / `#3A3E47` | Dividers, field borders, dashed "unknown" outlines |
+| `--border` | `#E6E9EF` | `#2A2D34` | Dividers and card outlines (decorative) |
+| `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines (3:1 on the page) |
 | `--attention` | `#FCF3E1` | `#2A2112` | "Couldn't check" panels and at-risk badges |
 | `--event-lab` | `#16794A` | `#4BD293` | Met tint, lab meetings |
 | `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Term bars: future and finished |
 | `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
-| `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring/50`) |
+| `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring`, 3:1 or more) |
 
 ### Status
 

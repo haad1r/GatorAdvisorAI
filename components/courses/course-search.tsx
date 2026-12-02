@@ -226,7 +226,7 @@ function CourseCard({ course: c, term }: { course: CourseSummary; term: string }
   return (
     <Link
       href={`/courses/${c.id}`}
-      className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-brand-blue/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-brand-blue/50 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2">

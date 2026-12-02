@@ -12,7 +12,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
  */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <main className="relative isolate flex min-h-dvh w-full min-w-[360px] flex-col lg:flex-row">
+    <main className="relative isolate flex min-h-dvh w-full min-w-0 flex-col lg:min-w-[360px] lg:flex-row">
       {/* Trimmed logo; the padding reproduces where the full-size logo used to sit. */}
       <div className="mx-auto shrink-0 pt-[44px] pb-[18px] lg:absolute lg:top-[50px] lg:left-[34px] lg:mx-0 lg:p-0">
         <Image src="/logo-mark.png" alt="GatorAdvisor" width={214} height={50} priority className="dark:hidden" />
@@ -30,7 +30,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           <div className="absolute inset-0 [--s:0.06] dark:[--s:0.32] bg-[linear-gradient(to_right,rgb(0_0_0/var(--s)),rgb(0_0_0/calc(var(--s)*0.55))_15%,rgb(0_0_0/calc(var(--s)*0.25))_40%,rgb(0_0_0/calc(var(--s)*0.08))_70%,transparent)]" />
         </div>
       </div>
-      <section className="flex w-full min-w-[360px] items-center justify-center px-4 pt-6 lg:min-h-dvh lg:w-1/2 lg:px-0 lg:py-8">
+      <section className="flex w-full min-w-0 items-center lg:min-w-[360px] justify-center px-4 pt-6 lg:min-h-dvh lg:w-1/2 lg:px-0 lg:py-8">
         {/* Grows the auth cards with the column width, like AuthShell. */}
         <FluidScale>{children}</FluidScale>
       </section>

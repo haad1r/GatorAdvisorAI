@@ -44,7 +44,7 @@ export function WeekGrid({
       aria-label="Week grid"
       tabIndex={0}
       className={cn(
-        "overflow-y-auto rounded-xl border border-border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "overflow-y-auto rounded-xl border border-border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring",
         className
       )}
     >

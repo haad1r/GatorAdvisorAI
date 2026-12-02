@@ -30,3 +30,52 @@ for (const [theme, path, name] of [
     expect(violations).toEqual([])
   })
 }
+
+// WCAG 2.4.11: the fixed tab bar and sticky header must not hide the element that has focus.
+test("tabbing through Import never leaves focus behind the tab bar or header", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "the tab bar is below lg only")
+  await page.goto("/import")
+  await page.waitForLoadState("networkidle")
+  const covered: string[] = []
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab")
+    const hit = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el || el === document.body || el.closest("nav,header")) return null
+      const r = el.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      return [r.top + 2, r.bottom - 2]
+        .filter((y) => y >= 0 && y <= innerHeight)
+        .map((y) => document.elementFromPoint(x, y)?.closest("nav,header")?.tagName ?? null)
+        .find(Boolean)
+        ? (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)
+        : null
+    })
+    if (hit) covered.push(hit)
+  }
+  expect(covered).toEqual([])
+})
+
+// WCAG 1.4.10: no sideways scroll at 320px wide (or 400% zoom), including the auth pages and onboarding.
+for (const path of ["/onboarding", "/sign-in", "/sign-up", "/dashboard", "/settings/survey"]) {
+  test(`${path} reflows at 320px without scrolling sideways`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(path)
+    await page.waitForLoadState("networkidle")
+    const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+    expect(scroll).toBeLessThanOrEqual(client)
+  })
+}
+
+test("loading skeletons stop pulsing when the system asks for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/preview")
+  await page.waitForLoadState("networkidle")
+  const running = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.playState === "running" && (a.effect as KeyframeEffect | null)?.target?.closest?.("[data-slot=skeleton]"))
+      .length
+  )
+  expect(running).toBe(0)
+})

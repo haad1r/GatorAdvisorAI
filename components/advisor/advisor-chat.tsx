@@ -244,7 +244,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
             }}
             aria-describedby="advisor-hint"
             aria-invalid={error?.fieldErrors?.content ? true : undefined}
-            className="min-h-16 w-full min-w-0 flex-1 resize-y rounded-lg border border-input bg-card px-2.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm"
+            className="min-h-16 w-full min-w-0 flex-1 resize-y rounded-lg border border-input bg-card px-2.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
           />
           <Button type="submit" size="lg" disabled={!!pending || loading || !draft.trim()}>
             <SendHorizontalIcon aria-hidden="true" />

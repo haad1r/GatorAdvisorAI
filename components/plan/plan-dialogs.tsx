@@ -156,7 +156,7 @@ export function MoveDialog({
                 disabled={o.current || !o.ok}
                 onClick={() => onMove(o.term)}
                 className={cn(
-                  "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring",
                   o.ok && !o.current ? "hover:bg-muted" : "cursor-default",
                   o.current && "bg-muted"
                 )}

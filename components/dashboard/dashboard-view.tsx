@@ -39,7 +39,7 @@ export function DashboardView() {
 }
 
 const linkClass =
-  "shrink-0 rounded-sm text-sm font-semibold text-brand-orange-text outline-none hover:underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50"
+  "shrink-0 rounded-sm text-sm font-semibold text-brand-orange-text outline-none hover:underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring"
 
 /* A bigger hit area around a standalone link, without moving anything. */
 const standaloneLink = cn(linkClass, "relative after:absolute after:-inset-x-1 after:-inset-y-2.5")
@@ -207,7 +207,7 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
               tabIndex={0}
               role="img"
               aria-label={termDescription(b)}
-              className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-36"
+              className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-36"
             >
               <div
                 className={cn(

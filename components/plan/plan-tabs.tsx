@@ -61,7 +61,7 @@ export function PlanTabs({ plans, active, busy, actions }: { plans: PlanTab[]; a
               onKeyDown={(e) => onKey(e, i)}
               onClick={() => !selected && actions.onOpen(p.id)}
               className={cn(
-                "-mb-px flex min-h-11 items-center gap-1.5 rounded-t-lg border-b-2 px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "-mb-px flex min-h-11 items-center gap-1.5 rounded-t-lg border-b-2 px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring",
                 selected ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
               )}
             >
