@@ -103,10 +103,29 @@ const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
  * credits of foreign language exactly with FRE 1130). Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
+/** A check nobody can verify ahead of time: permission, placement, "or equivalent", text the data can't read. */
+const GATE = 2
+
+/**
+ * What a prerequisite still asks of this student: "and" adds up, "or" takes the
+ * cheapest way, a course not yet held is 1, and a gate no plan can satisfy on
+ * its own is GATE. Standing, program, GPA and credit rules are met over time.
+ */
+function costOf(node: RequisiteNode | null | undefined, has: Set<string>): number {
+  if (!node) return 0
+  if (node.type === "and") return node.items.reduce((n, item) => n + costOf(item, has), 0)
+  if (node.type === "or") return Math.min(...node.items.map((item) => costOf(item, has)))
+  if (node.type === "course") return has.has(node.course_id) ? 0 : 1
+  if (node.type === "credits" || node.type === "standing" || node.type === "program" || node.type === "gpa") return 0
+  return GATE
+}
+
 export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
   const has = held(record)
-  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id)
-  const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
+  // Never in a published schedule: a plan can't count on it, so it's a last resort like summer-only courses.
+  const neverOffered = (id: string) => !(catalog.schedule.offeredTerms[id]?.length)
+  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id) || neverOffered(id)
+  const missing = (id: string) => costOf(catalog.courses[id]?.prerequisite?.tree, has)
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
   for (const pid of programIds)
@@ -209,15 +228,22 @@ function latePins(balancer: Balancer, shape: Shape, plan: Plan, catalog: Catalog
  * decide "the equivalent", so it may put the lab terms before its lecture. Pin
  * any course whose corequisite is planned later into that course's term.
  */
-function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog): Shape["locks"] {
+/**
+ * A course planned before its corequisite (a lab before its lecture): pin it
+ * to the lecture's term, or with `earlier`, pin the lecture back to its term.
+ */
+function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog, earlier = false): Shape["locks"] {
   const mine = new Set(shape.locks.map((l) => toCourseId(l.course)))
   const where = new Map(plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId, t.term] as const] : []))))
   const pins: Shape["locks"] = []
   for (const [id, term] of where) {
-    if (mine.has(id)) continue
+    // A lab the student pinned stays put; only its lecture can move back to it.
+    if (mine.has(id) && !earlier) continue
     const partners = leavesOf(catalog.courses[id]?.corequisite?.tree).filter((p) => where.has(p))
-    const latest = partners.map((p) => where.get(p)!).sort(compareTerms).at(-1)
-    if (latest && compareTerms(latest, term) > 0) pins.push({ course: id, term: latest })
+    const late = partners.filter((p) => compareTerms(where.get(p)!, term) > 0)
+    if (!late.length) continue
+    if (earlier) pins.push(...late.filter((p) => !mine.has(p)).map((p) => ({ course: p, term })))
+    else pins.push({ course: id, term: late.map((p) => where.get(p)!).sort(compareTerms).at(-1)! })
   }
   return pins
 }
@@ -295,18 +321,34 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
     shape = { ...shape, covered: [...(shape.covered ?? []), ...held.map((h) => ({ group: h.group, credits: h.credits }))] }
     result = balancer.plan(shape, mode, target, { smooth })
   }
-  const together = corequisitePins(shape, result.plan, catalog)
-  if (together.length) {
-    const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...together] }, "chosen", result.plan.targetTerm, { smooth })
-    if (kept.plan.status === "feasible") {
-      shape = { ...shape, locks: [...shape.locks, ...together] }
-      result = { ...kept, earliest: result.earliest, suggestions: null }
-    }
+  // Keep each lab with its lecture: move the lab later, or failing that, the lecture earlier.
+  let together: Shape["locks"] = []
+  for (const pins of [corequisitePins(shape, result.plan, catalog), corequisitePins(shape, result.plan, catalog, true)]) {
+    if (!pins.length) continue
+    const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...pins] }, "chosen", result.plan.targetTerm, { smooth })
+    if (kept.plan.status !== "feasible") continue
+    together = pins
+    shape = { ...shape, locks: [...shape.locks, ...pins] }
+    result = { ...kept, earliest: result.earliest, suggestions: null }
+    break
   }
-  const pins = [...together, ...latePins(balancer, shape, result.plan, catalog)]
+  let pins = [...together, ...latePins(balancer, shape, result.plan, catalog)]
   if (pins.length > together.length) {
-    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins.slice(together.length)] }, "chosen", result.plan.targetTerm, { smooth })
-    if (pinned.plan.status === "feasible") result = { ...pinned, earliest: result.earliest, suggestions: null }
+    const lateLocks = pins.slice(together.length)
+    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...lateLocks] }, "chosen", result.plan.targetTerm, { smooth })
+    if (pinned.plan.status === "feasible") {
+      result = { ...pinned, earliest: result.earliest, suggestions: null }
+      // Pinning the senior project can split a lab from its lecture again; join them once more.
+      const after = { ...shape, locks: [...shape.locks, ...lateLocks] }
+      for (const extra of [corequisitePins(after, result.plan, catalog), corequisitePins(after, result.plan, catalog, true)]) {
+        if (!extra.length) continue
+        const kept = balancer.plan({ ...after, locks: [...after.locks, ...extra] }, "chosen", result.plan.targetTerm, { smooth })
+        if (kept.plan.status !== "feasible") continue
+        result = { ...kept, earliest: result.earliest, suggestions: null }
+        pins = [...pins, ...extra]
+        break
+      }
+    }
   }
   return { result, shared, held, pinned: new Set(pins.map((p) => toCourseId(p.course))), registered: new Set(registered.map((l) => l.course)) }
 }
