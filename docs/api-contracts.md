@@ -121,7 +121,7 @@ Response:
 
 ### GET /api/courses?q&department&level&genEd&credits&page
 
-20 per page; a page past the end returns the last page.
+20 per page; a page past the end returns the last page. `credits` is `null` for a course that is only in the Schedule of Courses (not the catalog) and has no section in the open terms; show "Credits not listed", never 0.
 Errors: 401, 500.
 
 Response:

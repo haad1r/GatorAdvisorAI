@@ -147,11 +147,12 @@ function summary(c: Course, upcoming: SectionRow[], ratings: Map<string, Profess
 }
 
 /** A schedule-only course has no catalog credits (#40); its sections say. */
-function creditsOf(c: Course, sections: SectionRow[]) {
+function creditsOf(c: Course, sections: SectionRow[]): CourseSummary["credits"] {
   if (c.creditsMin != null && c.creditsMax != null) return { min: c.creditsMin, max: c.creditsMax }
   const mins = sections.map((s) => Number(s.credits_min)).filter(Number.isFinite)
   const maxs = sections.map((s) => Number(s.credits_max)).filter(Number.isFinite)
-  return { min: mins.length ? Math.min(...mins) : 0, max: maxs.length ? Math.max(...maxs) : 0 }
+  // No section to read: the credits are unknown, never 0.
+  return mins.length && maxs.length ? { min: Math.min(...mins), max: Math.max(...maxs) } : null
 }
 
 let departments: CourseSearchResult["departments"] | undefined

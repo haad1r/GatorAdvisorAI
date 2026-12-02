@@ -22,7 +22,7 @@ export async function extraTool(userId: string, call: ExtraToolCall): Promise<Re
         { status: "info", text: `Course search: showing at most 5 of ${list.total} matches. A catalog match is not student eligibility, a seat or registration approval.` },
         ...list.results.slice(0, 5).map((course): Draft => ({
           status: "info",
-          text: `${course.code}: ${course.name}. Credits: ${course.credits.min}–${course.credits.max}. ${course.offeredNextTerm ? "Listed" : "Not listed"} in the upcoming ${list.term.name} offering data; check the course page for details. Student eligibility and seats have not been checked.`,
+          text: `${course.code}: ${course.name}. Credits: ${course.credits ? `${course.credits.min}–${course.credits.max}` : "not listed"}. ${course.offeredNextTerm ? "Listed" : "Not listed"} in the upcoming ${list.term.name} offering data; check the course page for details. Student eligibility and seats have not been checked.`,
           sources: source(course.id),
         })),
       ],
