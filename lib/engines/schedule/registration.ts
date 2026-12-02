@@ -37,10 +37,23 @@ const CAVEATS: ScheduleCaveat[] = [
   { code: "travel_time_not_checked", message: "Back-to-back classes are allowed; travel time between them isn't judged." },
 ];
 
+/** UF's university maximum load per term. Source: UF catalog, Registration
+ *  Policies, "Course Load Requirements" (data/policies/passages.csv,
+ *  registration-policies-001, catalog year 2026-2027): "University regulations
+ *  allow a maximum load of 18 credits. Some colleges have differing maximum
+ *  loads", and "with college approval" a student may register for more. So it
+ *  is a limit that needs approval to pass, not a prohibition, and the check
+ *  doesn't know the student's college. */
+export const UF_MAX_CREDITS = 18;
+
+const OVER_UF_MAX = " Over 18 needs college approval (petition); some colleges differ.";
+
 export function scheduleCaveats(creditLimit: number | undefined): ScheduleCaveat[] {
-  return creditLimit === undefined
-    ? [...CAVEATS, { code: "credit_limit_not_checked", message: "No credit limit was given, so credits aren't checked against one." }]
-    : [...CAVEATS];
+  if (creditLimit === undefined)
+    return [...CAVEATS, { code: "credit_limit_not_checked", message: "No credit limit was given, so credits aren't checked against one." }];
+  if (creditLimit === UF_MAX_CREDITS)
+    return [...CAVEATS, { code: "credit_limit_college_may_differ", message: "18 credits is UF's university maximum. Some colleges set a different one, and this check doesn't know your college." }];
+  return [...CAVEATS];
 }
 
 type Range = { min: number; max: number };
@@ -173,7 +186,7 @@ export function checkRegistration(
   if (creditLimit !== undefined) {
     // The known hours are a floor: over the limit already is over for sure.
     if (sum("min") > creditLimit + 1e-9)
-      add({ severity: "error", code: "credit_cap", message: `At least ${sum("min")} credits, over the ${creditLimit}-credit limit.` });
+      add({ severity: "error", code: "credit_cap", message: `At least ${sum("min")} credits, over the ${creditLimit}-credit limit.${creditLimit === UF_MAX_CREDITS ? OVER_UF_MAX : ""}` });
     else if (!complete || sum("max") > creditLimit + 1e-9)
       add({ severity: "unknown", code: "credits_unknown", message: complete ? `${sum("min")}-${sum("max")} credits: whether it fits the ${creditLimit}-credit limit depends on the variable-credit hours.` : `A course's credits aren't known, so the ${creditLimit}-credit limit can't be checked.` });
   }

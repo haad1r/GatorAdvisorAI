@@ -187,7 +187,7 @@ export function mockCheck(all: SavedSchedule[], id: string): ApiResult<ScheduleC
         "Seats aren't checked: a section can be full.",
         "Holds and registration restrictions aren't checked.",
         "Meeting times are the ones you entered; they aren't verified with UF.",
-        "No credit limit was given, so total credits aren't checked against one.",
+        "18 credits is UF's university maximum. Some colleges set a different one, and this check doesn't know your college.",
       ],
     },
   }

@@ -145,10 +145,12 @@ export const AcademicRecord = z
     /** The term "now" is, for this record. The engine never reads the clock:
      *  the same record gives the same answer whenever it is evaluated. */
     currentTerm: Term,
-    /** First term of college enrollment, for counting enrolled semesters
-     *  (Critical Tracking). A transfer student's first term is at the
-     *  previous institution. After currentTerm for an admitted student who
-     *  hasn't started (semester 0: nothing is due yet). */
+    /** The first term the student was enrolled as a degree-seeking UF student,
+     *  for counting enrolled semesters (Critical Tracking). Not the first
+     *  college term anywhere: AP, IB, dual-enrollment and transfer credit
+     *  from before it is earlier credit, not earlier terms. A summer start
+     *  makes the next fall semester 1. After currentTerm for an admitted
+     *  student who hasn't started (semester 0: nothing is due yet). */
     firstTerm: Term,
     programs: z.array(DeclaredProgram),
     attempts: z.array(CourseAttempt),

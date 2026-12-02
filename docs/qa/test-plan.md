@@ -32,7 +32,7 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 | J3 | Degree audit | `lib/engines/__tests__/{audit,fixtures,academic-fixtures,coverage,tracking}.test.ts`, `app/api/audit/route.test.ts`, `lib/server/audit-view.test.ts`, signed-in journey | Review of hand-worked answers (#20); two `it.fails` cases |
 | J4 | Recommendations | `e2e/recommendations.spec.ts` (mock), `app/api/recommendations/**/*.test.ts`, `app/api/plan/add/route.test.ts`, `lib/engines/recommendations/*.test.ts` (including vector matching) | No run on the deployed domain; no person has judged result quality; tags are AI-reviewed, not human-reviewed |
 | J5 | Plan | `lib/engines/__tests__/planner.test.ts`, `e2e/plan.spec.ts`, `app/api/plan/route.test.ts`, signed-in journey | Credit defaults unconfirmed |
-| J6 | Schedule | `e2e/schedule-builder.spec.ts`, `lib/engines/schedule/__tests__/*.test.ts`, `lib/schedules.test.ts`, `app/api/schedules/**/*.test.ts`, signed-in journey | No meeting-time or credit-limit source |
+| J6 | Schedule | `e2e/schedule-builder.spec.ts`, `lib/engines/schedule/__tests__/*.test.ts`, `lib/schedules.test.ts`, `app/api/schedules/**/*.test.ts`, signed-in journey | No meeting-time source; credit limit is UF's 18-credit maximum, not the college's |
 | J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/{select,retrieval}.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini answer run (free tier; quota-limited) |
 
 ### J1. Sign in and onboard
@@ -64,7 +64,7 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 ### J6. Schedule
 - **Preconditions:** J2.
 - **Steps:** build a schedule at `/schedule/build`; type meeting times; add a blocked time; save, duplicate, compare, set primary; run the registration check; open `/schedule` in Week and List view.
-- **Expected:** TBA meetings listed, never given a made-up time; instructor numbers link to RMP; conflicts named; the check says when overlaps or the credit limit can't be ruled on.
+- **Expected:** TBA meetings listed, never given a made-up time; instructor numbers link to RMP; conflicts named; the check says when overlaps can't be ruled on, flags over 18 credits as needing college approval, and says some colleges differ.
 
 ### J7. Advisor
 - **Preconditions:** J2; provider key and limits configured.

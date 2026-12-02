@@ -175,6 +175,7 @@ export const ScheduleCaveat = z.strictObject({
     "meeting_data_unverified",
     "travel_time_not_checked",
     "credit_limit_not_checked",
+    "credit_limit_college_may_differ",
   ]),
   message: z.string().min(1),
 });

@@ -279,7 +279,9 @@ why (`implied_by_higher`). Eligibility doesn't use it.
 
 **Semesters.** `currentSemester` counts fall and spring terms from
 `record.firstTerm` through `record.currentTerm`. Summers don't count, as in
-UF's tracking language, and a student who starts in summer is in semester 1.
+UF's tracking language, and a student who starts in summer is heading into
+semester 1, which is the next fall. `firstTerm` is the first UF term, so a
+transfer student's earlier terms elsewhere don't count.
 Continuous enrollment is assumed. A milestone is **due** when its semester is
 the current one or earlier. Each milestone's `dueTerm` is its semester as a
 calendar term under the same assumption, and `nextDeadline` is the earliest
@@ -606,11 +608,14 @@ https://catalog.ufl.edu/UGRD/academic-regulations/grades-grading-policies/):
   means "known not".
 - Exceptions (substitution, waiver, allowed overlap) apply only when written
   in the record.
-- `firstTerm` is the first term of **college** enrollment: a transfer
-  student's first term at the previous school (UF tracking counts their
-  semesters there). For an admitted student who hasn't started, it can come
-  after `currentTerm` (semester 0: nothing is due yet), which is how an
-  incoming freshman is planned.
+- `firstTerm` is the first term the student was enrolled as a degree-seeking
+  **UF** student (the app's `entry_term`), not the first college term
+  anywhere. A transfer student's earlier school terms don't count as
+  semesters, and AP, IB, dual-enrollment or transfer credit from before it is
+  earlier credit. A summer start makes the next fall semester 1. For an
+  admitted student who hasn't started, it can come after `currentTerm`
+  (semester 0: nothing is due yet), which is how an incoming freshman is
+  planned.
 
 ## Examples
 

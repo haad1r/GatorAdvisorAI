@@ -16,7 +16,7 @@ The schema for #6 (private student data) and #8 (catalog persistence). `supabase
 
 | Table | What it stores | Notes |
 |---|---|---|
-| `profiles` | One row per student: name, standing, program, catalog year, entry term, expected graduation | `program_id` has no foreign key to `catalog.programs` on purpose, so a catalog reload can never block or cascade into student data. `entry_term` is required: it anchors Critical Tracking semesters, and onboarding asks for it ("First term at UF"). |
+| `profiles` | One row per student: name, standing, program, catalog year, entry term, expected graduation | `program_id` has no foreign key to `catalog.programs` on purpose, so a catalog reload can never block or cascade into student data. `entry_term` is required: it anchors Critical Tracking semesters, and onboarding asks for it ("First term at UF"; see Decisions for what it means). |
 | `coursework_records` | One row per student with a `version`, plus two facts | The version for the whole record (see "stale writes" below). `has_florida_aa` and `language_proficiency` come from the degree audit; null means unknown, never "no". |
 | `coursework` | One row per course attempt | Named like the engine's `CourseAttempt` (`lib/engines/schemas/record.ts`). A retake is two rows. `source` is where it was taken (uf / transfer / dual_enrollment); a non-UF course needs an `institution`, and only a UF course must have a `term`. `status` is completed / in_progress (in progress has no grade). `grade` is one of the engine's symbols or null (a transfer grade the audit doesn't show). `entered_via` is import / manual; `review_status` is confirmed / needs-review for the Import page. `original_label` keeps the import's wording. Course codes are checked by the database (`COP3502C`, no space). |
 | `exam_credits` | AP, IB, AICE, CLEP credit | What UF granted, as the degree audit shows it: `course_codes` and `credits`. `award_id` names the matching `catalog.exam_awards` row (no foreign key, like `program_id`). The award table has only the current catalog year's rules, so it's for lookup and checking; when it disagrees with the audit, the audit wins and the row is `needs-review`. |
@@ -142,7 +142,7 @@ dropdb gator_test
 
 ## Decisions (with Shaun's engine, #30)
 
-- `profiles.entry_term` stays required; the engine's `firstTerm` is required too.
+- `profiles.entry_term` stays required; the engine's `firstTerm` is required too. **Meaning:** the first term the student was enrolled as a degree-seeking UF student, not the first college term anywhere. Earlier AP, IB, dual-enrollment or transfer credit counts as earlier credit, not as earlier terms. A transfer student's prior-school courses are `coursework` rows (`source`, `institution`) shown as "earlier" in the plan. A summer start counts as the first term, but Critical Tracking semester 1 is the next fall (summers never count). An admitted student may pick a future term, up to the next Fall (semester 0: nothing is due yet). Continuous enrollment is assumed; a returning student's gap terms still count (no override yet). Decided 2026-12-02.
 - `coursework` is one row per attempt, as the engine's record is.
 - No transfer-equivalency table: the degree audit already shows what UF accepted, so a transfer course is a `coursework` row with `source` and `institution`.
 - Course codes are stored uppercase (`COP3502C`). `lib/server/academic-record.ts` converts them with the engine's `toCourseId()`, and turns terms ("Fall 2025") into the engine's `{ season, year }`.
@@ -150,6 +150,5 @@ dropdb gator_test
 
 ## Open questions
 
-- **Shaun:** onboarding asks for the first term **at UF**, but the engine's `firstTerm` is the first term of college anywhere (a transfer student's first term is at the previous school). Which should `entry_term` mean, and should onboarding ask for both?
 - **Shaun:** gen ed has no International group (and maybe no Diversity or Writing Requirement), though UF's degree audit checks them. Scraper gap?
 - **AI team:** is `chat_messages.sources` (JSON) enough for citations, and what request and token limits should `consume_ai_usage()` be called with?

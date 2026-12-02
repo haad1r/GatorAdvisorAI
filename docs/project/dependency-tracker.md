@@ -19,7 +19,7 @@ Details are in each issue; this is what each waits on.
 | #80 Rollout of #79 | Open items: smoke tests on the deployed domain; Clerk dashboard settings and a real `@ufl.edu` sign-up; before real students, a Clerk production instance and a backup decision. Gemini stays on the free tier by decision (no billing); its quota is small and the advisor falls back to engine-only answers when it runs out. The migration and the catalog reload are done |
 | #11 Recommendations | Tag review (`fanggs`); output contract (`SidVal123`); dataset and pipeline handoff (`fanggs`); ML review (`RyanXi11`, unavailable); real feedback |
 | #20 Hand-worked fixtures | `shaunalon`'s review of a sample |
-| #49 Back-end | `zain-khan07`'s mismatch list (#40); `shaunalon`'s engine decisions; `@ufl.edu` restriction; owner review of #46 to #48; meeting-time and credit-limit sources |
+| #49 Back-end | `zain-khan07`'s mismatch list (#40); `shaunalon`'s engine decisions; `@ufl.edu` restriction; owner review of #46 to #48; meeting-time source; credit limit decided (UF maximum 18, over needs college approval) |
 | #50 Front-end | `Nav400`'s checks and accessibility review; design sign-off; `fanggs`'s survey wording review |
 | #51 AI/ML | Advisor work (`SidVal123`); Gemini limits (`haad1r`); the #11 items above |
 
@@ -49,7 +49,7 @@ Details are in each issue; this is what each waits on.
 
 ## Open decisions
 
-- `entry_term` meaning, and the Gen Ed International, Diversity and Writing data gap (`shaunalon`)
+- The Gen Ed International, Diversity and Writing data gap (`shaunalon`). `entry_term` is decided: the first UF term (docs/database.md)
 - STA 3100 and the AP score rule (`shaunalon`)
 - The `@ufl.edu` restriction (`haad1r`)
 - Who reviews ML decisions and records the data gate while `RyanXi11` is unavailable (`haad1r`)

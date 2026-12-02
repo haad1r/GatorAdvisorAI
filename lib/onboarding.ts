@@ -11,7 +11,7 @@ export type OnboardingProfile = {
   classStanding: string
   major: string
   catalogYear: string
-  /** First term at UF ("Fall 2025"). Anchors Critical Tracking semesters. */
+  /** First term as a degree-seeking UF student ("Fall 2025"); not the first college term anywhere. Anchors Critical Tracking semesters. */
   entryTerm: string
   expectedGraduation: string
 }
@@ -55,12 +55,22 @@ function currentOrder(today: string) {
   return year * 3 + (month <= 4 ? 0 : month <= 7 ? 1 : 2)
 }
 
-/** First terms to offer: Fall eight years back through the term after this one, newest first. */
+/** The latest first term allowed: the next Fall after this term, so an admitted student can pick it. */
+function latestEntryOrder(now: number) {
+  return now % 3 === 2 ? now + 3 : now + 2 - (now % 3)
+}
+
+/** First terms to offer: Fall eight years back through the next Fall, newest first. */
 export function entryTermOptions(today = todayInGainesville()): Option[] {
   const now = currentOrder(today)
+  const last = latestEntryOrder(now)
   const first = (Math.floor(now / 3) - YEARS_BACK) * 3 + 2
-  return asOptions(Array.from({ length: now + 1 - first + 1 }, (_, i) => now + 1 - i))
+  return asOptions(Array.from({ length: last + 1 - first }, (_, i) => last - i))
 }
+
+/** Label and helper text for the first-term field, shared by onboarding and settings. */
+export const ENTRY_TERM_HELP =
+  "Your first term as a degree-seeking UF student. Transfers: your first UF term. After a summer start, semester 1 is the next fall."
 
 /** Graduation terms to offer: this term through eight years ahead, soonest first. */
 export function gradTermOptions(today = todayInGainesville()): Option[] {
@@ -170,7 +180,7 @@ export function validateProfile(
           add(field, "Choose the catalog year you entered under.")
         break
       case "entryTerm":
-        if (!termInRange(value, currentOrder(todayInGainesville()) + 1))
+        if (!termInRange(value, latestEntryOrder(currentOrder(todayInGainesville()))))
           add(field, "Choose your first term at UF.")
         break
       case "expectedGraduation": {

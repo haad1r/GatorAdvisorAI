@@ -24,7 +24,12 @@ import { resultVersions } from "./versions";
  * milestone weaker than an earlier one is not trusted.
  */
 
-/** Semesters are UF's enrolled fall/spring terms; summers don't count. */
+/** Semesters are UF's enrolled fall/spring terms; summers don't count.
+ *  `first` is the first term the student was enrolled as a degree-seeking UF
+ *  student (the app's entry_term), not their first college term anywhere: a
+ *  transfer student's semester 1 is their first UF fall or spring, and AP, IB,
+ *  dual-enrollment or transfer credit from before it is earlier credit, not
+ *  earlier terms. */
 export function enrolledSemesters(first: Term, current: Term): number {
   // An admitted student who hasn't started: semester 0, nothing due.
   if (order(current) < order(first)) return 0;

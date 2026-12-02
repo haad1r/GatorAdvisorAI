@@ -17,8 +17,11 @@ tracking chain).
 ## 002: Accounting transfer student
 
 Fall 2024 to Spring 2026 at Santa Fe College (AA, 60 credits), at UF since
-Fall 2026. `firstTerm` is the first college term, so Fall 2026 is
-semester 5.
+Fall 2026. This fixture was written with `firstTerm` as the first college
+term, so Fall 2026 is semester 5. The app's decision (docs/database.md) is
+that `firstTerm` is the first UF term, which would make this student's
+`firstTerm` Fall 2026 and Fall 2026 semester 1; the hand-worked results below
+are kept as written until Shaun re-works them.
 
 **Audit (`ugact-act_bsac`).** The requirements are a 93-credit list derived
 from the model plan (27 slots: 22 courses, one CGS 2531 / ISM 3013 choice,

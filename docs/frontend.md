@@ -60,7 +60,7 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard, `SurveyForm` (the interest survey, shared by onboarding and `/settings/survey`), and `SurveyRetake`. Survey questions, interests and `validateSurvey()` live in `lib/survey.ts`. | Zain |
 | `lib/forms.ts` | The `FormState` contract every form returns. | Zain |
-| `lib/onboarding.ts` | Profile fields and their checks. Majors and catalog years come from `/api/programs`; first-term and graduation choices are generated from today's date (`entryTermOptions()`, `gradTermOptions()`). The placeholder majors remain only for the mock API. | Zain |
+| `lib/onboarding.ts` | Profile fields and their checks. Majors and catalog years come from `/api/programs`; first-term and graduation choices are generated from today's date (`entryTermOptions()`, `gradTermOptions()`). "First term at UF" means the first term as a degree-seeking UF student (transfers: the first UF term), with `ENTRY_TERM_HELP` as its helper text in onboarding and settings; the list runs through the next Fall so an admitted student can pick it. The placeholder majors remain only for the mock API. | Zain |
 
 Nav's work (shell, theme, calendar, accessibility review) is now covered by Braydin.
 
@@ -150,7 +150,7 @@ Copy `NEXT_PUBLIC_API_MOCKS=true` from `.env.example` into `.env.local`. To use 
 
 To see an error state, add `?mock=<scenario>` to any URL: `expired`, `forbidden`, `validation`, `quota`, `stale`, `network`, `server`, or `slow` (3 s delay). It is remembered until `?mock=off`. `validation` and `stale` only affect saves. `/preview` has a demo with a scenario picker.
 
-`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. Majors and catalog years come from `/api/programs`. In `lib/onboarding.ts`, first-term and graduation choices are generated (`entryTermOptions()`, `gradTermOptions()`); only class standing is a fixed list.
+`OnboardingForm` saves through `api.saveProfile`, so `?mock=` scenarios show up in its error summary. Majors and catalog years come from `/api/programs`. In `lib/onboarding.ts`, first-term and graduation choices are generated (`entryTermOptions()`, `gradTermOptions()`); only class standing is a fixed list. The first term is the first term as a degree-seeking UF student, not the first college term; `ENTRY_TERM_HELP` says so.
 
 ## Checks and tests
 
