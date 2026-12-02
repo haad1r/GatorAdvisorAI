@@ -107,6 +107,14 @@ async function metered(gemini: Gemini, userId: string, request: GeminiRequest, r
   return result
 }
 
+/** Whether a quote's catalog year is the student's. Anything unclear is "unknown", never "same". */
+export function yearCheck(passageYear: string, studentYear: string | null | undefined): NonNullable<AdvisorQuote["yearCheck"]> {
+  const a = passageYear.trim()
+  const b = (studentYear ?? "").trim()
+  if (!a || !b) return "unknown"
+  return a === b ? "same" : "differs"
+}
+
 export type AdvisorAnswer = { content: string; meta: AdvisorMeta }
 
 const unique = (sources: SourceReference[]) => [...new Map(sources.map((s) => [`${s.label}|${s.url}`, s])).values()].slice(0, 8)
@@ -255,7 +263,7 @@ export async function answerQuestion(userId: string, question: string, earlier: 
     const quotes = guarded.facts
       .flatMap((f) => passages.find((p) => p.id === f.id) ?? [])
       .slice(0, MAX_QUOTES)
-      .map((p): AdvisorQuote => ({ label: p.title, url: p.url, fetchedAt: p.fetchedAt, text: p.text }))
+      .map((p): AdvisorQuote => ({ label: p.title, url: p.url, fetchedAt: p.fetchedAt, text: p.text, catalogYear: p.catalogYear, yearCheck: yearCheck(p.catalogYear, evidence.catalogYear) }))
     const facts = guarded.facts.filter((f) => pack.facts.some((p) => p.id === f.id))
     if (!quotes.length) {
       const answer = factsAnswer("ai", null, facts, pack.recordVersion)

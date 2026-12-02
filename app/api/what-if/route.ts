@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const choices = readRequest({ ...body, locks: Array.isArray(body?.locks) ? body.locks : [] })
   if ("response" in choices) return choices.response
   const programId = typeof body?.programId === "string" ? body.programId : ""
-  if (!getEngine().catalog.programs[programId]) return fail("VALIDATION_ERROR", "Choose a program to try.", { programId: ["Choose a program to try."] })
+  if (!Object.hasOwn(getEngine().catalog.programs, programId)) return fail("VALIDATION_ERROR", "Choose a program to try.", { programId: ["Choose a program to try."] })
   const mode = body?.mode === "add" ? "add" : body?.mode === undefined || body.mode === "switch" ? "switch" : null
   if (!mode) return fail("VALIDATION_ERROR", "Choose to add the program or switch to it.", { mode: ["Choose add or switch."] })
 

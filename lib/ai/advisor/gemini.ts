@@ -29,7 +29,8 @@ const Interaction = z.object({
       })
     )
     .default([]),
-  usage: z.object({ total_tokens: z.number().int().nonnegative() }),
+  // Optional because the live service has never been seen to send it. A count that is present must still be valid.
+  usage: z.object({ total_tokens: z.number().int().nonnegative().optional() }).optional(),
 })
 
 export type GeminiRequest = {
@@ -45,6 +46,8 @@ export type GeminiResult = {
   calls: { name: string; args: unknown }[]
   text: string
   totalTokens: number
+  /** True when the service reported no count and totalTokens is a size-based estimate. */
+  estimated?: true
 }
 
 export type Gemini = (request: GeminiRequest) => Promise<GeminiResult>
@@ -53,7 +56,7 @@ export const MAX_PROVIDER_REQUEST_BYTES = 128_000
 export const MAX_PROVIDER_RESPONSE_BYTES = 64_000
 
 /** Bound the response before JSON parsing; a provider body is untrusted input. */
-async function readProviderBody(response: Response): Promise<unknown> {
+async function readProviderBody(response: Response): Promise<{ json: unknown; bytes: number }> {
   const reader = response.body?.getReader()
   if (!reader) throw new ProviderError("provider_error")
   const chunks: Uint8Array[] = []
@@ -70,8 +73,14 @@ async function readProviderBody(response: Response): Promise<unknown> {
       chunks.push(part.value)
     }
   } finally { reader.releaseLock() }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"))
+  return { json: JSON.parse(Buffer.concat(chunks).toString("utf8")), bytes: size }
 }
+
+/**
+ * When the service sends no usage, a deliberately high count so metering errs against the student:
+ * one token per two bytes each way, a higher rate than the one used to reserve before the call.
+ */
+export const estimateTokens = (requestBytes: number, responseBytes: number) => Math.ceil((requestBytes + responseBytes) / 2)
 
 /** null when no key is configured. */
 export function geminiClient(): Gemini | null {
@@ -85,7 +94,7 @@ export function geminiClient(): Gemini | null {
     const payload = JSON.stringify({ model, store: false, ...request })
     if (Buffer.byteLength(payload) > MAX_PROVIDER_REQUEST_BYTES) throw new ProviderError("provider_error")
     let res: Response
-    let body: unknown
+    let body: { json: unknown; bytes: number } | null
     try {
       res = await fetch(ENDPOINT, {
         method: "POST",
@@ -103,9 +112,12 @@ export function geminiClient(): Gemini | null {
       console.warn(`advisor: Gemini returned HTTP ${res.status}`)
       throw new ProviderError(res.status === 429 ? "provider_quota" : "provider_error")
     }
-    const parsed = Interaction.safeParse(body)
+    const parsed = Interaction.safeParse(body?.json)
     if (!parsed.success) throw new ProviderError("provider_error")
     const { status, steps, usage } = parsed.data
+    const reported = usage?.total_tokens
+    // No content, question or key in the log.
+    if (reported === undefined) console.warn("advisor: Gemini reported no token usage; tokens estimated from size")
     return {
       status,
       calls: steps.filter((s) => s.type === "function_call").map((s) => ({ name: s.name ?? "", args: s.arguments ?? {} })),
@@ -114,7 +126,8 @@ export function geminiClient(): Gemini | null {
         .flatMap((s) => s.content ?? [])
         .map((c) => (c.type === "text" ? (c.text ?? "") : ""))
         .join(""),
-      totalTokens: usage.total_tokens,
+      totalTokens: reported ?? estimateTokens(Buffer.byteLength(payload), body?.bytes ?? 0),
+      ...(reported === undefined ? { estimated: true as const } : {}),
     }
   }
 }

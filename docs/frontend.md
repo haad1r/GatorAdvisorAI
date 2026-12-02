@@ -160,6 +160,7 @@ Run these before opening a PR:
 | --- | --- |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
+| `npm test` | Unit tests (vitest). Runs with the default 5 s timeout; tests that load the catalog warm it first with `warmEngine()` from `lib/server/__tests__/warm-engine.ts` |
 | `npm run check` | Typecheck, lint, then a production build |
 | `npm run test:e2e` | Playwright smoke tests and axe checks |
 | `npm run test:e2e:signed-in` | One real student, signed in, on the live APIs (below) |
@@ -181,6 +182,8 @@ First time only: `npx playwright install chromium`.
 | `advisor.spec.ts` | Engine and unknown answers, quoted catalog passages, a refused request |
 | `dashboard.spec.ts` | Credit numbers, term details on hover, tap, focus and Escape, recommendation and plan cards |
 | `courses.spec.ts` | A new course search shows loading, never the previous search's results |
+| `import.spec.ts` | Transcript upload, flagged rows, corrections, save, failed import |
+| `plan.spec.ts`, `schedule-builder.spec.ts`, `recommendations.spec.ts` | The plan, schedule builder and recommendations screens on mocks |
 | `survey.spec.ts` | Onboarding ends with the survey, Q1/Q2 turn off each other's topics with a reason, undeclared hides Q3 and starts Q6 at "exploring", Skip for now, per-question Clear, keyboard use, a failed save keeps answers and retries, Settings retake is pre-filled, axe on the survey step with turned-off topics |
 | `settings.spec.ts` | Saving a new major updates the top bar, changing the first term clears the graduation-order error, deleting the account clears the top bar, signs out and lands on `/account-deleted`, and `/settings` shows the form again afterwards; an old `?account=deleted` link opens Settings. Signed-in cases need a Clerk test user. |
 
@@ -216,7 +219,7 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
 | `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
 | `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times, and a registration check on a saved schedule. | Yes |
-| `/api/plan`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
-| `/api/recommendations` | Recommendations (`components/recommendations/`) | Yes |
+| `/api/plan`, `/api/plans`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
+| `/api/recommendations` | Recommendations (`components/recommendations/`): the list, dismissals and feedback events. Provenance is verified with `RECOMMENDATIONS_PROVENANCE_KEY`; the learned model is off. | Yes |
 | `/api/conversations` | Advisor (`components/advisor/`, #10); answers need `GEMINI_API_KEY`, see [advisor/setup.md](advisor/setup.md) | Yes |
 | `/api/survey` | Survey (#39, Zain). Recommendations read the latest answers on the server. | Yes. Answers are checked against the option lists (`validateSurvey()` in `lib/survey.ts`). |

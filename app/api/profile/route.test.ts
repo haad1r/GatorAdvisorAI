@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({
   userId: "user_a" as string | null,
@@ -14,6 +15,8 @@ vi.mock("@clerk/nextjs/server", () => ({
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
 const { GET, PUT } = await import("./route")
+
+warmEngine()
 
 const row = {
   preferred_name: "Alex",
@@ -66,9 +69,31 @@ describe("GET /api/profile", () => {
     database.respond = () => ({ error: { code: "XX000", message: "boom" } })
     expect((await GET()).status).toBe(500)
   })
+
+  it("answers an unexpected throw in the documented shape, without leaking it", async () => {
+    database.respond = () => {
+      throw new Error("connection string postgres://secret")
+    }
+    const res = await GET()
+    expect(res.status).toBe(500)
+    const body = await res.json()
+    expect(body.error.code).toBe("SERVER")
+    expect(JSON.stringify(body)).not.toMatch(/secret|postgres/)
+  })
 })
 
 describe("PUT /api/profile", () => {
+  it("answers an unexpected throw in the documented shape, without leaking it", async () => {
+    database.respond = () => {
+      throw new Error("connection string postgres://secret")
+    }
+    const res = await put(profile)
+    expect(res.status).toBe(500)
+    const body = await res.json()
+    expect(body.error.code).toBe("SERVER")
+    expect(JSON.stringify(body)).not.toMatch(/secret|postgres/)
+  })
+
   it("rejects a body that isn't JSON", async () => {
     const res = await PUT(new Request("http://test/api/profile", { method: "PUT", body: "nope" }))
     expect(res.status).toBe(400)

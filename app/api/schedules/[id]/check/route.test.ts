@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
@@ -7,6 +8,8 @@ vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.user
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
 const { POST } = await import("./route")
+
+warmEngine()
 const ID = "11111111-1111-4111-8111-111111111111"
 const check = (id = ID) => POST(new Request("http://test", { method: "POST" }), { params: Promise.resolve({ id }) })
 

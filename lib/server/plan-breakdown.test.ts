@@ -68,7 +68,9 @@ describe("the plan by requirement", () => {
     for (const c of due) expect(c.late).toBe(false)
   })
 
-  it("covers a second program's college requirement, such as CLAS foreign language", () => {
+  // Plans a second program's whole catalog: about 2 s alone, over vitest's 5 s default when every core is busy.
+  // The engine is already warm (the module-level build() above), so this is the test's own work: give it room.
+  it("covers a second program's college requirement, such as CLAS foreign language", { timeout: 30_000 }, () => {
     const stats = build({ programs: ["uglas-sta_ba"], targetTerm: "Spring 2032" }).breakdown.programs.find((p) => p.id === "uglas-sta_ba")!
     const language = stats.areas.find((a) => a.kind === "college")!.requirements[0]
     expect(language.name).toMatch(/Foreign Language/)

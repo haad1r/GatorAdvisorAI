@@ -25,15 +25,17 @@ No model is promoted by this change. `RECOMMENDATIONS_MODEL` defaults to off and
    Schema, canonical digest/name, registry hashes/PR, input versions and 30-day
    snapshot expiry are checked on each model request. No validity cache can extend
    expiry. No provider call or paid inference is used: v1 is local logistic scoring.
-5. Scores must be finite and in [0,1]. Every displayed model course needs at least
-   one true server-checked reason with a positive contribution. The server renders
-   reason text; an artifact cannot provide prose. Baseline score components and
-   diversity deductions are not misrepresented as learned-model contributions.
+5. Scores must be finite and in [0,1]. Model ranking reasons need a true
+   server-checked fact and positive contribution. A course with none keeps its
+   model score/order and shows separately labelled engine course facts instead
+   (`reasonSource: "course_facts"`); supported model reasons use `"model"`.
+   The UI and advisor explicitly preserve that distinction. An artifact cannot
+   provide prose. Baseline components/diversity deductions are removed.
 6. Exact candidate-permutation checks run, then arranged courses are placed after
    regular ones before display. Ranks are reassigned. No eligibility, course,
    requirement or offering evidence is rewritten.
 7. Failed approval/loading/validation/expiry/compatibility, missing/duplicate/extra
-   candidates, bad features/predictions/reasons, exceptions, or an elapsed local
+   candidates, bad features/predictions, exceptions, or an elapsed local
    50ms budget return the unchanged baseline. Work is bounded to one 128KB file
    and 20 courses; this is an elapsed budget, not a preemptive thread cancellation.
 
@@ -104,8 +106,7 @@ configuration disables Gemini; paid-answer evaluation is a separate test.
 
 - Write the artifact in `model_artifact_v1` using RFC 8785; run shared byte/digest
   fixtures against `canonicalJson` and `validateArtifact`. The TypeScript validator
-  and raw-file loader now exist. Python writer interoperability still needs your
-  implementation and joint tests, not just the example's Python hash check.
+  and raw-file loader now exist. Python writer interoperability and shared tests are merged in #86.
 - Export the new provenance columns above (closed vocabulary), update the export
   schema/version and `ml/eval_data.py` together. Do not export receipts. Join later
   feedback to the original `list_id`, including its original versions/cohort.
@@ -120,6 +121,51 @@ configuration disables Gemini; paid-answer evaluation is a separate test.
   integrity does not make user feedback an objective quality label.
 - Retained failure examples follow the at-least-five-students per-course rule;
   delete student-level working files after review as agreed.
+
+### Status of Alan's handoff items (2026-12-01)
+
+| Item | Where |
+| --- | --- |
+| Artifact writer, RFC 8785, refuses synthetic/short reports and the promotion folder | `ml/model_artifact.py` |
+| Shared byte/digest cases, run by both languages; TypeScript validates a Python-written artifact | `ml/fixtures/canonical-json-cases.json`, `ml/test_model_artifact.py`, `lib/ai/recommendations/model-artifact.test.ts` |
+| Provenance columns exported (`events_export_v2`), fallback vocabulary kept in step with the server, no receipts | `scripts/export-events.mjs`, `lib/server/export-events.test.ts` |
+| Verified-baseline-only by default; legacy and learned lists counted separately; feedback must match its list's provenance | `ml/eval_data.py` |
+| Replay: arranged-last, server-factual positive-contribution reasons, share of lists that would fall back | `ml/eval_runner.py` |
+| Per-course (≥5 students) kept failure examples; per-request examples in a working file | `ml/eval_runner.py` |
+| Weekly assigned-cohort comparison with fallback reasons and rates | `ml/weekly_comparison.py` |
+
+**Per-course policy implemented.** Serving and `eval_config_v4` now use per-course
+explanation fallback. Replay reports the course-fact count and unsupported-model-
+reason coverage separately from actual whole-list fallback, and still uses only
+as-served metrics for promotion. Model-only metrics remain diagnostic. The
+historical `whole_list` mode is not a promotion configuration for this server.
+
+**Rollout evidence:** #80 and docs/database.md record the migration applied live
+and the catalog reloaded by Braydin. #80 records the provenance key configured in
+Vercel Production; the agent has not inspected the secret or independently
+verified deployment timing. #81 records the signed-in development journey with
+Gemini disabled. Deployed-domain acceptance and real Gemini smoke checks remain
+open. This checkout has no local live configuration; keys must be supplied
+through the approved secure setup, never in handoff notes.
+
+Still required before a model can be promoted: real feedback, the recorded gate
+PASS, matching-policy evaluation, model review and Alan/Sid approval. The switch
+remains off and the registry empty.
+
+### Open explanation-coverage decision before first promotion
+
+Alan approved the serving/replay/output contract in #89 and raised a non-blocking
+follow-up: agree a maximum share of courses showing only course facts. No numeric
+limit is agreed or enforced yet. `candidate_reasons_match_inputs` currently checks
+alignment by construction; it is not a coverage limit.
+
+The report already provides the numerator (`courses_shown_with_course_facts`)
+and denominator (`safety.explanation_alignment.candidate.courses`). Alan, Sid and
+the model reviewer should agree the maximum, evaluation population and acceptance
+check before the first promotion. Keep that decision separate from the approved
+per-course implementation. The synthetic 214/519 share (about 41%) verifies
+mechanics and must not be used as evidence that a particular limit is acceptable.
+The model remains off; the registry remains empty.
 
 ## First promotion (separate approval, not performed here)
 
@@ -143,8 +189,7 @@ serving, off/holdback, all fallback classes, candidate integrity, arranged order
 raw file bounds/duplicates/UTF-8, signature/context/owner tampering, key rotation,
 original-version feedback through the real route, and legacy verification flags.
 The SQL migration checks run in schema CI; no local Postgres or live database
-migration has been run. No learned artifact is approved or enabled. Signed-in
-acceptance and Alan's writer/export integration remain step 3 work.
+migration has been run. No learned artifact is approved or enabled. Deployed-domain acceptance remains open; Alan's writer/export integration is merged in #86.
 
 Final desktop/mobile mocked Advisor and Recommendations browser verification:
 16 passed. Authentication was simulated only in a temporary copy; this does not
@@ -152,3 +197,23 @@ establish real signed-in or database acceptance. The artifact loader also reject
 symlinks and non-regular files; its final targeted run passed 89 tests. The earlier
 broader mock-browser failures and Python environment limitation remain recorded
 in the historical completion report.
+
+### Per-course explanation verification (December 1 follow-up)
+
+- 977 web unit tests pass, with 12 live-suite skips; the full rerun used two
+  workers after an unrelated plan-breakdown test hit the default five-second
+  timeout during the first run. Focused tests cover mixed/all-facts slates,
+  conditional eligibility, unknown requirements, arranged ordering, UI/advisor
+  labelling and the existing model/receipt failure paths.
+- All 63 Python tests and the three synthetic training/comparison/replay commands
+  pass. Exact pinned dependencies were installed in a temporary environment;
+  SciPy 1.15.3 needed its macOS-12-compatible wheel because its macOS-14 wheel
+  fails to load on this machine. Repository dependency pins are unchanged.
+- Type generation, TypeScript, lint and the production webpack build pass.
+- The synthetic replay keeps model order on all 44 held-out lists, labels 214 of
+  519 courses with course facts, and has zero whole-list reason fallbacks.
+  These numbers verify mechanics only; real-data evaluation remains BLOCKED and
+  the synthetic report explicitly provides no promotion decision.
+- No live account, provider call, secret or database was touched. The model is
+  still off with an empty registry. No browser or live signed-in acceptance was
+  rerun for this follow-up; the changed UI labels have static-render tests.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
@@ -8,6 +9,8 @@ vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q),
 
 const audit = await import("./route")
 const tracking = await import("../tracking/route")
+
+warmEngine()
 
 function student(programId: string) {
   return (q: Query): Result => {

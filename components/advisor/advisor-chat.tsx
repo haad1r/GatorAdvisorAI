@@ -11,7 +11,7 @@ import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { AdvisorMeta, AdvisorNotice, ApiError, ChatMessage, Conversation } from "@/lib/api/types"
+import type { AdvisorMeta, AdvisorNotice, AdvisorQuote, ApiError, ChatMessage, Conversation } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatDate } from "@/lib/format"
@@ -35,6 +35,22 @@ const NOTICE: Record<AdvisorNotice, { title: string; description: string }> = {
   provider_error: { title: "The AI service didn't respond", description: "These are the engine's results without it." },
   validation: { title: "The AI's choice couldn't be used", description: "These are the engine's results without it." },
   stale: { title: "Your courses changed while answering", description: "These are the engine's results for your latest record." },
+}
+
+/** What to tell the student about whether a quote belongs to their catalog year. null when it matches. */
+export function yearNote(quote: AdvisorQuote, yourYear: string | undefined): string | null {
+  const yours = yourYear ? ` (${yourYear})` : ""
+  switch (quote.yearCheck) {
+    case "same":
+      return null
+    case "differs":
+      return `This text is from the ${quote.catalogYear} catalog. Your catalog year${yours} is different, so this rule may differ for you.`
+    case "unknown":
+      return `This text doesn't say which catalog year it is from, so it may differ from your catalog year${yours}.`
+    default:
+      // Saved before the year was checked.
+      return `This text may predate or differ from your catalog year${yours}.`
+  }
 }
 
 function metaOf(message: ChatMessage): AdvisorMeta | null {
@@ -292,6 +308,9 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
                 <blockquote cite={q.url} className="mt-1 text-sm break-words whitespace-pre-wrap">
                   {q.text}
                 </blockquote>
+                {yearNote(q, meta?.evidence?.catalogYear) && (
+                  <p className="mt-1 text-sm font-medium">{yearNote(q, meta?.evidence?.catalogYear)}</p>
+                )}
               </figure>
             </li>
           ))}
@@ -300,7 +319,7 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
       {stale && <p className="text-sm font-medium">Your courses have changed since this answer. Ask again for a current one.</p>}
       {quotes.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Quoted word for word from UF catalog pages, found by search. A quote may not apply to you, and other rules or exceptions may not be shown.
+          Quoted word for word from UF catalog pages, found by search. A quote is the page as read on the date shown. It may predate or differ from your catalog year, may not apply to you, and other rules or exceptions may not be shown.
         </p>
       )}
       {meta?.kind === "ai" && !quotesOnly && (

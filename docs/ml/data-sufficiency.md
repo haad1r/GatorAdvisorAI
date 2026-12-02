@@ -16,7 +16,7 @@ block and the export schema version below.
 
 All must be true before counting data toward the gate:
 
-- [ ] TEAM-01 **event export** API or batch export documented with schema version (`events_export_v1`, `scripts/export-events.mjs`).
+- [ ] TEAM-01 **event export** API or batch export documented with schema version (`events_export_v2`, `scripts/export-events.mjs`).
 - [ ] Export includes: impressions (position, scoring/survey versions), feedback types (like, dislike, not-interested), selections (`added_to_plan`), and account deletion behavior verified.
 - [ ] Development/staging access for Ryan and Haadi to run holdout eval **without** production PII in notebooks/repos.
 - [ ] Alan’s offline pipeline can ingest the export format (`dataset_version` pinned).

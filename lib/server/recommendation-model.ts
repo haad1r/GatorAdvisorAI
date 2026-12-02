@@ -23,7 +23,9 @@ const registrySchema = z.strictObject({ format: z.literal("model_registry_v1"), 
   return new Set(experiments).size === experiments.length
 }, "Each model promotion needs a distinct experiment id")
 export type ModelRegistry = z.infer<typeof registrySchema>
-export type ModelFallback = "provenance_unavailable" | "unapproved" | "artifact_unavailable" | "schema" | "identity" | "timestamp" | "expired" | "incompatible" | "features" | "reasons" | "invalid_json_value" | "invalid_output" | "timeout" | "model_error"
+/** Closed vocabulary; scripts/export-events.mjs exports exactly these (a test keeps them in step). */
+export const MODEL_FALLBACKS = ["provenance_unavailable", "unapproved", "artifact_unavailable", "schema", "identity", "timestamp", "expired", "incompatible", "features", "reasons", "invalid_json_value", "invalid_output", "timeout", "model_error"] as const
+export type ModelFallback = typeof MODEL_FALLBACKS[number]
 
 /** Read at most the cap plus one byte; symlink/path input never comes from a user. */
 export function readModelArtifact(version: string, root = process.cwd()): unknown {
@@ -97,12 +99,17 @@ export function serveRecommendationModel(userId: string, baseline: Recommendatio
         matchesInterest: matches.length > 0, fillsRequirement: row.slot.fillsRequirement,
         matchesLevel: (survey.course_level === "intro" || survey.course_level === "advanced") && survey.course_level === row.capture.level,
       })
-      if (!Number.isFinite(prediction.score) || prediction.score < 0 || prediction.score > 1 || !prediction.reasons.length) throw new Error("Invalid prediction or unsupported reasons")
+      if (!Number.isFinite(prediction.score) || prediction.score < 0 || prediction.score > 1) throw new Error("Invalid prediction")
+      const reasonSource = prediction.reasons.length ? "model" : "course_facts"
       const reasons = prediction.reasons.map((id) => id === "matches_interest"
         ? `Matches your interest in ${matches.map((m) => interestLabel(m.interest)).join(", ")}`
         : id === "counts_toward_requirement" ? "Counts toward a requirement" : `Matches your preferred ${row.capture.level} course level`)
+      if (reasonSource === "course_facts") {
+        reasons.push(row.eligibility === "eligible" ? "Prerequisite check passed" : "Prerequisite check depends on passing your current courses")
+        if (row.slot.fillsRequirement === "yes") reasons.push("Counts toward a requirement")
+      }
       if (row.courseCode.toLowerCase() in ARRANGED_COURSES) reasons.push(ARRANGED_REASON)
-      return { ...row, score: prediction.score, adjustedScore: prediction.score, components: undefined, diversityPenalty: undefined, reasons }
+      return { ...row, score: prediction.score, adjustedScore: prediction.score, components: undefined, diversityPenalty: undefined, reasons, reasonSource }
     })
     results.sort((a, b) => {
       const arranged = Number(a.courseCode.toLowerCase() in ARRANGED_COURSES) - Number(b.courseCode.toLowerCase() in ARRANGED_COURSES)

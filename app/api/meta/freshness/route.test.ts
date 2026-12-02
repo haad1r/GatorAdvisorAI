@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 
 const { GET } = await import("./route")
+
+warmEngine()
 
 describe("GET /api/meta/freshness", () => {
   it("gives the catalog year and the newest open-term schedule read", async () => {

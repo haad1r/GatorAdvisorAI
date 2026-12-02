@@ -74,7 +74,10 @@ def generate(seed: int, students: int = 200) -> tuple[str, str]:
                 return {"context": context, "user_id": user_id, "course_code": course["course_code"], "event": event,
                         "scoring_version": "scoring_v11", "survey_version": "survey_v1" if survey else None,
                         "interest_list_version": "interests_v1" if survey else None, "record_version": 1,
-                        "request_id": sent, "position": position, "created_at": clock}
+                        "request_id": sent, "position": position, "created_at": clock,
+                        # Baseline-served and verified, as lists are once provenance signing is on.
+                        "list_id": request_id, "provenance_verified": True, "model_version": None,
+                        "model_fallback": None, "experiment_id": None, "cohort": None}
 
             for position, course in enumerate(visible[:12], 1):
                 rows.append(row(course, "shown", position))

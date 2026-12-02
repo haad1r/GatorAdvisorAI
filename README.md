@@ -62,7 +62,7 @@ Deterministic grounding verification with a safe conversational fallback mode.
 - **Transcript parser** that extracts completed courses from an uploaded transcript
 - **AI layer** (Gemini, with OpenAI as fallback) that picks which of the engines' results answer a student's question
 - **Grounding technique:** A "Fact Pack" of pre-verified data points is injected into the prompt. The model returns only the ids of the facts that answer the question, and the app shows the engines' own text for them, so no model-written academic statement reaches the student.
-- **Stack:** Next.js (full-stack React), Supabase (managed PostgreSQL) with Prisma as the ORM layer, Clerk for authentication, and Python for the ML service
+- **Stack:** Next.js (full-stack React) on Vercel, Supabase (managed PostgreSQL, queried with `@supabase/supabase-js`; migrations in `supabase/migrations/`), Clerk for authentication, and Python for the ML training and evaluation code in `ml/`
 
 ---
 
@@ -88,12 +88,13 @@ gatoradvisor-ai/
 │   ├── engines/        # Audit, scheduler, ranking
 │   ├── transcript/     # Transcript parser
 │   ├── ai/             # Gemini/OpenAI, Fact Pack, fact selection
-│   └── db/             # Prisma client and queries
-├── prisma/             # Database schema and seed data
-├── ml/                 # Python recommendation service
+│   └── server/         # Route helpers, Supabase client, services used by app/api
+├── supabase/           # Migrations, seed data and schema checks
+├── ml/                 # Python recommendation training and evaluation
 ├── data/               # UF catalog and requirement data (generated; see scraper/README.md)
 ├── scraper/            # Python scraper that builds data/
-├── tests/
+├── tools/              # Catalog loader, RMP collector, mock builders
+├── e2e/                # Playwright specs
 └── docs/
 ```
 
@@ -114,26 +115,27 @@ npm run dev
 
 With `NEXT_PUBLIC_API_MOCKS=true` (the default in `.env.example`) every screen runs on synthetic data and no database is needed. To use the real backend for some endpoints, list them in `NEXT_PUBLIC_API_LIVE` (for example `/api/profile,/api/coursework`) and restart; set `NEXT_PUBLIC_API_MOCKS=false` to use it for everything. Endpoints are documented in [docs/api-contracts.md](docs/api-contracts.md).
 
-Checks: `npm run check`, `npm test` and `npm run test:e2e`. Tests against the real database only run with `LIVE_DB=1` (see the files ending `.live.test.ts`).
+Checks: `npm run check`, `npm test` (vitest's default 5 s timeout is enough on a normal machine) and `npm run test:e2e`. Tests against the real database only run with `LIVE_DB=1` (see the files ending `.live.test.ts`).
 
 ---
 
 ## Deploying
 
-The app is a standard Next.js server (Node runtime).
+The app is a standard Next.js server (Node runtime). It currently runs on Vercel at `https://gatoradvisorai.haadirattansi.dev`, on Clerk **Development** keys (per #80), so it is **not for real students** until a Clerk production instance exists. Supabase has **no backups** on its current plan. The learned recommendation model is **off** (`RECOMMENDATIONS_MODEL` unset or `off`). Tracking: <https://github.com/users/haad1r/projects/1>; rollout steps in #80.
 
 1. **Environment variables** (never commit values):
    - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
    - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in`, `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server only)
    - `NEXT_PUBLIC_API_MOCKS=false`, `NEXT_PUBLIC_API_LIVE=` (empty)
+   - `RECOMMENDATIONS_PROVENANCE_KEY` (secret, the same on every server; it verifies recommendation list and feedback provenance)
    - optional: `NEXT_PUBLIC_SHOW_RMP`, the `AI_DAILY_*` limits, and `GEMINI_API_KEY` for the AI advisor ([docs/advisor/setup.md](docs/advisor/setup.md))
    `NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
 2. **Clerk:** add the deployed URL to the Clerk app's allowed origins and redirect URLs, and follow the dashboard steps in [docs/ufl-access.md](docs/ufl-access.md). Use a production instance: a development one is not really UF-only.
-3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied.
+3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied (apply by `supabase db push`, never by pasting SQL into the dashboard). Load the catalog with `tools/db/load_catalog.py`; load dates are in [docs/database.md](docs/database.md).
 4. **Data files:** the API reads `data/` at run time; `next.config.ts` already includes those files and the PDF worker. The build warns that `lib/engines/catalog/load.ts` makes it trace the whole project, which makes server bundles larger; watch the function size limit.
 
-**Known gaps before a public launch:** no course tag has been reviewed by a person yet, and there is no source for class meeting times or a credit limit.
+**Known gaps before a public launch:** no person has reviewed the course tags (`tags_v2` was an AI review approved by `fanggs`), there is no source for class meeting times or a credit limit, and the production Clerk instance, the backup decision is still open (#80). The advisor runs on Gemini's free tier by choice (no billing): the quota is small, and when it runs out the advisor shows engine-only answers.
 
 **Never commit `.env.local`, API keys, or real student transcripts.**
 

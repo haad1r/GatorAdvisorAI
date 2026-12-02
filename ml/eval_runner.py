@@ -27,10 +27,53 @@ from eval_synthetic import SYNTHETIC_CUTOFF, SYNTHETIC_DATASET_VERSION, generate
 from synthetic_metrics import compare_synthetic_rankings, ranking_metrics
 from synthetic_training import FEATURES, build_model
 
-RUNNER_VERSION = "eval_runner_v3"
+RUNNER_VERSION = "eval_runner_v5"
 CANDIDATE_VERSION = "candidate_logistic_v1"
 RANKERS = ("baseline", "candidate")
 NO_REASONS = "baseline emitted no reason"
+# Looked up by code, as the server and ml/baseline_rank.ts do.
+ARRANGED = set(json.loads((eval_data.ROOT / "data/recommendations/arranged-courses-v1.json")
+                          .read_text(encoding="utf-8"))["courses"])
+REASON_FOR_FEATURE = {"interest_overlap": "matches_interest", "fills_requirement": "counts_toward_requirement",
+                      "level_match": "matches_level"}
+
+
+def is_arranged(code: str) -> bool:
+    return "".join(code.split()).lower() in ARRANGED
+
+
+def arranged_last(order: list[str]) -> list[str]:
+    """The serving rule: arranged courses after regular ones, order otherwise kept."""
+    return [c for c in order if not is_arranged(c)] + [c for c in order if is_arranged(c)]
+
+
+def candidate_reasons(course: dict, survey: dict, contributions: dict, minimum: dict) -> list[str]:
+    """Reason ids the server would show: a true fact AND a contribution of at least the minimum.
+
+    Mirrors scoreArtifactCourse in lib/ai/recommendations/model-artifact.ts.
+    """
+    level = survey.get("course_level")
+    facts = {"interest_overlap": any(t["interest"] in survey.get("interests", []) for t in course["tags"]),
+             "fills_requirement": course["fills_requirement"] is True,
+             "level_match": level in ("intro", "advanced") and level == course["level"]}
+    return [REASON_FOR_FEATURE[name] for name in FEATURES
+            if name in minimum and facts[name] and contributions[name] >= minimum[name]]
+
+
+def course_facts(course: dict) -> list[str]:
+    """Checked engine facts, labelled separately from explanations of model rank.
+
+    Mirrors the per-course fallback in lib/server/recommendation-model.ts.
+    Unknown eligibility fails closed; an unknown requirement flag never becomes yes.
+    """
+    status = course["eligibility"]
+    if status not in eval_data.CANDIDATE_ELIGIBILITY:
+        raise ValueError("invalid candidate eligibility")
+    facts = ["Prerequisite check passed" if status == "eligible" else
+             "Prerequisite check depends on passing your current courses"]
+    if course["fills_requirement"] is True:
+        facts.append("Counts toward a requirement")
+    return facts
 
 
 def sha256(text: str) -> str:
@@ -173,8 +216,33 @@ def cold_start(requests: list[dict], orders: dict, ks: list[int]) -> dict:
     return result
 
 
+def kept_failure_examples(working: dict, requests: list[dict], min_students: int) -> dict:
+    """Per-course failures for the kept report: no request ids or pseudonyms, and a
+    course only when it comes from at least `min_students` students
+    (docs/ml/model-lifecycle.md, training-data deletion point 2)."""
+    students = {r["public_id"]: r["student"] for r in requests}
+    result = {}
+    for name, block in working.items():
+        per_course: dict[tuple, dict] = {}
+        for example in block["all"]:
+            for side in ("too_high", "too_low"):
+                entry = per_course.setdefault((example[side]["course_code"], side), {"requests": 0, "students": set()})
+                entry["requests"] += 1
+                entry["students"].add(students[example["request"]])
+        listed = [{"course_code": code, "ranked": side.replace("_", " "), "requests": v["requests"],
+                   "students": len(v["students"])}
+                  for (code, side), v in per_course.items() if len(v["students"]) >= min_students]
+        listed.sort(key=lambda item: (-item["students"], -item["requests"], item["course_code"], item["ranked"]))
+        result[name] = {"requests_with_misordering": block["requests_with_misordering"],
+                        "min_students_per_course": min_students, "courses": listed}
+    return result
+
+
 def failure_examples(requests: list[dict], orders: dict, details: dict, limit: int) -> dict:
-    """A disliked course ranked above a liked one, with each ranker's inputs."""
+    """A disliked course ranked above a liked one, with each ranker's inputs.
+
+    Per-request: for the working report only, which is deleted with the export.
+    """
     result = {}
     for name in RANKERS:
         found = []
@@ -195,7 +263,7 @@ def failure_examples(requests: list[dict], orders: dict, details: dict, limit: i
                             "why": details[name][index][low]},
             })
         found.sort(key=lambda item: (-item["gap"], item["request"]))
-        result[name] = {"requests_with_misordering": len(found), "examples": found[:limit]}
+        result[name] = {"requests_with_misordering": len(found), "examples": found[:limit], "all": found}
     return result
 
 
@@ -229,7 +297,8 @@ def primary_metric(requests: list[dict], orders: dict, settings: dict, seed: int
             "lift": mean(lifts), "confidence": settings["confidence"], "interval": interval}
 
 
-def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, settings: dict) -> dict:
+def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, settings: dict,
+                    reasons_ok: bool) -> dict:
     """Which promotion criteria hold. It never decides deployment; a person does."""
     def not_lower(pairs: list[tuple]) -> bool:
         return all(base is not None and new is not None and new >= base for base, new in pairs)
@@ -245,8 +314,9 @@ def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, s
         "eligibility_precision_not_lower": not_lower(
             [(b["baseline"]["eligibility_precision"], b["candidate"]["eligibility_precision"]) for b in lists]),
         "cold_start_not_worse": not_lower([(s["baseline"], s["candidate"]) for s in surfaced]),
-        # The logistic candidate emits no reasons, so it cannot be served as it is.
-        "candidate_reasons_match_inputs": False,
+        # Lists in the model's order show only reasons with a true fact and a large enough
+        # contribution; the others are served (and scored) in the baseline's order.
+        "candidate_reasons_match_inputs": reasons_ok,
     }
     return {"applies": True, "criteria": criteria, "all_met": all(criteria.values())}
 
@@ -264,6 +334,18 @@ def evaluate(data: dict, config: dict) -> dict:
     names = list(FEATURES)
     model = build_model(config["seed"])
     model.fit([[row[n] for n in names] for row in train], [row["label"] for row in train])
+    scaler, estimator = model.named_steps["standardscaler"], model.named_steps["logisticregression"]
+    # Full precision: the artifact must score exactly what was evaluated.
+    parameters = {"mean": [float(v) for v in scaler.mean_], "std": [float(v) for v in scaler.scale_],
+                  "coefficients": [float(v) for v in estimator.coef_[0]], "intercept": float(estimator.intercept_[0])}
+    mode = config["reasons"]["fallback"]
+    if mode not in ("per_course", "whole_list"):
+        raise ValueError("unsupported reason fallback mode")
+    minimum, per_course = config["reasons"]["min_contribution"], mode == "per_course"
+    reason_lists = reason_courses = courses_without = 0
+    # "candidate" is what a student would actually see: the model's order, or the
+    # baseline's when serving falls back. The model's own order is kept apart.
+    model_orders = []
 
     scoring_version, rankings = baseline_rankings(requests)
     orders = {name: [] for name in RANKERS}
@@ -279,10 +361,30 @@ def evaluate(data: dict, config: dict) -> dict:
                 unaligned += not reason_is_aligned(reason, request["survey"], by_code[row["code"]], row)
         scores = model.predict_proba([[c["features"][n] for n in names] for c in request["candidates"]])[:, 1]
         scored = sorted(zip(request["candidates"], scores), key=lambda item: (-item[1], item[0]["course_code"]))
-        orders["candidate"].append([c["course_code"] for c, _ in scored])
-        details["candidate"].append({
-            c["course_code"]: [f"score {s:.3f}"] + [f"{n}={c['features'][n]:.3g}" for n in names]
-            for c, s in scored})
+        model_order = arranged_last([c["course_code"] for c, _ in scored])
+        why, missing = {}, False
+        for c, s in scored:
+            contributions = {n: parameters["coefficients"][i] * (c["features"][n] - parameters["mean"][i])
+                             / parameters["std"][i] for i, n in enumerate(names)}
+            ids = candidate_reasons(c, request["survey"], contributions, minimum)
+            reason_courses += 1
+            courses_without += not ids
+            missing |= not ids
+            explanation = (f"model reasons {','.join(ids)}" if ids else
+                           "course facts (do not explain the model rank): " + "; ".join(course_facts(c)))
+            why[c["course_code"]] = [f"score {s:.3f}", explanation] + \
+                [f"{n}={c['features'][n]:.3g}" for n in names]
+        reason_lists += missing
+        model_orders.append(model_order)
+        # per_course matches serving; whole_list is retained for historical comparisons.
+        if missing and not per_course:
+            orders["candidate"].append(orders["baseline"][-1])
+            details["candidate"].append({code: ["served baseline order: the model fell back (a course had no "
+                                                "supported reason)", *reasons]
+                                         for code, reasons in details["baseline"][-1].items()})
+        else:
+            orders["candidate"].append(model_order)
+            details["candidate"].append(why)
 
     served = [item for r in requests for item in r["served"]]
     served_precision = {}
@@ -305,18 +407,35 @@ def evaluate(data: dict, config: dict) -> dict:
                          "lists": list_metrics(requests, orders, k)} for k in config["k"]}
     cold = cold_start(requests, orders, config["k"])
     primary = primary_metric(requests, orders, config["promotion"], config["seed"])
+    without_reasons = reason_lists / len(requests) if requests else None
+    # Model reasons require both checks; course facts never claim to explain rank.
+    model_only_orders = {"baseline": orders["baseline"], "candidate": model_orders}
+    model_only = {
+        "note": "The model's own order on every list, as if it never fell back. Not used for promotion.",
+        "primary": primary_metric(requests, model_only_orders, config["promotion"], config["seed"]),
+        "ranking": {f"@{k}": ranking_block(requests, model_only_orders, k) for k in config["k"]},
+    }
+    working = failure_examples(requests, orders, details, config["failure_examples_per_ranker"])
 
-    estimator = model.named_steps["logisticregression"]
     return {
         "replayed_scoring_version": scoring_version,
         "candidate": {"model_version": CANDIDATE_VERSION, "features": names, "training_rows": len(train),
                       "coefficients_standardized": {n: round(float(v), 6) for n, v in zip(names, estimator.coef_[0])},
-                      "intercept": round(float(estimator.intercept_[0]), 6)},
+                      "intercept": round(float(estimator.intercept_[0]), 6), "parameters": parameters},
         "held_out": {"requests": len(requests), "users": len({r["student"] for r in requests}),
                      "labeled_requests": sum(bool(r["labels"]) for r in requests),
                      "labeled_rows": sum(len(r["labels"]) for r in requests)},
+        "candidate_as_served": {
+            "reason_fallback": config["reasons"]["fallback"],
+            "lists": len(requests),
+            "lists_served_in_model_order": len(requests) - (0 if per_course else reason_lists),
+            "lists_served_in_baseline_order_after_fallback": 0 if per_course else reason_lists,
+            "courses_shown_with_course_facts": courses_without if per_course else 0,
+        },
         "primary": primary,
-        "promotion_check": promotion_check(primary, violations["candidate"], metrics, cold, config["promotion"]),
+        "model_only": model_only,
+        "promotion_check": promotion_check(primary, violations["candidate"], metrics, cold, config["promotion"],
+                                           True),
         "safety": {
             "served_eligibility_precision": served_precision,
             "served_dismissed_course_impressions": sum(item["dismissed"] for item in served),
@@ -325,11 +444,20 @@ def evaluate(data: dict, config: dict) -> dict:
             "ranker_hard_constraint_violations": violations,
             "q2_mode": "penalty_only",
             "explanation_alignment": {"baseline": {"reasons": reasons_total, "unaligned": unaligned},
-                                      "candidate": "not measurable: the candidate emits no reasons"},
+                                      "candidate": {
+                                          "rule": "a reason needs a true server fact and a contribution of at "
+                                                  "least min_contribution (aligned by construction)",
+                                          "courses": reason_courses, "courses_without_reason": courses_without,
+                                          "lists_without_model_reasons": reason_lists,
+                                          "share_of_lists_without_model_reasons": without_reasons,
+                                          "lists_that_would_fall_back": 0 if per_course else reason_lists,
+                                          "share_of_lists_that_would_fall_back": 0.0 if per_course else without_reasons}},
         },
         "metrics": metrics,
         "cold_start": cold,
-        "failure_examples": failure_examples(requests, orders, details, config["failure_examples_per_ranker"]),
+        "failure_examples": kept_failure_examples(working, requests, config["kept_failure_examples_min_students"]),
+        "_working_failure_examples": {name: {k: v for k, v in block.items() if k != "all"}
+                                      for name, block in working.items()},
         "appendix": {"positive_rate_by_served_position": {
             str(p): {"rate": mean(v), "labels": len(v)} for p, v in sorted(by_position.items())},
             "held_out_labels_by_final_event": dict(sorted(by_event.items()))},
@@ -457,8 +585,9 @@ def render(report: dict) -> str:
         lines += ["", "## Held-out set and candidate", ""]
         lines += block_of({name: result[name] for name in ("replayed_scoring_version", "held_out", "candidate")})
         lines += ["", "## Safety (read before ranking metrics)", ""] + block_of(result["safety"])
-        lines += ["", "## Primary metric and promotion check", ""]
-        lines += block_of({name: result[name] for name in ("primary", "promotion_check")})
+        lines += ["", "## Primary metric and promotion check (candidate as served, fallbacks included)", ""]
+        lines += block_of({name: result[name] for name in ("candidate_as_served", "primary", "promotion_check")})
+        lines += ["", "## Model only (never falling back; not used for promotion)", ""] + block_of(result["model_only"])
         lines += ["", "## Metrics (same held-out requests)", "", "| Metric | Baseline | Candidate |", "|---|---|---|"]
         for k, block in result["metrics"].items():
             ranking, lists = block["ranking"], block["lists"]
@@ -482,15 +611,17 @@ def render(report: dict) -> str:
                 required = " / ".join(show(block["requirement_course_in_top_k"][n]) for n in RANKERS)
                 full = " / ".join(show(block["full_length_lists"][n]) for n in RANKERS)
                 lines.append(f"| {name} | {entry['requests']} | {k} | {ndcg} | {required} | {full} |")
-        lines += ["", "## Failure examples", ""]
+        lines += ["", "## Failure examples", "",
+                  "Per course, listed only when at least the minimum number of students are involved. "
+                  "Per-request examples are in working-examples.json, which is deleted with the export.", ""]
         for name, block in result["failure_examples"].items():
             lines += [f"### {name}: {block['requests_with_misordering']} requests with a disliked course "
                       "above a liked one", ""]
-            for example in block["examples"]:
-                for side, title in (("too_high", "too high"), ("too_low", "too low")):
-                    item = example[side]
-                    lines.append(f"- {example['request']}: {item['course_code']} ranked {title} at #{item['rank']} "
-                                 f"({'liked' if item['label'] else 'disliked'}); {'; '.join(item['why'])}")
+            for item in block["courses"]:
+                lines.append(f"- {item['course_code']} ranked {item['ranked']} in {item['requests']} requests "
+                             f"from {item['students']} students")
+            if not block["courses"]:
+                lines.append(f"- No course reaches {block['min_students_per_course']} students.")
             lines.append("")
         lines += ["## Appendix (exploratory, not go/no-go)", ""] + block_of(result["appendix"])
     if "limitations" in report:
@@ -508,6 +639,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset-version")
     parser.add_argument("--cutoff", help="time cutoff T, ISO 8601 with offset")
     parser.add_argument("--config", type=Path, default=eval_data.ML / "eval_config.json")
+    parser.add_argument("--exposures", choices=sorted(eval_data.EXPOSURE_POLICIES),
+                        help="which served lists to use (default from the config: verified_baseline)")
     parser.add_argument("--out", type=Path, required=True, help="directory for report.json and report.md")
     args = parser.parse_args(argv)
     if args.synthetic and (args.events or args.inputs or args.gate_decision or args.dataset_version):
@@ -516,6 +649,8 @@ def main(argv: list[str] | None = None) -> int:
         if path and not path.is_file():
             parser.error(f"file not found: {path}")
     config = json.loads(args.config.read_text(encoding="utf-8"))
+    if args.exposures:
+        config["exposures"] = args.exposures
 
     def read(path: Path | None) -> str | None:
         return path.read_text(encoding="utf-8-sig") if path else None
@@ -530,6 +665,11 @@ def main(argv: list[str] | None = None) -> int:
     report = run(config=config, events_text=events_text, inputs_text=inputs_text, decision_text=decision_text,
                  dataset_version=dataset_version, cutoff=cutoff)
     args.out.mkdir(parents=True, exist_ok=True)
+    # Per-request examples never enter the kept report or its hash.
+    working = report.get("evaluation", {}).pop("_working_failure_examples", None)
+    if working is not None:
+        (args.out / "working-examples.json").write_text(json.dumps(working, indent=2, sort_keys=True) + "\n",
+                                                        encoding="utf-8", newline="\n")
     (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
                                           encoding="utf-8", newline="\n")
     (args.out / "report.md").write_text(render(report), encoding="utf-8", newline="\n")

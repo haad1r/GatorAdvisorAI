@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { syntheticPdf } from "@/lib/server/__tests__/pdf-fixture"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
@@ -11,6 +12,9 @@ vi.mock("@/lib/server/db", () => ({
 }))
 
 const { POST } = await import("./route")
+
+// The first parse also loads the PDF reader, the other slow cold start.
+warmEngine(() => upload(audit))
 
 /** A one-page PDF printing each line, built by hand so no real document is needed. */
 const pdf = (lines: string[]) => syntheticPdf([lines])
@@ -77,5 +81,28 @@ describe("POST /api/import/parse", () => {
     const res = await upload(content, kind)
     expect(res.status).toBe(400)
     expect((await res.json()).error.message).toMatch(message)
+  })
+
+  it("refuses a chunked upload with no content-length once it passes the limit, without buffering it all", async () => {
+    const chunk = new Uint8Array(1024 * 1024)
+    let sent = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= 64) return controller.close()
+        sent++
+        controller.enqueue(chunk)
+      },
+    })
+    const res = await POST(
+      new Request("http://test/api/import/parse", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=x" },
+        body,
+        duplex: "half",
+      } as RequestInit)
+    )
+    expect(res.status).toBe(400)
+    expect((await res.json()).error.message).toMatch(/too big. The limit is 4 MB/)
+    expect(sent).toBeLessThan(10)
   })
 })

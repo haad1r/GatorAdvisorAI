@@ -60,10 +60,10 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
     return fail("VALIDATION_ERROR", "Check your plan choices.", { targetTerm: [`Choose ${first} or later.`] })
   const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.removed ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
-  if ((request.programIds ?? []).some((id) => !engine.catalog.programs[id]))
+  if ((request.programIds ?? []).some((id) => !Object.hasOwn(engine.catalog.programs, id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programIds: ["One of the programs isn't in the catalog."] })
   const added = request.programIds ? [] : (request.programs ?? [])
-  if (added.some((id) => !engine.catalog.programs[id]))
+  if (added.some((id) => !Object.hasOwn(engine.catalog.programs, id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["One of the added programs isn't in the catalog."] })
   if (added.some((id) => record.programs.some((p) => p.programId === id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["That program is already yours."] })
@@ -706,7 +706,7 @@ export async function createPlan(
   if ("response" in source) return source.response
   const base = source.data.saved?.request ?? source.data.defaults
   const { catalog } = getEngine()
-  if (addProgram && !catalog.programs[addProgram]) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
+  if (addProgram && !Object.hasOwn(catalog.programs, addProgram)) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
   const add = addProgram ? [addProgram] : []
   const request: PlanRequest = base.programIds
     ? { ...base, programIds: [...new Set([...base.programIds, ...add])] }

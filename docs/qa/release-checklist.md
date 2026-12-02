@@ -1,8 +1,8 @@
 # Pilot release and rollback checklist (#7)
 
-Release decision: `haad1r`. Deployment owner: **not named yet**. Hosting provider: **unverified** (GitHub lists no deployments for this repo).
+Release decision: `haad1r`. Deployment owner: **not named yet**. Hosting: Vercel, on the custom domain `https://gatoradvisorai.haadirattansi.dev` (the site answers with `Server: Vercel`). It runs on **Clerk Development keys** (per #80), so it is **not for real students** until a production Clerk instance exists.
 
-Written 2026-11-29; code, database and product statements refreshed 2026-11-30 against `main` at `64f1cd2`. Dashboard settings were not checked.
+Written 2026-11-29; refreshed 2026-12-01 against `main` at `209d7e9` and GitHub. Dashboard settings (Vercel, Clerk, Supabase, Cloudflare) were not checked and cannot be seen from the repo.
 
 ## Release record
 
@@ -20,13 +20,13 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 
 **Database**
 - [ ] Every file in `supabase/migrations/` is applied to the target project, and no extra versions exist there
-- [ ] Supabase Preview check on `main` is green (it was at `78da425`)
+- [ ] Supabase Preview check on `main` is green (the Database schema workflow passed at `61197e6`)
 - [ ] `catalog` schema exposed in the API settings
-- [ ] Catalog loaded with `tools/db/load_catalog.py`; load dates are in `docs/database.md`
-- [ ] Backups: the project has none on its current plan, so deletion and mistakes are final (`docs/api-contracts.md`); accept this or change plan
+- [ ] Catalog loaded with `tools/db/load_catalog.py`; load dates are in `docs/database.md` (reloaded 2026-12-01 after #69, #74 and #78; migration `20261201150000` applied the same day, per #80)
+- [ ] Backups: the project has none on its current plan (Supabase Pro adds them), so deletion and mistakes are final (`docs/api-contracts.md`); accept this or change plan. Check each migration file before `db push`
 
 **Auth and secrets**
-- [ ] Production and development use separate Clerk and Supabase credentials
+- [ ] Production and development use separate Clerk and Supabase credentials. **Not true today:** the deployed site uses Clerk Development keys; create a Clerk production instance with test mode off before real students
 - [ ] Deployed URL added to Clerk's allowed origins and redirects
 - [ ] `@ufl.edu` restriction on and tested (not enforced by app code)
 - [ ] `NEXT_PUBLIC_API_MOCKS=false` and `NEXT_PUBLIC_API_LIVE` empty
@@ -51,6 +51,8 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret, full database access | main |
 | `GEMINI_API_KEY` | Secret | main; without it the advisor picks answers by keyword |
 | `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | Server, optional | `docs/advisor/setup.md` |
+| `RECOMMENDATIONS_MODEL` | Server, optional. Leave unset or `off`: model serving is off and the registry is empty. Setting it without the key below fails every feedback save | `docs/ml/model-serving.md`; #80 |
+| `RECOMMENDATIONS_PROVENANCE_KEY` | Secret, identical on every server | `.env.example`; #80 |
 | `AI_DAILY_REQUESTS_PER_STUDENT`, `AI_DAILY_TOKENS_PER_STUDENT`, `AI_DAILY_TOKENS_OVERALL` | Server, optional | `docs/advisor/setup.md` |
 | `ADVISOR_MIN_SIMILARITY` | Server, optional | `docs/advisor/setup.md` |
 | `RECOMMENDATIONS_SEMANTIC_INTERESTS` | Server, optional, on unless set (use `false` to turn off) | `docs/recommendations/scoring-baseline.md` |
@@ -61,7 +63,7 @@ Fill in for each candidate: build SHA, date, deployment URL, deployment owner, p
 ## Release
 
 1. Record the previous good SHA.
-2. Merge migrations first and confirm they applied (Supabase's GitHub integration deploys them on merge to `main`).
+2. Merge migrations first and confirm they applied. #79's migration was applied by hand with `supabase db push` before the merge; never paste SQL into the dashboard, because it leaves no history and the GitHub integration then fails on re-run.
 3. Deploy the release SHA.
 4. Smoke test with a synthetic user: sign in, save profile, save one course, open the audit, delete the account.
 5. Watch server errors and provider usage for the first day.
@@ -86,7 +88,7 @@ Do **not** roll back by turning mocks on in production: students would see synth
 | Data | Count | Fetched |
 |---|---|---|
 | Catalog year | 2026-2027 only | |
-| Catalog courses / requisite rows | 5,022 / 4,474 | 2026-10-03 |
+| Catalog courses / requisite rows | 5,022 / 4,474 | 2026-10-03 (database reloaded 2026-12-01) |
 | Prerequisites: complete / partial / unparsed | 3,280 / 663 / 312 | |
 | Corequisites: complete / partial / unparsed | 199 / 8 / 12 | |
 | Programs: published / needs review | 454 / 29 of 483 | 2026-10-04 to 10-12 |
@@ -95,7 +97,7 @@ Do **not** roll back by turning mocks on in production: students would see synth
 | Schedule of courses | 17 terms, Fall 2021 to Spring 2027; Spring 2027 has 10,759 sections | 2026-10-04 |
 | RMP professors | 6,630; 1,852 of 5,551 UF instructor names matched | 2026-11-18 |
 
-Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratings.csv`. No scheduled refresh job exists in `.github/workflows/`.
+Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratings.csv`. Counts were not rechecked on 2026-12-01 (#69, #74 and #78 changed catalog data since). No scheduled refresh job exists in `.github/workflows/`.
 
 ## Known limitations
 
@@ -104,7 +106,7 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - No meeting times or rooms; students type them in.
 - 244 undergraduate schedule courses are not in the catalog (#40).
 - Gen Ed has no International group, and possibly no Diversity or Writing Requirement (open question in `docs/database.md`).
-- Course interest tags are subject defaults; no person has reviewed any.
+- Some course interest tags (`tags_v2`) were reviewed by an AI model and approved by `fanggs`; no person has reviewed any, and other courses use subject defaults.
 
 **Engines** (`lib/engines/README.md`, "Known limitations")
 - 45% of 6,742 courses with requisites evaluate unknown for the synthetic test student.
@@ -116,7 +118,8 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 
 **Product**
 - The advisor's answer model has never made a real Gemini call. Policy questions are answered only by quoting seven academic-regulation pages, else "unknown".
-- Model-based interest matching is off; no person has reviewed its matches.
+- Model-based interest matching (`RECOMMENDATIONS_SEMANTIC_INTERESTS`) is on unless set to `false`; no person has reviewed its matches.
+- The learned recommendation model is off and nothing is registered for serving; ranking is the baseline.
 - Recommendation weights are unvalidated; no student feedback has been evaluated.
 - The registration check has no credit limit and cannot rule on overlaps without typed meeting times.
 

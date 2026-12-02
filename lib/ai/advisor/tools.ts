@@ -76,6 +76,8 @@ export function routeQuestion(question: string): ToolCall[] {
     if (pattern.test(question)) calls.push({ name, args: {} })
   }
   add(/\b(tracking|on track|milestones?|deadlines?)\b/i, "get_critical_tracking")
+  // "CT" only in capitals: "ct" is too often something else.
+  add(/\bCT\b/, "get_critical_tracking")
   add(/\b(recommend\w*|suggest\w*)\b/i, "get_recommendations")
   add(/\b(schedules?|timetable)\b/i, "get_schedules")
   add(/\b(plan|next (semester|term|fall|spring)|take next)\b/i, "get_plan")
