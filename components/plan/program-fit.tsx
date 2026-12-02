@@ -71,7 +71,6 @@ export function ProgramFit({
         <h2 id="program-fit" className="text-lg font-semibold">
           Room for a minor or another major?
         </h2>
-        <p className="max-w-[62ch] text-sm text-muted-foreground">Checked against this plan: the same credits per term and the same graduation term.</p>
       </div>
 
       <form onSubmit={submit} className="flex flex-col gap-4">
@@ -202,7 +201,7 @@ function FitResult({
           <Button onClick={() => onNewPlan(result.scenario.find((p) => !result.baseline.some((b) => b.programId === p.programId))?.programId ?? "")}>
             Make a plan with {f.programName}
           </Button>
-          <p className="text-xs text-muted-foreground">It opens as a new tab, so this plan stays as it is.</p>
+          <p className="text-xs text-muted-foreground">Opens as a new tab.</p>
         </div>
       )}
       {(result.coursesAdded.length > 0 || result.coursesDropped.length > 0) && (

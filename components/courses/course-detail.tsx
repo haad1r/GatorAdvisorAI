@@ -239,7 +239,7 @@ function GroupCard({ group: g }: { group: InstructorSections }) {
         <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
           {g.sections.map((s) => (
             <li key={s.classNumber}>
-              Section {s.section} <span className="text-muted-foreground">· class #{s.classNumber}</span>
+              Class <span className="font-mono">{s.classNumber}</span>
             </li>
           ))}
         </ul>

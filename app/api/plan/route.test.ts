@@ -200,7 +200,8 @@ describe("plan routes", () => {
     const rows = argsOf(wrote("upsert", "plan_courses")!, "upsert")![0] as { user_id: string; plan_id: string; course_code: string }[]
     expect(rows.length).toBeGreaterThan(10)
     expect(rows.every((r) => r.user_id === "user_a" && r.plan_id === "00000000-0000-4000-8000-000000000001" && /^[A-Z]{3}\d{4}[A-Z]?$/.test(r.course_code))).toBe(true)
-    for (const q of database.queries.filter((q) => argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
+    // The schedule's open terms are public catalog data, not a student's rows.
+    for (const q of database.queries.filter((q) => q.table !== "terms" && argsOf(q, "eq"))) expect(has(q, "eq", "user_id", "user_a")).toBe(true)
   })
 
   it("refuses to overwrite a newer saved plan", async () => {

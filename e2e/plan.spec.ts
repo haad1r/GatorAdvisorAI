@@ -70,11 +70,11 @@ test("moving a course says which terms work and what a move pushes back", async 
   await expect(dialog).toBeHidden()
   await expect(saved(page)).toBeVisible()
   await open(page, "Spring 2028")
-  await expect(term(page, "Spring 2028").getByText("You placed this here")).toBeVisible()
+  await expect(term(page, "Spring 2028").getByRole("img", { name: "You placed this here" })).toBeVisible()
 
   await courseMenu(page, "COP 3530", "Let the planner place it")
   await expect(saved(page)).toBeVisible()
-  await expect(page.getByText("You placed this here")).toHaveCount(0)
+  await expect(page.getByRole("img", { name: "You placed this here" })).toHaveCount(0)
 })
 
 test("a course with a choice can be swapped for another that fills the same requirement", async ({ page }) => {
@@ -118,7 +118,7 @@ test("a course you add is checked first and can be removed", async ({ page }) =>
   await dialog.getByRole("button", { name: /COP 3275/ }).click()
   await expect(dialog).toBeHidden()
   await expect(saved(page)).toBeVisible()
-  await expect(term(page, "Spring 2028").getByText("You added this")).toBeVisible()
+  await expect(term(page, "Spring 2028").getByRole("img", { name: "You added this" })).toBeVisible()
 
   await courseMenu(page, "COP 3275", "Remove from plan")
   await expect(saved(page)).toBeVisible()
@@ -248,4 +248,11 @@ test("a plan fits a phone screen, with later terms folded", async ({ page, isMob
   await later.click()
   await expect(later).toHaveAttribute("aria-expanded", "true")
   await expect(term(page, "Spring 2028").getByRole("link", { name: "CIS 4301" })).toBeVisible()
+})
+
+test("the plan shows its UF credits against 120", async ({ page }) => {
+  await page.goto("/plan?mock=off")
+  const uf = page.getByRole("region", { name: "UF credits" })
+  await expect(uf.getByText(/(\d+ (under|over) 120|Right at 120)/)).toBeVisible()
+  await expect(uf.getByText("9 AP and transfer credits aren't counted.")).toBeVisible()
 })

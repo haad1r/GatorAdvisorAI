@@ -1,4 +1,5 @@
 import "server-only"
+import { ufCredits } from "@/lib/plan"
 import { toDisplayCode } from "@/lib/engines"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import type { Term } from "@/lib/engines/schemas/common"
@@ -210,6 +211,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
       credits: t.credits,
       creditCap: t.creditCap,
       summer: t.term.season === "summer",
+      code: null,
       courses: t.courses.map((planned) => {
         const registered = !!planned.courseId && !!context.registered?.has(planned.courseId)
         const forHours = (planned.courseId && context.chosenFor?.get(planned.courseId)) || null
@@ -237,6 +239,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
           requirement: (forHours && groupName(catalog, forHours)) ?? requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
           registered,
           hoursFor: c.why === "placeholder" ? (c.slotIds[0]?.split("#")[0] ?? null) : forHours,
+          details: null,
         }
       }),
     })),
@@ -250,7 +253,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     assumptions: unique(plan.assumptions.map((a) => a.message)),
     issues: (check?.issues ?? []).map((i) => ({ severity: i.severity, message: i.message, term: i.term ? termName(i.term) : null })),
     notIncluded: NOT_INCLUDED,
-    credits: plan.totals,
+    credits: { ...plan.totals, uf: ufCredits(context.history ?? [], plan.totals.planned) },
     targetMode: context.mode,
     load: context.load,
     earliestTerm: context.earliest ? termName(context.earliest) : null,

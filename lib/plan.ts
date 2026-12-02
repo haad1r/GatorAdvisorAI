@@ -1,6 +1,23 @@
 import type { FieldErrors } from "@/lib/forms"
-import type { PlanRequest } from "@/lib/api/types"
+import type { PlanHistoryTerm, PlanRequest } from "@/lib/api/types"
 import { COURSE_CODE, TERM } from "@/lib/coursework"
+
+/** Credits the UF meter measures against: only classes taken at UF count here, not exam or transfer credit. */
+export const UF_CREDIT_GOAL = 120
+
+const NOT_EARNED = ["W", "WF", "E", "F", "U", "I", "NG"]
+
+/** UF credits taken, this term and planned. */
+export function ufCredits(history: PlanHistoryTerm[], planned: number) {
+  const sum = (status: PlanHistoryTerm["status"]) =>
+    history
+      .filter((t) => t.status === status)
+      .flatMap((t) => t.courses)
+      .filter((c) => !c.transfer && !NOT_EARNED.includes(c.grade ?? ""))
+      .reduce((n, c) => n + c.credits, 0)
+  const [taken, now] = [sum("done"), sum("now")]
+  return { taken, now, planned, total: taken + now + planned }
+}
 
 /** A planner default, not a UF rule. */
 export const DEFAULT_CREDIT_CAP = 15

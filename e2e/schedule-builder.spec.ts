@@ -19,13 +19,13 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()
   await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
-  await expect(page.getByText("Best-rated first. Ratings come from RateMyProfessors")).toBeVisible()
+  await expect(page.getByText("Ratings are from RateMyProfessors, about the professor.")).toBeVisible()
   await expect(page.getByRole("list", { name: "COP 3502C sections in Spring 2027" }).getByText(/on RateMyProfessors|No RateMyProfessors match/).first()).toBeVisible()
-  await page.getByRole("button", { name: /Add section 128O/ }).click()
-  const card = page.getByRole("group", { name: "COP 3502C section 128O" })
+  await page.getByRole("button", { name: /Add class 12909/ }).click()
+  const card = page.getByRole("group", { name: "COP 3502C class 12909" })
   await expect(card).toBeVisible()
   await expect(card.getByRole("link", { name: /RateMyProfessors for/ }).first()).toBeVisible()
-  await expect(page.getByRole("button", { name: /Added: section 128O/ })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /Added: class 12909/ })).toBeDisabled()
 
   await page.getByRole("button", { name: "Add meeting time for COP 3502C" }).click()
   await page.locator("#sections\\.0\\.meetings\\.0\\.day").selectOption("MON")
@@ -49,7 +49,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
 test("duplicating, comparing and changing the primary schedule", async ({ page }) => {
   await page.getByLabel("Term").selectOption("2268")
   await expect(page.getByRole("button", { name: /My schedule \(primary\)/ })).toBeVisible()
-  await expect(page.getByRole("group", { name: "PHY 2048 section 2468" })).toBeVisible()
+  await expect(page.getByRole("group", { name: "PHY 2048 class 14332" })).toBeVisible()
 
   await page.getByRole("button", { name: "Duplicate" }).click()
   await expect(page.getByLabel("Schedule name")).toHaveValue("Copy of My schedule")
@@ -82,7 +82,7 @@ test("switching schedules waits for unsaved changes", async ({ page }) => {
 
 test("the builder fits a phone screen", async ({ page }) => {
   await page.getByLabel("Term").selectOption("2268")
-  await expect(page.getByRole("group", { name: "COT 3100 section 1096" })).toBeVisible()
+  await expect(page.getByRole("group", { name: "COT 3100 class 11529" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
@@ -95,6 +95,7 @@ test("the registration check finds an overlap the student entered, and needs a s
   await expect(check.getByRole("heading", { name: "Never checked" })).toBeVisible()
 
   // Move COT 3100's Monday lecture onto PHY 2048's.
+  await page.getByRole("button", { name: "COT 3100 details" }).click()
   await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("09:35")
   await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:25")
   await expect(check.getByText("Save your changes first: the check uses the saved schedule.")).toBeVisible()
@@ -115,11 +116,12 @@ test("the plan's courses for the term are offered first, and one tap opens their
 
   await page.getByRole("button", { name: "New schedule" }).click()
   const fromPlan = page.getByRole("list", { name: "Courses your plan has in Spring 2027" })
-  await expect(fromPlan.getByRole("button", { name: /MAS 3114/ })).toBeVisible()
-  await fromPlan.getByRole("button", { name: /MAS 3114/ }).click()
-  await page.getByRole("list", { name: "MAS 3114 sections in Spring 2027" }).getByRole("button", { name: /^Add section/ }).first().click()
+  await expect(fromPlan.getByRole("button", { name: "Add MAS 3114" })).toBeVisible()
+  await fromPlan.getByRole("button", { name: "Add MAS 3114" }).click()
+  await page.getByRole("list", { name: "MAS 3114 sections in Spring 2027" }).getByRole("button", { name: /^Add class/ }).first().click()
   await page.getByRole("button", { name: "Back to results" }).click()
-  await expect(fromPlan.getByRole("button", { name: /MAS 3114 in this schedule/ })).toBeVisible()
+  await expect(fromPlan.getByText("in this schedule")).toBeVisible()
+  await expect(fromPlan.getByRole("button", { name: "Add MAS 3114" })).toHaveCount(0)
 })
 
 test("class periods fill in meeting times, and times can still be typed", async ({ page }) => {
@@ -127,7 +129,7 @@ test("class periods fill in meeting times, and times can still be typed", async 
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()
   await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
-  await page.getByRole("button", { name: /Add section 128O/ }).click()
+  await page.getByRole("button", { name: /Add class 12909/ }).click()
 
   const fill = page.getByRole("group", { name: "Add times by class period" })
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
@@ -146,4 +148,83 @@ test("class periods fill in meeting times, and times can still be typed", async 
   await page.locator("[id='sections.0.meetings.0.start']").fill("10:45")
   await page.getByRole("button", { name: "Save schedule" }).click()
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+})
+
+test("a class entered on the plan shows in the builder, and one tap adds it with its times", async ({ page }) => {
+  await page.goto("/plan?mock=off")
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Change MAS 3114" }).click()
+  await page.getByRole("menuitem", { name: "Class and times…" }).click()
+  const dialog = page.getByRole("dialog", { name: /MAS 3114/ })
+  await dialog.getByRole("button", { name: /^class / }).first().click()
+  await dialog.getByRole("button", { name: "Add meeting time for MAS 3114" }).click()
+  await dialog.locator("[id='class.meetings.0.day']").selectOption("MON")
+  await dialog.locator("[id='class.meetings.0.start']").fill("10:40")
+  await dialog.locator("[id='class.meetings.0.end']").fill("11:30")
+  await dialog.locator("[id='class.meetings.0.location']").fill("CSE E119")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText("10:40–11:30 AM")).toBeVisible()
+  await expect(page.getByText("CSE E119")).toBeVisible()
+
+  await page.getByRole("link", { name: "Schedule", exact: true }).filter({ visible: true }).first().click()
+  await page.getByRole("link", { name: "Build schedules" }).click()
+  await page.getByRole("button", { name: "New schedule" }).click()
+  const fromPlan = page.getByRole("list", { name: "Courses your plan has in Spring 2027" })
+  await expect(fromPlan.getByText("CSE E119")).toBeVisible()
+  await fromPlan.getByRole("button", { name: "Add MAS 3114" }).click()
+  await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
+  await expect(page.locator("[id='sections.0.meetings.0.location']")).toHaveValue("CSE E119")
+})
+
+test("an online class needs no times, and sits above the calendar", async ({ page }) => {
+  await page.getByRole("button", { name: "New schedule" }).click()
+  await page.getByLabel("Course code or title").fill("cop3503")
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("button", { name: /COP 3503C Programming Fundamentals 2/ }).click()
+  await page.getByRole("button", { name: /Add class 12938/ }).click()
+  await expect(page.getByRole("button", { name: "COP 3503C details" })).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByRole("list", { name: "Not on the calendar" }).getByRole("button", { name: /COP 3503C\s*Online/ })).toBeVisible()
+  await page.getByRole("button", { name: "COP 3503C details" }).click()
+  await expect(page.getByText("Online, no set times.")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Add times by class period" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+})
+
+test("a class folds away, and tapping it on the calendar shows its card", async ({ page }) => {
+  await page.getByLabel("Term").selectOption("2268")
+  const details = page.getByRole("button", { name: "COT 3100 details" })
+  await expect(details).toHaveAttribute("aria-expanded", "false")
+  await expect(page.locator("#sections\\.0\\.meetings\\.0\\.start")).toBeHidden()
+
+  await page.getByRole("button", { name: /^Open COT3100/ }).filter({ visible: true }).first().click()
+  const dialog = page.getByRole("dialog", { name: /COT 3100/ })
+  await expect(dialog.getByText("11529")).toBeVisible()
+  await dialog.getByRole("button", { name: "Edit" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(details).toHaveAttribute("aria-expanded", "true")
+  await expect(page.locator("#sections\\.0\\.meetings\\.0\\.start")).toBeVisible()
+})
+
+test("a room typed with the period goes on each day", async ({ page }) => {
+  await page.getByRole("button", { name: "New schedule" }).click()
+  await page.getByLabel("Course code or title").fill("cop3502")
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
+  await page.getByRole("button", { name: /Add class 12909/ }).click()
+  const fill = page.getByRole("group", { name: "Add times by class period" })
+  await fill.getByLabel("Monday").check()
+  await fill.getByLabel("Friday").check()
+  await fill.getByLabel("Period").selectOption("4")
+  await fill.getByLabel("Room").fill("CSE E119")
+  await fill.getByRole("button", { name: /Add meeting times/ }).click()
+  await expect(page.locator("[id='sections.0.meetings.0.location']")).toHaveValue("CSE E119")
+  await expect(page.locator("[id='sections.0.meetings.1.location']")).toHaveValue("CSE E119")
+})
+
+test("the week calendar opens a class's card", async ({ page }) => {
+  await page.goto("/schedule")
+  await page.getByRole("button", { name: /^Open (PHY|COT|PHI)/ }).filter({ visible: true }).first().click()
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).first()).toBeVisible()
 })

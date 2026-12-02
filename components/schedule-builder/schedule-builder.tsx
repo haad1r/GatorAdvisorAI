@@ -13,7 +13,7 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, PlanResponse, SavedSchedule, ScheduleList } from "@/lib/api/types"
+import type { ApiError, ClassDetail, PlanResponse, SavedSchedule, ScheduleList } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { MAX_SCHEDULES } from "@/lib/schedules"
@@ -30,7 +30,7 @@ export function ScheduleBuilder() {
   const plannedFor = React.useCallback(
     (termName: string): PlannedCourse[] =>
       plan.state.kind === "ok"
-        ? (plan.state.data.plan?.terms.find((t) => t.term === termName)?.courses ?? []).flatMap((c) => (c.courseCode ? [{ courseCode: c.courseCode, title: c.title }] : []))
+        ? (plan.state.data.plan?.terms.find((t) => t.term === termName)?.courses ?? []).flatMap((c) => (c.courseCode ? [{ courseCode: c.courseCode, title: c.title, credits: c.credits }] : []))
         : [],
     [plan.state]
   )
@@ -40,7 +40,7 @@ export function ScheduleBuilder() {
   return <Builder key={state.data.term.code} initial={state.data} planned={plannedFor(state.data.term.name)} onTerm={setTerm} onReload={retry} />
 }
 
-export type PlannedCourse = { courseCode: string; title: string | null }
+export type PlannedCourse = { courseCode: string; title: string | null; credits: number }
 
 function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList; planned: PlannedCourse[]; onTerm: (code: string) => void; onReload: () => void }) {
   const api = useApi()
@@ -53,6 +53,20 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
 
   const { term, schedules } = list
   const selected = schedules.find((s) => s.id === selectedId) ?? null
+
+  // What's been entered about this term's classes; saving a schedule updates it.
+  const [details, setDetails] = React.useState<ClassDetail[]>([])
+  const refreshDetails = React.useCallback(async () => {
+    const r = await api.getClassDetails(term.code)
+    if (r.ok) setDetails(r.data.details)
+  }, [api, term.code])
+  React.useEffect(() => {
+    let live = true
+    void api.getClassDetails(term.code).then((r) => live && r.ok && setDetails(r.data.details))
+    return () => {
+      live = false
+    }
+  }, [api, term.code])
 
   async function create(copyFrom?: SavedSchedule) {
     setBusy(true)
@@ -78,7 +92,13 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
     return null
   }
 
-  const saved = React.useCallback((s: SavedSchedule) => setList((l) => ({ ...l, schedules: l.schedules.map((x) => (x.id === s.id ? s : x)) })), [])
+  const saved = React.useCallback(
+    (s: SavedSchedule) => {
+      setList((l) => ({ ...l, schedules: l.schedules.map((x) => (x.id === s.id ? s : x)) }))
+      void refreshDetails()
+    },
+    [refreshDetails]
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -86,10 +106,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-prose">
             <h2 className="text-base font-semibold lg:text-lg">Build and compare schedules</h2>
-            <p className="text-sm text-muted-foreground">
-              Pick sections from UF&apos;s published schedule and enter their meeting times from ONE.UF (the public data has none). Your primary
-              schedule is the one on your week calendar. GatorAdvisor doesn&apos;t check for time conflicts, seats or registration problems yet.
-            </p>
+            <p className="text-sm text-muted-foreground">Times come from ONE.UF. Seats aren&apos;t checked.</p>
           </div>
           <Link href="/schedule" className={cn(buttonVariants({ variant: "outline" }), "h-10")}>
             <CalendarDaysIcon aria-hidden="true" />
@@ -117,7 +134,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
         </div>
         {error && <ErrorPanel {...toErrorPanel(error)} />}
         {schedules.length === 0 ? (
-          <EmptyState size="lg" title={`No schedules for ${term.name} yet`} description="Create one, then add classes. You can make several and compare them." />
+          <EmptyState size="lg" title={`No schedules for ${term.name} yet`} description="Create one, then add classes." />
         ) : (
           <ul className="flex flex-wrap gap-2" aria-label="Schedules">
             {schedules.map((s) => (
@@ -158,6 +175,8 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
           schedule={selected}
           term={term}
           planned={planned}
+          details={details}
+          onDetails={refreshDetails}
           busy={busy}
           onSaved={saved}
           onDirty={setDirty}

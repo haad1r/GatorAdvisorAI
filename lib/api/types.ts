@@ -199,6 +199,8 @@ export type PlanTab = {
   primary: boolean
   /** Names of the programs it adds on top of the major. */
   adds: string[]
+  /** The plan's degree total when it was last saved; null for plans saved before totals were kept. */
+  credits: number | null
 }
 
 /** One thing to check about a plan, with the engine's reason code so the page can group it. */
@@ -245,6 +247,8 @@ export type PlanCourse = {
   registered: boolean
   /** For credits to choose: the requirement they belong to, for "Choose a course". For a chosen course: the requirement it fills. */
   hoursFor: string | null
+  /** What the student entered about this class, in a term with a published schedule; null when nothing yet. */
+  details: ClassDetail | null
 }
 
 /** A term already taken or under way, from the student's record. */
@@ -301,7 +305,15 @@ export type PlanBreakdown = {
   removedElsewhere: string[]
 }
 
-export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }
+export type PlanTerm = {
+  term: string
+  credits: number
+  creditCap: number
+  summer: boolean
+  courses: PlanCourse[]
+  /** The schedule data's term code ("2271") when its sections are published, so class details can be entered. */
+  code: string | null
+}
 
 export type PlanView = {
   /** infeasible: no plan meets every requirement under these choices; see blockers. */
@@ -318,7 +330,8 @@ export type PlanView = {
   issues: { severity: "error" | "warning"; message: string; term: string | null }[]
   /** What no plan here covers, so it never looks more complete than it is. */
   notIncluded: string[]
-  credits: { planned: number; earned: number; inProgress: number }
+  /** uf: classes taken at UF, this term and planned; exam and transfer credit aren't in it. */
+  credits: { planned: number; earned: number; inProgress: number; uf: { taken: number; now: number; planned: number; total: number } }
   targetMode: "earliest" | "chosen"
   /** Most credits per fall or spring term the plan was built with. */
   load: number
@@ -653,6 +666,7 @@ export type ScheduleMeeting = {
   courseCode: string
   title: string
   section: string
+  classNumber?: string | null
   kind: MeetingKind
   /**
    * Local America/New_York wall-clock time ("HH:MM", 24h). null when the
@@ -667,6 +681,8 @@ export type ScheduleMeeting = {
 }
 
 export type WeekSchedule = {
+  /** UF term code ("2271"). */
+  termCode?: string
   term: string
   /** Monday of the week, "YYYY-MM-DD". */
   weekStart: string
@@ -709,6 +725,30 @@ export type SavedSection = {
   instructors: Instructor[]
   meetings: MeetingEntry[]
 }
+
+/**
+ * What the student entered about a class they're planning: the section they
+ * picked and its meeting times. Kept by term and course, not by schedule.
+ * Section, credits, delivery and instructors come from the published schedule.
+ */
+export type ClassDetail = {
+  /** "2271" */
+  term: string
+  /** "COP3503C" */
+  courseCode: string
+  /** null until a section is picked. */
+  classNumber: string | null
+  section: string | null
+  credits: { min: number; max: number } | null
+  delivery: Delivery | null
+  instructors: Instructor[]
+  meetings: MeetingEntry[]
+}
+
+/** PUT /api/class-details: replaces what's saved for that term and course. */
+export type ClassDetailSave = { term: string; courseCode: string; classNumber: string | null; meetings: MeetingEntry[] }
+
+export type ClassDetailList = { details: ClassDetail[] }
 
 export type SavedSchedule = {
   id: string

@@ -1,3 +1,4 @@
+import { detailsFromSchedule } from "@/lib/server/class-details"
 import { db } from "@/lib/server/db"
 import { fail, ok } from "@/lib/server/responses"
 import { readJson, requireUser } from "@/lib/server/route"
@@ -43,7 +44,9 @@ export async function PUT(request: Request, ctx: Context) {
     const term = await scheduleTerm(user.userId, id)
     const list = term ? await termList(user.userId, term) : null
     const schedule = list?.schedules.find((s) => s.id === id)
-    return schedule ? ok(schedule) : scheduleMissing()
+    if (!schedule) return scheduleMissing()
+    await detailsFromSchedule(user.userId, schedule.term, schedule.sections)
+    return ok(schedule)
   } catch {
     return fail("SERVER", "We couldn't save the schedule.")
   }

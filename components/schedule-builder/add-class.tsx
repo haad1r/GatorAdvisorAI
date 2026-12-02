@@ -2,14 +2,16 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ErrorPanel } from "@/components/feedback/error-panel"
-import { DELIVERY_LABEL } from "@/components/courses/labels"
 import { CourseSearchBox } from "@/components/courses/course-search-box"
-import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rating"
+import { SHOW_RMP } from "@/components/ratings/instructor-rating"
+import { ClassCard } from "@/components/classes/class-card"
+import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
+import { SectionPicker } from "@/components/classes/section-picker"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, CourseDetail, SavedSection, ScheduleTerm } from "@/lib/api/types"
+import type { ApiError, ClassDetail, CourseDetail, SavedSection, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import type { PlannedCourse } from "./schedule-builder"
@@ -19,15 +21,21 @@ export function AddClass({
   term,
   taken,
   planned = [],
+  details = [],
   inSchedule = [],
   onAdd,
+  onDetails,
 }: {
   term: ScheduleTerm
   taken: string[]
   planned?: PlannedCourse[]
+  /** What's been entered about this term's classes. */
+  details?: ClassDetail[]
   /** Course codes already in this schedule. */
   inSchedule?: string[]
   onAdd: (section: SavedSection) => void
+  /** A class's details were saved or cleared from its card. */
+  onDetails: () => void
 }) {
   const api = useApi()
   const [course, setCourse] = React.useState<CourseDetail | null>(null)
@@ -43,37 +51,88 @@ export function AddClass({
     else setError(r.error)
   }
 
-  const groups = course?.terms.find((t) => t.code === term.code)?.groups ?? []
+  const [editing, setEditing] = React.useState<PlannedCourse | null>(null)
+  const detailOf = (code: string) => details.find((d) => d.courseCode === code) ?? null
+  // The plan's classes, then any other class with something entered for this term.
+  const classes = [
+    ...planned,
+    ...details.filter((d) => !planned.some((p) => p.courseCode === d.courseCode)).map((d) => ({ courseCode: d.courseCode, title: null, credits: d.credits?.max ?? 0 })),
+  ]
+
+  /** A class whose section is already chosen goes straight in with its times; otherwise choose one first. */
+  function take(c: PlannedCourse) {
+    const detail = detailOf(c.courseCode)
+    if (!detail?.classNumber || !detail.section) return void open(c.courseCode.toLowerCase())
+    onAdd({
+      classNumber: detail.classNumber,
+      courseCode: c.courseCode,
+      section: detail.section,
+      title: c.title ?? c.courseCode,
+      credits: detail.credits,
+      delivery: detail.delivery,
+      instructors: detail.instructors,
+      meetings: detail.meetings,
+    })
+  }
 
   return (
     <section aria-labelledby="add-class-heading" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <h3 id="add-class-heading" className="text-base font-semibold">
         Add a class
       </h3>
-      {planned.length > 0 && !course && (
+      {classes.length > 0 && !course && (
         <div className="flex flex-col gap-2">
-          <p className="text-sm">
-            <span className="font-medium">From your plan for {term.name}</span>{" "}
+          <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <span className="font-medium">From your plan for {term.name}</span>
             <Link href="/plan" className="text-brand-orange-text underline-offset-4 hover:underline">
               Change your plan
             </Link>
           </p>
-          <ul className="flex flex-wrap gap-2" aria-label={`Courses your plan has in ${term.name}`}>
-            {planned.map((p) => {
-              const added = inSchedule.includes(p.courseCode.toUpperCase())
+          <ul className="grid gap-2 md:grid-cols-2" aria-label={`Courses your plan has in ${term.name}`}>
+            {classes.map((c) => {
+              const added = inSchedule.includes(c.courseCode.toUpperCase())
+              const code = formatCourseCode(c.courseCode)
               return (
-                <li key={p.courseCode}>
-                  <Button variant="outline" className="h-10" disabled={pending} onClick={() => open(p.courseCode.toLowerCase())}>
-                    {added && <CheckIcon aria-hidden="true" />}
-                    <span className="font-mono font-semibold">{formatCourseCode(p.courseCode)}</span>
-                    {added && <span className="text-muted-foreground">in this schedule</span>}
-                    {!added && p.title && <span className="sr-only"> {p.title}</span>}
-                  </Button>
+                <li key={c.courseCode}>
+                  <ClassCard
+                    courseCode={c.courseCode}
+                    title={c.title}
+                    credits={c.credits || null}
+                    detail={detailOf(c.courseCode)}
+                    onOpen={() => setEditing(c)}
+                    className="h-full"
+                    actions={
+                      added ? (
+                        <span className="flex h-10 items-center gap-1 text-sm text-muted-foreground">
+                          <CheckIcon aria-hidden="true" className="size-4" />
+                          <span className="sr-only">{code} </span>in this schedule
+                        </span>
+                      ) : (
+                        <Button variant="outline" className="h-10" disabled={pending} onClick={() => take(c)}>
+                          <PlusIcon aria-hidden="true" />
+                          Add<span className="sr-only"> {code}</span>
+                        </Button>
+                      )
+                    }
+                  />
                 </li>
               )
             })}
           </ul>
         </div>
+      )}
+      {editing && (
+        <ClassDetailsDialog
+          courseCode={editing.courseCode}
+          title={editing.title}
+          term={term}
+          detail={detailOf(editing.courseCode)}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            onDetails()
+          }}
+        />
       )}
       <CourseSearchBox id="add-class-query" hidden={!!course} disabled={pending} onPick={(c) => open(c.id)} />
       {error && <ErrorPanel {...toErrorPanel(error)} />}
@@ -89,63 +148,24 @@ export function AddClass({
                 Back to results
               </Button>
             </div>
-            {groups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Not in the published {term.name} schedule.</p>
-            ) : (
-              <>
-              {SHOW_RMP && (
-                <p className="text-sm text-muted-foreground">
-                  Best-rated first. Ratings come from RateMyProfessors and describe the professor, not this exact class.
-                </p>
-              )}
-              <ul className="flex flex-col gap-3" aria-label={`${course.code} sections in ${term.name}`}>
-                {groups.map((g, gi) => {
-                  return (
-                    <li key={gi} className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                      {g.instructors.length === 0 ? (
-                        <p className="text-sm font-medium">Instructor not announced yet</p>
-                      ) : (
-                        <div className="grid gap-3 text-sm sm:grid-cols-2">
-                          {g.instructors.map((t) => (
-                            <InstructorRating key={t.name} instructor={t} />
-                          ))}
-                        </div>
-                      )}
-                      <ul className="flex flex-wrap gap-2">
-                        {g.sections.map((s) => {
-                          const added = taken.includes(s.classNumber)
-                          return (
-                            <li key={s.classNumber}>
-                              <Button
-                                variant="outline"
-                                className="h-10"
-                                disabled={added}
-                                onClick={() =>
-                                  onAdd({
-                                    classNumber: s.classNumber,
-                                    courseCode: course.id.toUpperCase(),
-                                    section: s.section,
-                                    title: course.name,
-                                    credits: course.credits,
-                                    delivery: s.delivery,
-                                    instructors: g.instructors,
-                                    meetings: [],
-                                  })
-                                }
-                              >
-                                {added ? "Added: " : "Add "}section {s.section}
-                                <span className="text-muted-foreground"> · {DELIVERY_LABEL[s.delivery]}</span>
-                              </Button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </li>
-                  )
-                })}
-              </ul>
-              </>
-            )}
+            {SHOW_RMP && <p className="text-sm text-muted-foreground">Ratings are from RateMyProfessors, about the professor.</p>}
+            <SectionPicker
+              course={course}
+              term={term}
+              taken={taken}
+              onPick={(picked) =>
+                onAdd({
+                  classNumber: picked.classNumber,
+                  courseCode: course.id.toUpperCase(),
+                  section: picked.section,
+                  title: course.name,
+                  credits: course.credits,
+                  delivery: picked.delivery,
+                  instructors: picked.instructors,
+                  meetings: detailOf(course.id.toUpperCase())?.meetings ?? [],
+                })
+              }
+            />
           </div>
         )}
       </div>

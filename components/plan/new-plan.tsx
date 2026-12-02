@@ -142,7 +142,7 @@ function Form({ setup }: { setup: Setup }) {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
         <form id="new-plan" onSubmit={create} className="flex flex-col rounded-xl border border-border bg-card" noValidate>
-          <Section id="new-programs" title="Programs" note="Majors, minors and certificates. The first one leads the plan.">
+          <Section id="new-programs" title="Programs" note="The first one leads the plan.">
             {chosen.length === 0 ? (
               <p className="rounded-lg border border-dashed border-input px-4 py-3 text-sm text-muted-foreground">Add at least one program to build a plan.</p>
             ) : (
@@ -204,7 +204,7 @@ function Form({ setup }: { setup: Setup }) {
             )}
           </Section>
 
-          <Section id="new-pace" title="Pace" note="You can change all of these later from the plan.">
+          <Section id="new-pace" title="Pace">
             <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
               <div role="group" aria-labelledby="new-load-label" className="flex flex-col gap-1.5">
                 <span id="new-load-label" className="text-sm font-medium">
@@ -221,13 +221,11 @@ function Form({ setup }: { setup: Setup }) {
                     <PlusIcon aria-hidden="true" />
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">The most in a fall or spring term.</p>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium">Start</span>
                 <p className="flex min-h-10 items-center text-lg font-semibold">{start}</p>
-                <p className="text-xs text-muted-foreground">Your next term.</p>
               </div>
 
               <div className="flex flex-col gap-1.5 sm:col-span-2 sm:max-w-xs">
@@ -254,13 +252,13 @@ function Form({ setup }: { setup: Setup }) {
                   onToggle={(s, on) => setSummers((list) => (on ? [...list, s].sort((a, b) => termIndex(a) - termIndex(b)) : list.filter((x) => x !== s)))}
                 />
                 <p id="new-summers-note" className="text-xs text-muted-foreground">
-                  About 6 credits in each summer you pick.
+                  About 6 credits each.
                 </p>
               </div>
             </div>
           </Section>
 
-          <Section id="new-name" title="Name" note="Shown on the plan's tab.">
+          <Section id="new-name" title="Name">
             <div className="flex flex-col gap-1.5 sm:max-w-md">
               <Label htmlFor="new-plan-name" className="sr-only">
                 Plan name
@@ -306,14 +304,14 @@ function Form({ setup }: { setup: Setup }) {
   )
 }
 
-function Section({ id, title, note, children }: { id: string; title: string; note: string; children: React.ReactNode }) {
+function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-5 border-t border-border px-5 py-6 first:border-t-0 sm:px-7 sm:py-7">
       <div className="flex flex-col gap-0.5">
         <h2 id={id} className="text-base font-semibold">
           {title}
         </h2>
-        <p className="text-sm text-muted-foreground">{note}</p>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-4">{children}</div>
     </section>
@@ -457,7 +455,7 @@ function Summary({
             })}
           </div>
         )}
-        {total !== null && <p className="text-xs text-muted-foreground">About this many, from the catalog: a course two programs share counts once.</p>}
+        {total !== null && <p className="text-xs text-muted-foreground">Estimate. Shared courses count once.</p>}
         {chosen.length > 0 && (
           <ul className="flex flex-col gap-1.5 text-sm">
             {chosen.map((id, i) => (

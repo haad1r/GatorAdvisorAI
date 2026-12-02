@@ -5,6 +5,7 @@ import { CheckIcon, CloudAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { PlanRequest, PlanView } from "@/lib/api/types"
 import type { SaveStatus } from "@/components/plan/plan-view"
+import { UfCredits } from "@/components/plan/uf-credits"
 
 const SAVE_LABEL: Record<SaveStatus, { text: string; icon: typeof CheckIcon }> = {
   saving: { text: "Saving…", icon: LoaderCircleIcon },
@@ -103,13 +104,13 @@ export function PlanSummary({
           {summers.length > 0 && <>, plus {plural(summers.length, "light summer")}</>}.{" "}
           {plan.room > 0 ? (
             <>
-              You have room for <strong className="font-semibold text-foreground">{plan.room} more credits</strong> if you want electives or a minor.
+              Room for <strong className="font-semibold text-foreground">{plan.room} more credits</strong>.
             </>
           ) : (
-            <>Every term is full at {plan.load} credits.</>
+            <>Terms are full at {plan.load}.</>
           )}
-          {sooner && <> You could finish as early as {sooner} at this load.</>}
-          {doneEarly && <> At a full-time load your courses are done by {doneEarly}, so the terms after it are free.</>}
+          {sooner && <> Earliest: {sooner}.</>}
+          {doneEarly && <> Courses end in {doneEarly}.</>}
         </p>
       ) : (
         <div className="flex flex-col items-start gap-3">
@@ -139,6 +140,7 @@ export function PlanSummary({
           )}
         </div>
       )}
+      <UfCredits plan={plan} />
     </section>
   )
 }

@@ -114,7 +114,7 @@ export function RegistrationCheck({ scheduleId, dirty }: { scheduleId: string; d
                     <tr key={`${c.courseCode}-${c.classNumber}`} className="border-b border-border last:border-0">
                       <th scope="row" className="py-1.5 pr-3 font-medium">
                         {formatCourseCode(c.courseCode)}
-                        {c.section ? <span className="font-normal text-muted-foreground"> · section {c.section}</span> : null}
+                        {c.classNumber ? <span className="font-mono font-normal text-muted-foreground"> {c.classNumber}</span> : null}
                       </th>
                       <td className="py-1.5 pr-3">{c.eligibility ? ELIGIBILITY[c.eligibility] : "Not checked"}</td>
                       <td className="py-1.5 pr-3">{TIMES_KNOWN[c.times]}</td>

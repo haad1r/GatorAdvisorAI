@@ -5,6 +5,8 @@ import { studentRecord } from "@/lib/server/academic"
 import { dbError } from "@/lib/server/route"
 import { fail } from "@/lib/server/responses"
 import { parseTermName, toPlanView } from "@/lib/server/plan-view"
+import { listDetails } from "@/lib/server/class-details"
+import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
@@ -103,10 +105,29 @@ const leavesOf = (node: RequisiteNode | null | undefined): string[] =>
  * credits of foreign language exactly with FRE 1130). Regular options are ordered the way the planner would roughly
  * rank them: fewest prerequisites still to take, then most often offered.
  */
+/** A check nobody can verify ahead of time: permission, placement, "or equivalent", text the data can't read. */
+const GATE = 2
+
+/**
+ * What a prerequisite still asks of this student: "and" adds up, "or" takes the
+ * cheapest way, a course not yet held is 1, and a gate no plan can satisfy on
+ * its own is GATE. Standing, program, GPA and credit rules are met over time.
+ */
+function costOf(node: RequisiteNode | null | undefined, has: Set<string>): number {
+  if (!node) return 0
+  if (node.type === "and") return node.items.reduce((n, item) => n + costOf(item, has), 0)
+  if (node.type === "or") return Math.min(...node.items.map((item) => costOf(item, has)))
+  if (node.type === "course") return has.has(node.course_id) ? 0 : 1
+  if (node.type === "credits" || node.type === "standing" || node.type === "program" || node.type === "gpa") return 0
+  return GATE
+}
+
 export function regularFirst(record: AcademicRecord, catalog: Catalog, programIds: string[]): string[] {
   const has = held(record)
-  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id)
-  const missing = (id: string) => leavesOf(catalog.courses[id]?.prerequisite?.tree).filter((p) => !has.has(p)).length
+  // Never in a published schedule: a plan can't count on it, so it's a last resort like summer-only courses.
+  const neverOffered = (id: string) => !(catalog.schedule.offeredTerms[id]?.length)
+  const last = (id: string) => isArranged(catalog, id) || summerOnly(catalog, id) || neverOffered(id)
+  const missing = (id: string) => costOf(catalog.courses[id]?.prerequisite?.tree, has)
   const offered = (id: string) => catalog.schedule.offeredTerms[id]?.length ?? 0
   const out: string[] = []
   for (const pid of programIds)
@@ -209,15 +230,22 @@ function latePins(balancer: Balancer, shape: Shape, plan: Plan, catalog: Catalog
  * decide "the equivalent", so it may put the lab terms before its lecture. Pin
  * any course whose corequisite is planned later into that course's term.
  */
-function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog): Shape["locks"] {
+/**
+ * A course planned before its corequisite (a lab before its lecture): pin it
+ * to the lecture's term, or with `earlier`, pin the lecture back to its term.
+ */
+function corequisitePins(shape: Shape, plan: Plan, catalog: Catalog, earlier = false): Shape["locks"] {
   const mine = new Set(shape.locks.map((l) => toCourseId(l.course)))
   const where = new Map(plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId, t.term] as const] : []))))
   const pins: Shape["locks"] = []
   for (const [id, term] of where) {
-    if (mine.has(id)) continue
+    // A lab the student pinned stays put; only its lecture can move back to it.
+    if (mine.has(id) && !earlier) continue
     const partners = leavesOf(catalog.courses[id]?.corequisite?.tree).filter((p) => where.has(p))
-    const latest = partners.map((p) => where.get(p)!).sort(compareTerms).at(-1)
-    if (latest && compareTerms(latest, term) > 0) pins.push({ course: id, term: latest })
+    const late = partners.filter((p) => compareTerms(where.get(p)!, term) > 0)
+    if (!late.length) continue
+    if (earlier) pins.push(...late.filter((p) => !mine.has(p)).map((p) => ({ course: p, term })))
+    else pins.push({ course: id, term: late.map((p) => where.get(p)!).sort(compareTerms).at(-1)! })
   }
   return pins
 }
@@ -295,18 +323,34 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
     shape = { ...shape, covered: [...(shape.covered ?? []), ...held.map((h) => ({ group: h.group, credits: h.credits }))] }
     result = balancer.plan(shape, mode, target, { smooth })
   }
-  const together = corequisitePins(shape, result.plan, catalog)
-  if (together.length) {
-    const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...together] }, "chosen", result.plan.targetTerm, { smooth })
-    if (kept.plan.status === "feasible") {
-      shape = { ...shape, locks: [...shape.locks, ...together] }
-      result = { ...kept, earliest: result.earliest, suggestions: null }
-    }
+  // Keep each lab with its lecture: move the lab later, or failing that, the lecture earlier.
+  let together: Shape["locks"] = []
+  for (const pins of [corequisitePins(shape, result.plan, catalog), corequisitePins(shape, result.plan, catalog, true)]) {
+    if (!pins.length) continue
+    const kept = balancer.plan({ ...shape, locks: [...shape.locks, ...pins] }, "chosen", result.plan.targetTerm, { smooth })
+    if (kept.plan.status !== "feasible") continue
+    together = pins
+    shape = { ...shape, locks: [...shape.locks, ...pins] }
+    result = { ...kept, earliest: result.earliest, suggestions: null }
+    break
   }
-  const pins = [...together, ...latePins(balancer, shape, result.plan, catalog)]
+  let pins = [...together, ...latePins(balancer, shape, result.plan, catalog)]
   if (pins.length > together.length) {
-    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...pins.slice(together.length)] }, "chosen", result.plan.targetTerm, { smooth })
-    if (pinned.plan.status === "feasible") result = { ...pinned, earliest: result.earliest, suggestions: null }
+    const lateLocks = pins.slice(together.length)
+    const pinned = balancer.plan({ ...shape, locks: [...shape.locks, ...lateLocks] }, "chosen", result.plan.targetTerm, { smooth })
+    if (pinned.plan.status === "feasible") {
+      result = { ...pinned, earliest: result.earliest, suggestions: null }
+      // Pinning the senior project can split a lab from its lecture again; join them once more.
+      const after = { ...shape, locks: [...shape.locks, ...lateLocks] }
+      for (const extra of [corequisitePins(after, result.plan, catalog), corequisitePins(after, result.plan, catalog, true)]) {
+        if (!extra.length) continue
+        const kept = balancer.plan({ ...after, locks: [...after.locks, ...extra] }, "chosen", result.plan.targetTerm, { smooth })
+        if (kept.plan.status !== "feasible") continue
+        result = { ...kept, earliest: result.earliest, suggestions: null }
+        pins = [...pins, ...extra]
+        break
+      }
+    }
   }
   return { result, shared, held, pinned: new Set(pins.map((p) => toCourseId(p.course))), registered: new Set(registered.map((l) => l.course)) }
 }
@@ -493,6 +537,7 @@ type SavedRow = {
   avoid: string[]
   program_ids: string[] | null
   summer_terms: string[] | null
+  total_credits?: number | null
   record_version: number
   version: number
   updated_at: string
@@ -502,7 +547,8 @@ type CourseRow = { id: string; term: string; course_code: string; locked: boolea
 const FILLS = "fills:"
 export const MAX_PLANS = 5
 const LEGACY_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
-const PLAN_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+const SETUP_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+const PLAN_COLUMNS = SETUP_COLUMNS.replace("record_version", "total_credits, record_version")
 /** Postgres "undefined_column": the database hasn't had migration 20261202090000_plan_programs_summers.sql yet. */
 const NO_COLUMN = "42703"
 
@@ -510,7 +556,8 @@ const NO_COLUMN = "42703"
 async function savedPlan(userId: string, planId?: string) {
   const read = (columns: string) => db().from("plans").select(columns).eq("user_id", userId).order("created_at", { ascending: true })
   let all = await read(PLAN_COLUMNS)
-  // Deploying before the migration must not take every plan read down: read the columns that exist. Saving a plan that sets its own programs or summers still needs the migration.
+  // Deploying before a migration must not take every plan read down: read the columns that exist.
+  if (all.error?.code === NO_COLUMN && all.error.message.includes("total_credits")) all = await read(SETUP_COLUMNS)
   if (all.error?.code === NO_COLUMN) all = await read(LEGACY_COLUMNS)
   if (all.error) return { error: all.error }
   const rows = (all.data ?? []) as unknown as SavedRow[]
@@ -529,6 +576,7 @@ function tabsOf(rows: SavedRow[]): PlanResponse["plans"] {
     name: r.name,
     primary: r.is_primary,
     adds: (r.program_ids?.slice(1) ?? r.extra_programs ?? []).map((id) => catalog.programs[id]?.name.split(" — ")[0] ?? id),
+    credits: r.total_credits ?? null,
   }))
 }
 
@@ -541,6 +589,23 @@ async function expectedGraduation(userId: string, record: AcademicRecord) {
   const first = termName(nextRegularTerm(record.currentTerm))
   const wanted = (data as { expected_graduation?: string } | null)?.expected_graduation
   return wanted && termIndex(wanted) >= termIndex(first) ? wanted : first
+}
+
+/**
+ * Gives terms with a published schedule their term code, and each planned class
+ * there what the student entered about it. The plan still loads if this can't.
+ */
+async function attachClassDetails(userId: string, view: PlanView) {
+  try {
+    const [open, details] = await Promise.all([openTerms(), listDetails(userId)])
+    for (const term of view.terms) {
+      term.code = open.find((o) => o.name === term.term)?.code ?? null
+      if (!term.code) continue
+      for (const course of term.courses) course.details = details.find((d) => d.term === term.code && d.courseCode === course.courseCode) ?? null
+    }
+  } catch {
+    // Class details are extra; the plan itself is already built.
+  }
 }
 
 export async function planResponse(userId: string, planId?: string): Promise<{ data: PlanResponse } | { response: Response }> {
@@ -590,6 +655,13 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
   const stale =
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
+  await attachClassDetails(userId, built.view)
+  // Keep the tab's total in step with what the plan shows now.
+  const total = built.view.credits.uf.total
+  if (row.total_credits !== undefined && row.total_credits !== total) {
+    const kept = await db().from("plans").update({ total_credits: total }).eq("user_id", userId).eq("id", row.id)
+    if (!kept.error) row.total_credits = total
+  }
   return {
     data: { plans: tabsOf(read.rows), saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions },
   }
@@ -666,17 +738,26 @@ export async function savePlan(
     extra_programs: request.programIds ? [] : (request.programs ?? []),
     program_ids: request.programIds ?? null,
     summer_terms: request.summerTerms ?? null,
+    total_credits: built.view.credits.uf.total,
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.
   const first = read.rows.length === 0
-  const claimed = target
-    ? await db().from("plans").update({ ...values, version: version + 1 }).eq("user_id", userId).eq("id", target.row.id).eq("version", version).select("id").maybeSingle()
-    : await db()
-        .from("plans")
-        .insert({ ...values, user_id: userId, is_primary: first, ...(create && { name: create.name }) })
-        .select("id")
-        .single()
+  const claim = (fields: Partial<typeof values>) =>
+    target
+      ? db().from("plans").update({ ...fields, version: version + 1 }).eq("user_id", userId).eq("id", target.row.id).eq("version", version).select("id").maybeSingle()
+      : db()
+          .from("plans")
+          .insert({ ...fields, user_id: userId, is_primary: first, ...(create && { name: create.name }) })
+          .select("id")
+          .single()
+  let claimed = await claim(values)
+  // A database without the total column yet (20261202120000) still saves the plan.
+  if (claimed.error?.code === NO_COLUMN || claimed.error?.code === "PGRST204") {
+    const rest: Partial<typeof values> = { ...values }
+    delete rest.total_credits
+    claimed = await claim(rest)
+  }
   if (claimed.error) return dbError(claimed.error, "We couldn't save your plan.")
   if (!claimed.data) return STALE()
   const savedId = (claimed.data as { id: string }).id

@@ -46,7 +46,16 @@ insert into survey_submissions (user_id, survey_version, interest_list_version, 
 insert into recommendation_events (user_id, course_code, event, scoring_version) values ('user_A', 'COP3530', 'liked', 'scoring_v1');
 insert into plans (id, user_id, program_id, catalog_year, target_graduation, record_version) values
   ('00000000-0000-0000-0000-0000000000f1', 'user_A', 'uglas-csc_bs', '2025-2026', 'Spring 2029', 1);
+insert into class_details (user_id, term, course_code, class_number, meetings) values
+  ('user_A', '2271', 'COP3503C', '11529', '[{"kind":"lecture","day":"MON"}]');
 \echo seeded
+
+select pg_temp.must_fail('the same class twice in a term',
+  $$insert into class_details (user_id, term, course_code) values ('user_A', '2271', 'COP3503C')$$);
+select pg_temp.must_fail('class details with a bad term',
+  $$insert into class_details (user_id, term, course_code) values ('user_A', 'Spring 2027', 'COT3100')$$);
+select pg_temp.must_fail('more than 8 meetings on a class',
+  $$insert into class_details (user_id, term, course_code, meetings) values ('user_A', '2271', 'COT3100', '[1,2,3,4,5,6,7,8,9]')$$);
 
 -- Ownership: B can't hang rows off A's schedule / conversation / plan.
 select pg_temp.must_fail('B adds a section to A''s schedule',
@@ -123,12 +132,13 @@ begin
        + (select count(*) from schedule_sections where user_id='user_A') + (select count(*) from schedule_meetings where user_id='user_A')
        + (select count(*) from plans where user_id='user_A') + (select count(*) from chat_conversations where user_id='user_A')
        + (select count(*) from chat_messages where user_id='user_A') + (select count(*) from recommendation_events where user_id='user_A')
+       + (select count(*) from class_details where user_id='user_A')
     into leftover;
   if leftover <> 0 then raise exception 'FAIL % rows survived deleting user_A', leftover; end if;
   select count(*) into b_rows from schedules where user_id = 'user_B';
   if b_rows <> 1 then raise exception 'FAIL user_B lost data'; end if;
   if not exists (select 1 from account_deletions where user_id = 'user_A') then raise exception 'FAIL deletion log was removed'; end if;
-  raise notice 'PASS  deleting a profile cascades to all 12 private tables, keeps user_B, keeps the deletion log';
+  raise notice 'PASS  deleting a profile cascades to all 13 private tables, keeps user_B, keeps the deletion log';
 end $$;
 
 -- A queued job can't recreate data for a deleted student.

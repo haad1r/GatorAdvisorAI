@@ -108,3 +108,18 @@ describe("addPeriodMeetings", () => {
     }
   })
 })
+
+describe("a room with the period", () => {
+  const fill = { table: "fall-spring" as const, kind: "lecture" as const, days: ["MON" as const, "WED" as const], from: "4", location: " CSE E119 " }
+
+  it("goes on every meeting it adds", () => {
+    const r = addPeriodMeetings([], fill)
+    expect(r.ok && r.meetings.map((m) => `${m.day} ${m.location}`)).toEqual(["MON CSE E119", "WED CSE E119"])
+  })
+
+  it("fills in the room of a time already listed, without adding it twice", () => {
+    const first = addPeriodMeetings([], { ...fill, location: "" })
+    const r = first.ok ? addPeriodMeetings(first.meetings, fill) : first
+    expect(r.ok && r.meetings.map((m) => m.location)).toEqual(["CSE E119", "CSE E119"])
+  })
+})

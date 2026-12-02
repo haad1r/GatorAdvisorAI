@@ -1,4 +1,7 @@
 import type {
+  ClassDetail,
+  ClassDetailSave,
+  PlanView,
   AdvisorMeta,
   ApiError,
   ApiResult,
@@ -39,6 +42,7 @@ import { minorsFixture, mockEstimate, mockMoveOptions, mockPlan, mockWhatIf, pla
 import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, sectionInstructors } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
+import { classesFromSchedule, clearClass, listClasses, saveClass, type ClassStore } from "./class-details"
 
 type MockPlan = { id: string; name: string; primary: boolean; version: number; request: PlanRequest }
 
@@ -51,6 +55,8 @@ type Store = {
   conversations: (Conversation & { messages: ChatMessage[] })[]
   /** Seeded on first use (the fixture loads lazily). */
   schedules: SavedSchedule[] | null
+  /** What's been entered about planned classes. */
+  classes: ClassStore
 }
 
 let store: Store = freshStore()
@@ -64,6 +70,7 @@ function freshStore(): Store {
     dismissed: new Set<string>(),
     conversations: [],
     schedules: null,
+    classes: new Map<string, ClassDetail>(),
   })
 }
 
@@ -101,12 +108,21 @@ const mainPlan = () => store.plans.find((p) => p.primary) ?? store.plans.at(-1)
 let planCounter = 0
 const mockPlanId = () => `00000000-0000-4000-8000-${String(++planCounter).padStart(12, "0")}`
 
+/** As the real plan response: each planned class in a term with a schedule carries what was entered about it. */
+function withClasses(view: PlanView): PlanView {
+  for (const t of view.terms) if (t.code) for (const c of t.courses) c.details = store.classes.get(`${t.code}|${c.courseCode}`) ?? null
+  return view
+}
+
 function mockPlanResponse(id: string | null) {
   const plan = (id && store.plans.find((p) => p.id === id)) || mainPlan()
   return {
-    plans: store.plans.map((p) => ({ id: p.id, name: p.name, primary: p.primary, adds: mockPlan(p.request).adds.map((a) => a.name) })),
+    plans: store.plans.map((p) => {
+      const view = mockPlan(p.request)
+      return { id: p.id, name: p.name, primary: p.primary, adds: view.adds.map((a) => a.name), credits: view.credits.uf.total }
+    }),
     saved: plan ? { id: plan.id, name: plan.name, version: plan.version, savedAt: "2026-11-29T12:00:00Z", request: plan.request, stale: false } : null,
-    plan: plan ? mockPlan(plan.request) : null,
+    plan: plan ? withClasses(mockPlan(plan.request)) : null,
     defaults: planDefaults,
     termOptions: planTermOptions,
   }
@@ -126,6 +142,11 @@ function savePlanMock(id: string | undefined, version: number, request: PlanRequ
   return { id: created.id }
 }
 
+const mockTermCode = (week: string) => {
+  const [year, month] = week.split("-").map(Number)
+  return `2${String(year % 100).padStart(2, "0")}${month <= 4 ? 1 : month <= 7 ? 5 : 8}`
+}
+
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
@@ -139,12 +160,19 @@ export const routes: Record<string, Handler> = {
     const meetings = await Promise.all(
       base.map(async (m) => ({ ...m, instructors: await sectionInstructors(m.courseCode.toLowerCase(), "2268", m.section) }))
     )
-    return ok({ term: termFor(week), weekStart: week, meetings })
+    return ok({ termCode: mockTermCode(week), term: termFor(week), weekStart: week, meetings })
   },
 
   "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),
   "POST /api/schedules": async (body) => mockCreate(await schedules(), body as ScheduleCreate),
-  "PUT /api/schedules/:id": async (body, query) => mockSave(await schedules(), query.get("id") ?? "", body as ScheduleSave),
+  "PUT /api/schedules/:id": async (body, query) => {
+    const saved = await mockSave(await schedules(), query.get("id") ?? "", body as ScheduleSave)
+    if (saved.ok) classesFromSchedule(store.classes, saved.data)
+    return saved
+  },
+  "GET /api/class-details": (_body, query) => ok({ details: listClasses(store.classes, query.get("term")) }),
+  "PUT /api/class-details": (body) => saveClass(store.classes, body as ClassDetailSave),
+  "DELETE /api/class-details": (_body, query) => ok({ details: clearClass(store.classes, query.get("term") ?? "", query.get("courseCode") ?? "") }),
   "DELETE /api/schedules/:id": async (_body, query) => mockDelete(await schedules(), query.get("id") ?? ""),
   "POST /api/schedules/:id/primary": async (_body, query) => mockMakePrimary(await schedules(), query.get("id") ?? ""),
   "POST /api/schedules/:id/check": async (_body, query) => mockCheck(await schedules(), query.get("id") ?? ""),
@@ -192,6 +220,7 @@ export const routes: Record<string, Handler> = {
       dismissed: new Set(),
       conversations: [],
       schedules: [],
+      classes: new Map(),
     }
     return ok(null)
   },

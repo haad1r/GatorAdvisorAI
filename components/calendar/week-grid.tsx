@@ -1,7 +1,7 @@
 import { cn } from "cn"
 import type { ScheduleMeeting } from "@/lib/api/types"
 import { type CalendarDay, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
-import { CalendarEvent } from "./calendar-event"
+import { CalendarEvent, OpenClass } from "./calendar-event"
 import { NowLine } from "./now-line"
 
 /* Below this the grid scrolls inside itself instead of squashing meetings. 72px/hour gives a
@@ -20,11 +20,13 @@ export function WeekGrid({
   meetings,
   today,
   className,
+  onSelect,
 }: {
   days: CalendarDay[]
   meetings: ScheduleMeeting[]
   today: string
   className?: string
+  onSelect?: (m: ScheduleMeeting) => void
 }) {
   const timed = meetings.filter((m) => m.time && days.some((d) => d.weekday === m.time!.day))
   const startHour = Math.min(8, ...timed.map((m) => Math.floor(toMinutes(m.time!.start) / 60)))
@@ -57,7 +59,7 @@ export function WeekGrid({
       >
         <div aria-hidden="true" className="sticky top-0 z-10 border-b border-border bg-card" />
         {days.map((day) => {
-          const isToday = day.date === today
+          const isToday = !!today && day.date === today
           return (
             <div
               key={day.weekday}
@@ -85,7 +87,7 @@ export function WeekGrid({
         {days.map((day) => {
           const dayMeetings = meetingsOn(day.weekday, meetings)
           const { lane, count } = layoutLanes(dayMeetings)
-          const isToday = day.date === today
+          const isToday = !!today && day.date === today
           return (
             <section
               key={day.weekday}
@@ -112,6 +114,7 @@ export function WeekGrid({
                       }}
                     >
                       <CalendarEvent meeting={m} compact fixedHeight className="h-full text-[15px] leading-tight" />
+                      {onSelect && <OpenClass meeting={m} onSelect={onSelect} />}
                     </li>
                   )
                 })}

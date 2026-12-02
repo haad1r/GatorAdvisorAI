@@ -40,7 +40,7 @@ export function PlanSettings({
         Plan settings
       </h2>
       <div className="grid gap-x-10 gap-y-5 sm:grid-cols-[auto_auto_minmax(0,1fr)] sm:items-start">
-        <div role="group" aria-labelledby="plan-load-label" aria-describedby="plan-load-note" className="flex flex-col gap-1.5">
+        <div role="group" aria-labelledby="plan-load-label" className="flex flex-col gap-1.5">
           <span id="plan-load-label" className="text-sm font-medium">
             Credits per term
           </span>
@@ -55,9 +55,6 @@ export function PlanSettings({
               <PlusIcon aria-hidden="true" />
             </Button>
           </div>
-          <p id="plan-load-note" className="max-w-56 text-xs text-muted-foreground">
-            The most in a fall or spring term. Terms are kept even below it.
-          </p>
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -75,7 +72,7 @@ export function PlanSettings({
             }}
           />
           <p id="plan-summer-note" className="max-w-64 text-xs text-muted-foreground">
-            About 6 credits in each summer you pick, filled after fall and spring.
+            About 6 credits each.
           </p>
         </div>
 

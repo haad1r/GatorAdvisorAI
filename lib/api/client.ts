@@ -1,4 +1,7 @@
 import type {
+  ClassDetail,
+  ClassDetailList,
+  ClassDetailSave,
   AdvisorReply,
   ApiRequest,
   ApiResult,
@@ -143,6 +146,11 @@ export function createApiClient(transport: Transport) {
     deleteSchedule: (id: string) => call<ScheduleList>({ method: "DELETE", path: `/api/schedules/${encodeURIComponent(id)}` }),
     /** The schedule engine's registration check of the saved version. Saves nothing. */
     checkSchedule: (id: string) => call<ScheduleCheck>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/check` }),
+    /** What the student entered about planned classes, for one term or all. */
+    getClassDetails: (term?: string) => call<ClassDetailList>({ method: "GET", path: `/api/class-details${toQuery({ term })}` }),
+    saveClassDetail: (detail: ClassDetailSave) => call<ClassDetail>({ method: "PUT", path: "/api/class-details", body: detail }),
+    clearClassDetail: (term: string, courseCode: string) =>
+      call<ClassDetailList>({ method: "DELETE", path: `/api/class-details${toQuery({ term, courseCode })}` }),
     makePrimarySchedule: (id: string) =>
       call<ScheduleList>({ method: "POST", path: `/api/schedules/${encodeURIComponent(id)}/primary` }),
   }

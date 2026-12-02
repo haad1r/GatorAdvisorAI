@@ -1,8 +1,8 @@
 import type { FieldErrors } from "@/lib/forms"
-import type { MeetingEntry, SavedSchedule, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
+import type { ClassDetailSave, MeetingEntry, SavedSchedule, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
 import type { BlockedTime as EngineBlocked, Meeting, Section } from "@/lib/engines/schedule/schemas"
 import { parseCourseId, type Term } from "@/lib/engines/schemas/common"
-import { toMinutes } from "@/lib/schedule"
+import { isOnline, toMinutes } from "@/lib/schedule"
 
 /*
  * The schedule builder's rules, checked the same way by the page, the mock
@@ -51,6 +51,39 @@ function timeErrors(start: string | null, end: string | null, add: (field: strin
   if (start && end && TIME.test(start) && TIME.test(end) && toMinutes(end) <= toMinutes(start)) add("end", "End after the start time.")
 }
 
+/** The rules for one class's meetings, shared by schedules and class details. `key` is "sections.0.meetings". */
+function meetingErrors(meetings: MeetingEntry[], key: string, add: (key: string, msg: string) => void) {
+  if (meetings.length > MAX_MEETINGS) add(key, `Keep it to ${MAX_MEETINGS} meetings per class.`)
+  meetings.forEach((m, j) => {
+    const addM = (f: string, msg: string) => add(`${key}.${j}.${f}`, msg)
+    if (!KINDS.includes(m?.kind)) return addM("kind", "Choose lecture, lab, discussion or exam.")
+    timeErrors(m.start, m.end, addM)
+    if (m.kind === "exam") {
+      if (!m.examDate) addM("examDate", "Enter the exam date.")
+      else if (!validDate(m.examDate)) addM("examDate", "Use a date like 2027-02-17.")
+      if (m.day) addM("day", "An exam's day comes from its date.")
+    } else {
+      if (m.examDate) addM("examDate", "Only exams have a date.")
+      if (m.day && !DAYS.includes(m.day)) addM("day", "Choose a day.")
+      if (m.start && !m.day) addM("day", "Choose the day it meets.")
+      if (m.day && !m.start) addM("start", "Enter the times, or leave the day empty if it's to be announced.")
+    }
+    if (m.location && m.location.length > MAX_LOCATION) addM("location", `Keep the location to ${MAX_LOCATION} characters.`)
+    if (typeof m.online !== "boolean") addM("online", "Say whether it's online.")
+  })
+}
+
+export function validateClassDetail(d: Partial<ClassDetailSave> | null | undefined): FieldErrors {
+  const errors: FieldErrors = {}
+  const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
+  if (typeof d?.term !== "string" || !/^\d{4}$/.test(d.term)) add("term", "Choose a term.")
+  if (typeof d?.courseCode !== "string" || !/^[A-Z]{3}\d{4}[A-Z]?$/.test(d.courseCode)) add("courseCode", "Send a course code.")
+  if (d?.classNumber !== null && (typeof d?.classNumber !== "string" || !CLASS_NUMBER.test(d.classNumber))) add("classNumber", "Choose a section from the schedule.")
+  if (!Array.isArray(d?.meetings)) add("meetings", "Send the meetings as a list.")
+  else meetingErrors(d.meetings, "meetings", add)
+  return errors
+}
+
 export function validateScheduleSave(s: ScheduleSave): FieldErrors {
   const errors: FieldErrors = {}
   const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
@@ -71,25 +104,7 @@ export function validateScheduleSave(s: ScheduleSave): FieldErrors {
     else if (seen.has(section.classNumber)) add(`${k}.classNumber`, "This section is already in the schedule.")
     else seen.add(section.classNumber)
     if (!Array.isArray(section?.meetings)) return add(`${k}.meetings`, "Send the meetings as a list.")
-    if (section.meetings.length > MAX_MEETINGS) add(`${k}.meetings`, `Keep it to ${MAX_MEETINGS} meetings per class.`)
-    section.meetings.forEach((m, j) => {
-      const mk = (f: string) => `${k}.meetings.${j}.${f}`
-      const addM = (f: string, msg: string) => add(mk(f), msg)
-      if (!KINDS.includes(m?.kind)) return addM("kind", "Choose lecture, lab, discussion or exam.")
-      timeErrors(m.start, m.end, addM)
-      if (m.kind === "exam") {
-        if (!m.examDate) addM("examDate", "Enter the exam date.")
-        else if (!validDate(m.examDate)) addM("examDate", "Use a date like 2027-02-17.")
-        if (m.day) addM("day", "An exam's day comes from its date.")
-      } else {
-        if (m.examDate) addM("examDate", "Only exams have a date.")
-        if (m.day && !DAYS.includes(m.day)) addM("day", "Choose a day.")
-        if (m.start && !m.day) addM("day", "Choose the day it meets.")
-        if (m.day && !m.start) addM("start", "Enter the times, or leave the day empty if it's to be announced.")
-      }
-      if (m.location && m.location.length > MAX_LOCATION) addM("location", `Keep the location to ${MAX_LOCATION} characters.`)
-      if (typeof m.online !== "boolean") addM("online", "Say whether it's online.")
-    })
+    meetingErrors(section.meetings, `${k}.meetings`, add)
   })
 
   s.blocks.forEach((b, i) => {
@@ -116,21 +131,23 @@ export function toSave(s: SavedSchedule): ScheduleSave {
 
 /** A schedule's weekly meetings in the calendar's shape, for previews. Exams are left out. */
 export function weeklyMeetings(s: Pick<SavedSchedule, "sections">): ScheduleMeeting[] {
-  return s.sections.flatMap((section) =>
-    section.meetings
-      .filter((m) => m.kind !== "exam")
-      .map((m, i) => ({
+  return s.sections.flatMap((section) => {
+    const weekly = section.meetings.filter((m) => m.kind !== "exam")
+    // A class with no weekly times is still listed: online, or to be announced.
+    const listed = weekly.length ? weekly : [{ ...emptyMeeting(), online: isOnline(section.delivery) }]
+    return listed.map((m, i) => ({
         id: `${section.classNumber}-${i}`,
         courseCode: section.courseCode,
         title: section.title,
         section: section.section,
+        classNumber: section.classNumber,
         kind: m.kind,
         time: m.day && m.start && m.end ? { day: m.day, start: m.start, end: m.end } : null,
         location: m.location,
         online: m.online,
         instructors: section.instructors,
-      }))
-  )
+    }))
+  })
 }
 
 export type ScheduleFacts = {

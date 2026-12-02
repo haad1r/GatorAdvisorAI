@@ -13,6 +13,7 @@ import { LoadingBlock } from "@/components/feedback/loading-block"
 import { PlanSettings } from "@/components/plan/plan-settings"
 import { PlanSummary } from "@/components/plan/plan-summary"
 import { PlanYears, type CourseActions } from "@/components/plan/plan-years"
+import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
 import { PlanChecks } from "@/components/plan/plan-checks"
 import { PlanBreakdownView } from "@/components/plan/plan-breakdown"
 import { AddCourseDialog, CourseDetailsDialog, MoveDialog, SwapDialog } from "@/components/plan/plan-dialogs"
@@ -62,6 +63,7 @@ export type SaveStatus = "saving" | "saved" | "failed"
 type View = "schedule" | "breakdown"
 
 type Dialog =
+  | { kind: "class"; course: PlanCourse; term: { code: string; name: string } }
   | { kind: "add"; term: string; forHours?: { group: string; name: string } }
   | { kind: "move" | "swap" | "details"; course: PlanCourse; term: string }
   | null
@@ -172,6 +174,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onMove: (course, term) => setDialog({ kind: "move", course, term }),
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
+    onClass: (course, term) => setDialog({ kind: "class", course, term: { code: term.code!, name: term.term } }),
     onUnpin: (code) => change({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, `The planner will place ${formatCourseCode(code)}.`),
     onRemove: (course, term) => {
       const code = course.courseCode!
@@ -345,6 +348,21 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
             )
             if (dialog.course.registered)
               setRegistration(`${formatCourseCode(code)} replaces ${formatCourseCode(old)} in this plan. You're still registered for ${formatCourseCode(old)} in ${dialog.term}: change that in ONE.UF.`)
+          }}
+        />
+      )}
+      {dialog?.kind === "class" && (
+        <ClassDetailsDialog
+          courseCode={dialog.course.courseCode!}
+          title={dialog.course.title}
+          term={dialog.term}
+          detail={dialog.course.details}
+          onClose={() => setDialog(null)}
+          onSaved={(detail) => {
+            const code = dialog.course.courseCode!
+            setDialog(null)
+            setPlan((now) => now && { ...now, terms: now.terms.map((t) => (t.code === dialog.term.code ? { ...t, courses: t.courses.map((c) => (c.courseCode === code ? { ...c, details: detail } : c)) } : t)) })
+            setAnnounce(detail ? `${formatCourseCode(code)} saved.` : `${formatCourseCode(code)} cleared.`)
           }}
         />
       )}

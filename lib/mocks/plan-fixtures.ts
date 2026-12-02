@@ -14,7 +14,7 @@ import type {
   WhatIfRequest,
   WhatIfView,
 } from "@/lib/api/types"
-import { regularTerms, termIndex } from "@/lib/plan"
+import { regularTerms, termIndex, ufCredits } from "@/lib/plan"
 import { programsFixture } from "./fixtures"
 import { trackingFixture } from "./audit-fixtures"
 
@@ -277,6 +277,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         requirement: chosenFor.has(c.code) ? "Interdisciplinary electives" : c.fills || (pinned ? "Your pick" : null),
         registered,
         hoursFor: chosenFor.get(c.code) ?? null,
+        details: null,
       }
     })
     const hours = hoursIn.get(t)
@@ -284,9 +285,10 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       list.push({
         courseCode: null, label: HOURS.label, title: null, credits: hours, why: "placeholder", fills: ["Interdisciplinary electives"], locked: false,
         offering: "confirmed", deadline: null, notes: ["The catalog describes these in words; pick courses with your advisor."], unlocks: 0, options: [], takeWith: [], removable: false,
-        blockedBy: [], requirement: "Interdisciplinary electives", registered: false, hoursFor: HOURS.group,
+        blockedBy: [], requirement: "Interdisciplinary electives", registered: false, hoursFor: HOURS.group, details: null,
       })
-    return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list }
+    // Spring 2027 is the term with a published schedule, where class details can be entered.
+    return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list, code: t === "Spring 2027" ? "2271" : null }
   })
   return { terms, unplaced: courses.filter((c) => !placed.has(c.code)), hoursLeft, conflicts, missed }
 }
@@ -399,7 +401,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
       "UF residency and upper-division credit minimums.",
       "Class times, seats, holds and permissions. A course in the plan isn't a registration guarantee.",
     ],
-    credits: { planned: sum(a.terms), earned: 31, inProgress: 13 },
+    credits: { planned: sum(a.terms), earned: 31, inProgress: 13, uf: ufCredits(HISTORY, sum(a.terms)) },
     targetMode: request.targetMode ?? "chosen",
     load: request.creditCap,
     earliestTerm: soonest,

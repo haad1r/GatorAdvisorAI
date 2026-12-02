@@ -1,0 +1,102 @@
+import "server-only"
+import { db } from "@/lib/server/db"
+import { ratingsFor } from "@/lib/server/courses"
+import { fail } from "@/lib/server/responses"
+import { dbError } from "@/lib/server/route"
+import { openTerms } from "@/lib/server/schedules"
+import { toCourseId } from "@/lib/engines/schemas/common"
+import type { ClassDetail, ClassDetailSave, Delivery, MeetingEntry, SavedSection } from "@/lib/api/types"
+
+/* What a student entered about a class they're planning, kept by term and course. */
+
+type Row = { term: string; course_code: string; class_number: string | null; meetings: MeetingEntry[] }
+type CatalogSection = {
+  term: string
+  class_number: string
+  course_id: string
+  section: string
+  credits_min: number | string | null
+  credits_max: number | string | null
+  delivery: string | null
+  instructors: string[]
+}
+
+const DELIVERY: Delivery[] = ["PC", "HB", "PD", "AD"]
+const SECTION_COLUMNS = "term, class_number, course_id, section, credits_min, credits_max, delivery, instructors"
+
+/** The published sections for these class numbers, in the given terms. */
+async function sectionsFor(rows: { term: string; class_number: string | null }[]) {
+  const numbers = [...new Set(rows.flatMap((r) => (r.class_number ? [r.class_number] : [])))]
+  if (!numbers.length) return new Map<string, CatalogSection>()
+  const found = await db()
+    .schema("catalog")
+    .from("sections")
+    .select(SECTION_COLUMNS)
+    .in("term", [...new Set(rows.map((r) => r.term))])
+    .in("class_number", numbers)
+  if (found.error) throw found.error
+  return new Map((found.data as CatalogSection[]).map((s) => [`${s.term}|${s.class_number}`, s]))
+}
+
+async function toDetails(rows: Row[]): Promise<ClassDetail[]> {
+  const sections = await sectionsFor(rows)
+  const ratings = await ratingsFor([...new Set([...sections.values()].flatMap((s) => s.instructors))])
+  return rows.map((r) => {
+    const s = r.class_number ? sections.get(`${r.term}|${r.class_number}`) : undefined
+    return {
+      term: r.term,
+      courseCode: r.course_code,
+      // A section that has left the published schedule reads as not picked.
+      classNumber: s ? r.class_number : null,
+      section: s?.section ?? null,
+      credits: s?.credits_min != null ? { min: Number(s.credits_min), max: Number(s.credits_max ?? s.credits_min) } : null,
+      delivery: DELIVERY.includes(s?.delivery as Delivery) ? (s!.delivery as Delivery) : null,
+      instructors: (s?.instructors ?? []).map((name) => ({ name, rating: ratings.get(name) ?? null })),
+      meetings: r.meetings,
+    }
+  })
+}
+
+export async function listDetails(userId: string, term?: string): Promise<ClassDetail[]> {
+  const query = db().from("class_details").select("term, course_code, class_number, meetings").eq("user_id", userId)
+  const read = await (term ? query.eq("term", term) : query).order("course_code")
+  if (read.error) throw read.error
+  return toDetails(read.data as Row[])
+}
+
+/** Saves one class's pick and times, or the reason it can't be. */
+export async function saveDetail(userId: string, save: ClassDetailSave): Promise<ClassDetail | Response> {
+  if (!(await openTerms()).some((t) => t.code === save.term)) return fail("VALIDATION_ERROR", "That term isn't open.", { term: ["That term isn't open."] })
+  if (save.classNumber) {
+    const section = (await sectionsFor([{ term: save.term, class_number: save.classNumber }])).get(`${save.term}|${save.classNumber}`)
+    if (section?.course_id !== toCourseId(save.courseCode))
+      return fail("VALIDATION_ERROR", "That section isn't one of this course's.", { classNumber: ["Choose a section from the schedule."] })
+  }
+  const row: Row = { term: save.term, course_code: save.courseCode, class_number: save.classNumber, meetings: save.meetings }
+  const written = await db()
+    .from("class_details")
+    .upsert({ user_id: userId, ...row }, { onConflict: "user_id,term,course_code" })
+  if (written.error) return dbError(written.error, "We couldn't save that class.")
+  return (await toDetails([row]))[0]
+}
+
+export async function clearDetail(userId: string, term: string, courseCode: string): Promise<Response | null> {
+  const removed = await db().from("class_details").delete().eq("user_id", userId).eq("term", term).eq("course_code", courseCode)
+  return removed.error ? dbError(removed.error, "We couldn't clear that class.") : null
+}
+
+/**
+ * Keeps class details in step with a saved schedule, so times entered in the
+ * builder show everywhere. A failure here never fails the schedule save.
+ */
+export async function detailsFromSchedule(userId: string, term: string, sections: SavedSection[]): Promise<void> {
+  const rows = sections
+    .filter((s) => s.classNumber)
+    .map((s) => ({ user_id: userId, term, course_code: s.courseCode, class_number: s.classNumber, meetings: s.meetings }))
+  if (!rows.length) return
+  try {
+    await db().from("class_details").upsert(rows, { onConflict: "user_id,term,course_code" })
+  } catch {
+    // The schedule is saved; the next save syncs again.
+  }
+}
