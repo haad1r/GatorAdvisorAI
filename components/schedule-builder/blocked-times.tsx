@@ -19,7 +19,7 @@ export function BlockedTimes({ blocks, form, onChange }: { blocks: BlockedTime[]
         <h3 id="blocked-heading" className="text-base font-semibold">
           Blocked times
         </h3>
-        <p className="text-sm text-muted-foreground">Work, practice or anything else you keep free. They&apos;re saved with this schedule.</p>
+        <p className="text-sm text-muted-foreground">Work, practice, anything you keep free.</p>
       </div>
       {blocks.length > 0 && (
         <ul className="flex flex-col gap-3">

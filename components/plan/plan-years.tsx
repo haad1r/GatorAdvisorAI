@@ -59,8 +59,7 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
     <div className="flex flex-col gap-6">
       {plan.earlier && (
         <p className="text-sm text-muted-foreground">
-          Transfer, dual enrollment and exam credit (AP, IB, AICE, CLEP): {plan.earlier.credits} credits from {plan.earlier.courses}{" "}
-          {plan.earlier.courses === 1 ? "course" : "courses"}. UF lists it under your first term, but it isn&apos;t counted in that term here.
+          {plan.earlier.credits} transfer and exam credits from {plan.earlier.courses} {plan.earlier.courses === 1 ? "course" : "courses"}.
         </p>
       )}
       <ol className="flex flex-col gap-10">

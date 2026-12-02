@@ -45,7 +45,7 @@ export function PlanBreakdownView({ breakdown, onPutBack }: { breakdown: PlanBre
             <h2 id="plan-gened" className="text-lg font-semibold">
               Gen Ed
             </h2>
-            <p className="max-w-prose text-sm text-muted-foreground">UF&apos;s general education, for every major. Each area shows the most any of your programs asks for.</p>
+            <p className="max-w-prose text-sm text-muted-foreground">The most any of your programs asks for.</p>
           </div>
           <ul className="flex flex-col border-t border-border">
             {breakdown.genEd.map((r) => (
@@ -64,7 +64,7 @@ export function PlanBreakdownView({ breakdown, onPutBack }: { breakdown: PlanBre
           <h2 id="plan-removed-other" className="text-base font-semibold">
             Also removed
           </h2>
-          <p className="text-sm text-muted-foreground">These don&apos;t fill a requirement, but later courses may need them first.</p>
+          <p className="text-sm text-muted-foreground">Later courses may need these.</p>
           <ul className="flex flex-wrap gap-2">
             {breakdown.removedElsewhere.map((code) => (
               <li key={code}>

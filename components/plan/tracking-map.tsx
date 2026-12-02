@@ -36,9 +36,6 @@ export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][
         <h2 id={headingId} className="text-lg font-semibold">
           Critical Tracking
         </h2>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          What {tracking.programName} checks each semester to keep you in the major, and where your plan takes each one.
-        </p>
       </div>
 
       {/* Wide screens: one row of stops, details for the chosen semester below. */}

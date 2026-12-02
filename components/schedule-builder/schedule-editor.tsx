@@ -244,7 +244,7 @@ export function ScheduleEditor({
             Your week
           </h3>
           <p className="text-sm text-muted-foreground">
-            The times you entered, including unsaved changes. Overlaps aren&apos;t checked, and this isn&apos;t a registration check.
+            Overlaps aren&apos;t checked here.
           </p>
         </div>
         {meetings.some((m) => m.time) ? (

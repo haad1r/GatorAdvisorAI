@@ -106,10 +106,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-prose">
             <h2 className="text-base font-semibold lg:text-lg">Build and compare schedules</h2>
-            <p className="text-sm text-muted-foreground">
-              Pick sections from UF&apos;s published schedule and enter their meeting times from ONE.UF (the public data has none). Your primary
-              schedule is the one on your week calendar. GatorAdvisor doesn&apos;t check for time conflicts, seats or registration problems yet.
-            </p>
+            <p className="text-sm text-muted-foreground">Times come from ONE.UF. Seats aren&apos;t checked.</p>
           </div>
           <Link href="/schedule" className={cn(buttonVariants({ variant: "outline" }), "h-10")}>
             <CalendarDaysIcon aria-hidden="true" />
@@ -137,7 +134,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
         </div>
         {error && <ErrorPanel {...toErrorPanel(error)} />}
         {schedules.length === 0 ? (
-          <EmptyState size="lg" title={`No schedules for ${term.name} yet`} description="Create one, then add classes. You can make several and compare them." />
+          <EmptyState size="lg" title={`No schedules for ${term.name} yet`} description="Create one, then add classes." />
         ) : (
           <ul className="flex flex-wrap gap-2" aria-label="Schedules">
             {schedules.map((s) => (
