@@ -152,6 +152,21 @@ Still required before a model can be promoted: real feedback, the recorded gate
 PASS, matching-policy evaluation, model review and Alan/Sid approval. The switch
 remains off and the registry empty.
 
+### Open explanation-coverage decision before first promotion
+
+Alan approved the serving/replay/output contract in #89 and raised a non-blocking
+follow-up: agree a maximum share of courses showing only course facts. No numeric
+limit is agreed or enforced yet. `candidate_reasons_match_inputs` currently checks
+alignment by construction; it is not a coverage limit.
+
+The report already provides the numerator (`courses_shown_with_course_facts`)
+and denominator (`safety.explanation_alignment.candidate.courses`). Alan, Sid and
+the model reviewer should agree the maximum, evaluation population and acceptance
+check before the first promotion. Keep that decision separate from the approved
+per-course implementation. The synthetic 214/519 share (about 41%) verifies
+mechanics and must not be used as evidence that a particular limit is acceptable.
+The model remains off; the registry remains empty.
+
 ## First promotion (separate approval, not performed here)
 
 After the real-data gate, compatible artifact, required metrics, reason checks,

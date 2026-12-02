@@ -1419,4 +1419,28 @@ Response:
 
 `GET /api/recommendations` additionally returns `versions.model` (served artifact or null), `versions.experiment` (`{id, cohort: "model" | "holdback"}` or null), `versions.modelFallback` (reason or null), and optional opaque `provenance`. A model is off until a separately approved registry promotion. Baseline and fallback keep their baseline scores; learned scores are logistic outputs, not calibrated confidence. Baseline score components are absent on learned results.
 
+Each result may also have `reasonSource`. Consumers must preserve its meaning:
+
+| `reasonSource` | Meaning and display |
+| --- | --- |
+| `"model"` | `reasons` are server-rendered model ranking reasons, each supported by a true engine/survey fact and a positive model contribution. |
+| `"course_facts"` | `reasons` are checked engine facts. Label them **Course facts**, and explain that they do not explain the model rank. They describe the eligibility check (including current-course conditions), requirement contribution only when confirmed, and any arranged-course notice. |
+| Missing | Baseline or older response; retain the existing baseline reason display. |
+
+Per-course explanation fallback keeps the model's scores, order, `versions.model`
+and cohort. It does not blend in baseline scores or set `versions.modelFallback`.
+For example, a learned result can include:
+
+```json
+{
+  "reasonSource": "course_facts",
+  "reasons": ["Prerequisite check depends on passing your current courses"]
+}
+```
+
+The advisor uses the same distinction. No event schema changes are needed;
+learned-served lists remain excluded from baseline-only training even when all
+courses show course facts. `components` and `diversityPenalty` remain absent on
+learned results, including course-fact rows.
+
 The existing event helper carries `provenance`, `modelVersion`, `experiment`, and `modelFallback` on every batch. Keep these from the original displayed list, including on later feedback/retry, not from current settings. Contexts/positions/courses are authenticated by the receipt. Invalid, altered, cross-owner, expired or missing-required provenance returns 400 before writes. With a signing key configured, old unsigned lists need refresh. The server persists original record/model/cohort values and a verification flag; null model alone cannot identify trusted baseline data. Deploy the additive migration before this event code. See `docs/ml/model-serving.md` for exact columns, rollout, export integration and promotion.

@@ -29,8 +29,8 @@ This read-only advisor tool does not log impressions for recommendations quoted 
 
 ## Remaining acceptance
 
-- Alan reviews input/scoring semantics and this consumer mapping; Shaun reviews academic flags/repeatability.
+- Alan confirmed this consumer mapping, including `reasonSource`, in his APPROVED review of #89. The review was AI-assisted at Alan's request and approved by Alan, not a human line-by-line review. Shaun's academic flag/repeatability review remains open.
 - The signed-in development journey with Gemini disabled is recorded in #81. Deployed-domain and real-Gemini acceptance remain open; this checkout has no local live configuration.
 - An elective-slot request variant is not added here; the shared endpoint remains discovery for its target term.
 - The model lifecycle agreement is merged in #76. Artifact validation, serving controls, holdback, signed version/cohort propagation and the additive migration are implemented in this PR. The migration/catalog rollout is recorded in #80; writer/export interoperability is merged in #86. Deployed acceptance, real-data evaluation and promotion remain pending; see `docs/ml/model-serving.md`. No learned model has been promoted by this change.
-- #79 is merged. Alan/Shaun consumer-contract approval remains separate from implementation.
+- #79 is merged; Alan's consumer-contract approval is recorded in #89. Shaun's academic review remains separate from implementation.
