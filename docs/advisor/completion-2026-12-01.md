@@ -1,6 +1,6 @@
 # Reconciliation and verification — December 1, 2026
 
-Historical verification snapshot before publication/serving integration. See `docs/ml/model-serving.md` and the PR description for current implementation and step 3 handoff.
+Historical verification snapshot taken before publication, kept as written. It is **not** the current state. Since then #79 (model serving, off by default) and #81 merged, migration `20261201150000` was applied and the catalog reloaded (2026-12-01, #80), and the unit tests no longer need the extended timeouts described below. See `docs/ml/model-serving.md`, `docs/qa/test-plan.md` and #80 for the current state.
 
 Base: `4302aa2e71c3c993f96bb02705c81fb72418a3be` (main, merge #77). Rechecked GitHub after implementation; main was unchanged. Work is in `completion-2026-12-01`, preserving all older dirty checkouts. Nothing was committed, pushed, posted or promoted. No live database writes, account creation or paid model calls occurred.
 

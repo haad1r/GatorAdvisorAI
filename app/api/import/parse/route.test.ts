@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { syntheticPdf } from "@/lib/server/__tests__/pdf-fixture"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
@@ -11,6 +12,9 @@ vi.mock("@/lib/server/db", () => ({
 }))
 
 const { POST } = await import("./route")
+
+// The first parse also loads the PDF reader, the other slow cold start.
+warmEngine(() => upload(audit))
 
 /** A one-page PDF printing each line, built by hand so no real document is needed. */
 const pdf = (lines: string[]) => syntheticPdf([lines])

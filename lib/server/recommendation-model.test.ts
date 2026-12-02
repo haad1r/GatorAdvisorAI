@@ -128,9 +128,16 @@ describe("bounded deployment artifact loader", () => {
       fs.writeFileSync(file, Buffer.from([0xc3, 0x28]))
       expect(() => readModelArtifact(artifact.model_version, root)).toThrow()
       fs.unlinkSync(file)
-      fs.symlinkSync(path.join(root, "missing-private-target"), file)
-      expect(() => readModelArtifact(artifact.model_version, root)).toThrow()
-      fs.unlinkSync(file)
+      // Windows refuses symlinks without Developer Mode or an elevated shell (EPERM); skip just this step there. Linux CI runs it.
+      let linked = true
+      try { fs.symlinkSync(path.join(root, "missing-private-target"), file) } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EPERM") throw e
+        linked = false
+      }
+      if (linked) {
+        expect(() => readModelArtifact(artifact.model_version, root)).toThrow()
+        fs.unlinkSync(file)
+      }
       fs.mkdirSync(file)
       expect(() => readModelArtifact(artifact.model_version, root)).toThrow("Artifact must be a regular file")
     } finally { fs.rmSync(root, { recursive: true, force: true }) }

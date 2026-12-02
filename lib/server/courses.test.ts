@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const database = vi.hoisted(() => ({ respond: (() => ({ data: [] })) as (q: Query) => Result, queries: [] as Query[] }))
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
 const { getCourse, searchCourses, openTerms } = await import("./courses")
+
+warmEngine()
 
 const section = (course_id: string, term: string, section: string, instructors: string[], extra: object = {}) => ({
   course_id, term, section, class_number: `${section}0`, delivery: "PC", instructors, credits_min: 3, credits_max: 3, dept_name: "Computer and Information Science and Engineering", ...extra,

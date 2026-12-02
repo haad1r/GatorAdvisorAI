@@ -6,6 +6,8 @@ import { parseCsv } from "../catalog/csv";
 
 const DATA_DIR = join(__dirname, "..", "..", "..", "data");
 const catalog = loadCatalog(DATA_DIR);
+// These tests load the whole catalog again (1 to 2 s each alone, several times that under a busy full run).
+const SEVERAL_LOADS = 30_000;
 
 describe("parseCsv", () => {
   it("handles quotes, escaped quotes, embedded newlines and CRLF", () => {
@@ -35,7 +37,7 @@ describe("loadCatalog", () => {
     const again = loadCatalog(DATA_DIR);
     expect(again.dataVersion).toBe(catalog.dataVersion);
     expect(JSON.stringify(again)).toBe(JSON.stringify(catalog));
-  });
+  }, SEVERAL_LOADS);
 
   it("refuses a duplicate row instead of overwriting the first", () => {
     const files = Object.fromEntries(
@@ -44,7 +46,7 @@ describe("loadCatalog", () => {
     const lines = files["programs/programs.csv"].split("\n");
     files["programs/programs.csv"] = [...lines.slice(0, 2), lines[1], ...lines.slice(2)].join("\n");
     expect(() => buildCatalog(files)).toThrow(/duplicate program/);
-  });
+  }, SEVERAL_LOADS);
 
   it("changes dataVersion when any input changes", () => {
     const files = Object.fromEntries(
@@ -52,7 +54,7 @@ describe("loadCatalog", () => {
     ) as Record<CatalogFile, string>;
     files["exam_credit/awards.csv"] = files["exam_credit/awards.csv"].replace("Calculus AB", "Calculus  AB");
     expect(buildCatalog(files).dataVersion).not.toBe(catalog.dataVersion);
-  });
+  }, SEVERAL_LOADS);
 
   it("keeps a program's groups, milestones and source together", () => {
     const gly = catalog.programs["uglas-gly_umn"];
