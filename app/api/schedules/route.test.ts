@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
@@ -180,5 +180,12 @@ describe("/api/schedules/:id", () => {
     const r = await primary.POST(json("POST"), ctx())
     expect(r.status).toBe(200)
     expect(database.queries.find((q) => q.rpc)!.rpc).toEqual({ name: "set_primary_schedule", args: { p_user_id: "user_a", p_schedule_id: ID } })
+  })
+
+  it("keeps class details in step with the saved schedule", async () => {
+    const res = await one.PUT(json("PUT", { version: 2, name: "Plan A", sections: [{ classNumber: "12909", meetings: [] }], blocks: [] }), ctx())
+    expect(res.status).toBe(200)
+    const write = database.queries.find((q) => q.table === "class_details")!
+    expect(argsOf(write, "upsert")![0]).toEqual([expect.objectContaining({ user_id: "user_a", term: "2271", course_code: "COP3502C", class_number: "12909" })])
   })
 })

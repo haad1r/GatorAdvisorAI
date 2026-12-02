@@ -5,6 +5,8 @@ import { studentRecord } from "@/lib/server/academic"
 import { dbError } from "@/lib/server/route"
 import { fail } from "@/lib/server/responses"
 import { parseTermName, toPlanView } from "@/lib/server/plan-view"
+import { listDetails } from "@/lib/server/class-details"
+import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
@@ -535,6 +537,7 @@ type SavedRow = {
   avoid: string[]
   program_ids: string[] | null
   summer_terms: string[] | null
+  total_credits?: number | null
   record_version: number
   version: number
   updated_at: string
@@ -544,7 +547,8 @@ type CourseRow = { id: string; term: string; course_code: string; locked: boolea
 const FILLS = "fills:"
 export const MAX_PLANS = 5
 const LEGACY_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
-const PLAN_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+const SETUP_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+const PLAN_COLUMNS = SETUP_COLUMNS.replace("record_version", "total_credits, record_version")
 /** Postgres "undefined_column": the database hasn't had migration 20261202090000_plan_programs_summers.sql yet. */
 const NO_COLUMN = "42703"
 
@@ -552,7 +556,8 @@ const NO_COLUMN = "42703"
 async function savedPlan(userId: string, planId?: string) {
   const read = (columns: string) => db().from("plans").select(columns).eq("user_id", userId).order("created_at", { ascending: true })
   let all = await read(PLAN_COLUMNS)
-  // Deploying before the migration must not take every plan read down: read the columns that exist. Saving a plan that sets its own programs or summers still needs the migration.
+  // Deploying before a migration must not take every plan read down: read the columns that exist.
+  if (all.error?.code === NO_COLUMN && all.error.message.includes("total_credits")) all = await read(SETUP_COLUMNS)
   if (all.error?.code === NO_COLUMN) all = await read(LEGACY_COLUMNS)
   if (all.error) return { error: all.error }
   const rows = (all.data ?? []) as unknown as SavedRow[]
@@ -571,6 +576,7 @@ function tabsOf(rows: SavedRow[]): PlanResponse["plans"] {
     name: r.name,
     primary: r.is_primary,
     adds: (r.program_ids?.slice(1) ?? r.extra_programs ?? []).map((id) => catalog.programs[id]?.name.split(" — ")[0] ?? id),
+    credits: r.total_credits ?? null,
   }))
 }
 
@@ -583,6 +589,23 @@ async function expectedGraduation(userId: string, record: AcademicRecord) {
   const first = termName(nextRegularTerm(record.currentTerm))
   const wanted = (data as { expected_graduation?: string } | null)?.expected_graduation
   return wanted && termIndex(wanted) >= termIndex(first) ? wanted : first
+}
+
+/**
+ * Gives terms with a published schedule their term code, and each planned class
+ * there what the student entered about it. The plan still loads if this can't.
+ */
+async function attachClassDetails(userId: string, view: PlanView) {
+  try {
+    const [open, details] = await Promise.all([openTerms(), listDetails(userId)])
+    for (const term of view.terms) {
+      term.code = open.find((o) => o.name === term.term)?.code ?? null
+      if (!term.code) continue
+      for (const course of term.courses) course.details = details.find((d) => d.term === term.code && d.courseCode === course.courseCode) ?? null
+    }
+  } catch {
+    // Class details are extra; the plan itself is already built.
+  }
 }
 
 export async function planResponse(userId: string, planId?: string): Promise<{ data: PlanResponse } | { response: Response }> {
@@ -632,6 +655,7 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
   const stale =
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
+  await attachClassDetails(userId, built.view)
   return {
     data: { plans: tabsOf(read.rows), saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions },
   }
@@ -708,17 +732,26 @@ export async function savePlan(
     extra_programs: request.programIds ? [] : (request.programs ?? []),
     program_ids: request.programIds ?? null,
     summer_terms: request.summerTerms ?? null,
+    total_credits: built.view.credits.total,
     record_version: Number(student.record.recordVersion),
   }
   // Claiming the next version first means two saves can't both write.
   const first = read.rows.length === 0
-  const claimed = target
-    ? await db().from("plans").update({ ...values, version: version + 1 }).eq("user_id", userId).eq("id", target.row.id).eq("version", version).select("id").maybeSingle()
-    : await db()
-        .from("plans")
-        .insert({ ...values, user_id: userId, is_primary: first, ...(create && { name: create.name }) })
-        .select("id")
-        .single()
+  const claim = (fields: Partial<typeof values>) =>
+    target
+      ? db().from("plans").update({ ...fields, version: version + 1 }).eq("user_id", userId).eq("id", target.row.id).eq("version", version).select("id").maybeSingle()
+      : db()
+          .from("plans")
+          .insert({ ...fields, user_id: userId, is_primary: first, ...(create && { name: create.name }) })
+          .select("id")
+          .single()
+  let claimed = await claim(values)
+  // A database without the total column yet (20261202120000) still saves the plan.
+  if (claimed.error?.code === NO_COLUMN || claimed.error?.code === "PGRST204") {
+    const rest: Partial<typeof values> = { ...values }
+    delete rest.total_credits
+    claimed = await claim(rest)
+  }
   if (claimed.error) return dbError(claimed.error, "We couldn't save your plan.")
   if (!claimed.data) return STALE()
   const savedId = (claimed.data as { id: string }).id
