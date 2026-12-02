@@ -745,6 +745,17 @@ Response:
 }
 ```
 
+### Class details
+
+What the student entered about a class they're planning, kept by term and course (not by schedule): the section picked and its meeting times. `ClassDetail` is `{ term: "2271", courseCode: "COP3503C", classNumber, section, credits, delivery, instructors (with ratings), meetings: MeetingEntry[] }`; section, instructors and ratings are looked up from the published schedule on read.
+
+- `GET /api/class-details?term=` returns `{ details }`.
+- `PUT /api/class-details` `{ term, courseCode, classNumber | null, meetings }` saves one class (same meeting rules as schedules; the class number must be a section of that course in an open term). Never touches a schedule.
+- `DELETE /api/class-details?term=&courseCode=` clears it and returns the term's remaining details.
+- Saving a schedule (`PUT /api/schedules/:id`) writes its sections' class numbers and meetings back, so the most recent edit wins.
+
+In plan responses, each `PlanTerm` has `code` (the schedule term code, or null when no schedule is published) and each course in such a term has `details`. `PlanView.credits.total` is earned + in progress + planned; each `PlanTab.credits` is the total at its last save (null before totals were kept).
+
 ### POST /api/plan/generate
 
 A plan for these choices, not saved.
