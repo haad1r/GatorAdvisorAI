@@ -112,6 +112,17 @@ class ReportToArtifactTests(unittest.TestCase):
                 ma.artifact_from_report(self.report, "0" * 64, {**self.inputs, name: value},
                                         snapshot_at="2026-01-30T00:00:00Z", created_at="2026-01-30T01:00:00Z")
 
+    def test_promotion_writer_rejects_historical_replay_or_unverified_training(self):
+        for key, value in (("fallback", "whole_list"), ("exposures", "baseline_including_unverified")):
+            report = copy.deepcopy(self.report)
+            if key == "fallback":
+                report["configuration"]["reasons"][key] = value
+            else:
+                report["configuration"][key] = value
+            with self.assertRaises(ValueError):
+                ma.artifact_from_report(report, "0" * 64, self.inputs,
+                                        snapshot_at="2026-01-30T00:00:00Z", created_at="2026-01-30T01:00:00Z")
+
     def test_command_line_refuses_synthetic_reports_and_the_promotion_folder(self):
         inputs = self.out / "inputs.json"
         inputs.write_text(json.dumps(self.inputs), encoding="utf-8")

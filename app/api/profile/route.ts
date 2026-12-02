@@ -1,6 +1,6 @@
 import { currentUser } from "@clerk/nextjs/server"
 import { db } from "@/lib/server/db"
-import { fail, ok } from "@/lib/server/responses"
+import { fail, guarded, ok } from "@/lib/server/responses"
 import { requireUser } from "@/lib/server/route"
 import { hasErrors } from "@/lib/forms"
 import { profileErrors } from "@/lib/programs"
@@ -49,8 +49,10 @@ function text(value: unknown) {
 export async function GET() {
   const session = await requireUser()
   if ("response" in session) return session.response
-  const { userId } = session
+  return guarded(() => load(session.userId), "We couldn't load your profile.")
+}
 
+async function load(userId: string) {
   const { data, error } = await db()
     .from("profiles")
     .select(COLUMNS)
@@ -66,8 +68,10 @@ export async function GET() {
 export async function PUT(request: Request) {
   const session = await requireUser()
   if ("response" in session) return session.response
-  const { userId } = session
+  return guarded(() => save(request, session.userId), "We couldn't save your profile.")
+}
 
+async function save(request: Request, userId: string) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== "object") return fail("VALIDATION_ERROR", "Send the profile as JSON.")
 

@@ -1,5 +1,5 @@
 {
-  "config_version": "eval_config_v3",
+  "config_version": "eval_config_v4",
   "k": [
     5,
     10
@@ -36,7 +36,7 @@
       "fills_requirement": 0.1,
       "level_match": 0.1
     },
-    "fallback": "whole_list"
+    "fallback": "per_course"
   },
   "kept_failure_examples_min_students": 5,
   "weekly": {

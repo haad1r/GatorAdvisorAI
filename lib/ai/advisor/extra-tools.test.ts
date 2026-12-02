@@ -61,6 +61,16 @@ describe("additional advisor tools", () => {
     expect(text).not.toContain("private-survey-marker")
   })
 
+  it("labels course facts separately from model ranking reasons", async () => {
+    const list = recommendationsFixture(new Set())
+    list.versions.model = "model_logistic_20270301_e95d7e59be88"
+    list.results[0].reasonSource = "course_facts"
+    list.results[0].reasons = ["Prerequisite check passed"]
+    service.recommendations.mockResolvedValue({ data: list })
+    const text = (await extraTool("owner", { name: "get_recommendations" })).facts.map((f) => f.text).join("\n")
+    expect(text).toContain("Course facts (do not explain the model rank): Prerequisite check passed")
+  })
+
   it("reports an empty result honestly and limits long recommendation lists", async () => {
     const list = recommendationsFixture(new Set())
     list.results = []

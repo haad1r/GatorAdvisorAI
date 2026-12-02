@@ -483,8 +483,10 @@ export type Recommendation = {
     /** The open or undecided requirements that list the course. */
     requirements: { programName: string; name: string; major: boolean; status: "open" | "undecided" }[]
   }
-  /** From the scorer: each maps to an input that moved this course's score. */
+  /** Scorer reasons, or checked course facts when reasonSource is course_facts. */
   reasons: string[]
+  /** Missing for baseline/older responses. Course facts never explain the model rank. */
+  reasonSource?: "model" | "course_facts"
   score: number
   adjustedScore: number
   /** Weighted contributions before normalization; not probabilities or a sum equal to score. */

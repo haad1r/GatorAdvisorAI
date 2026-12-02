@@ -418,7 +418,9 @@ class EvalRunnerTests(unittest.TestCase):
             self.assertIn('"request":', (out / "working-examples.json").read_text(encoding="utf-8"))
 
     def test_promotion_metrics_use_the_served_order_including_fallbacks(self):
-        result = self.report["evaluation"]
+        config = {**CONFIG, "reasons": {**CONFIG["reasons"], "fallback": "whole_list"}}
+        result = eval_runner.run(config=config, events_text=self.events, inputs_text=self.inputs, decision_text=None,
+                                 dataset_version=SYNTHETIC_DATASET_VERSION, cutoff=SYNTHETIC_CUTOFF)["evaluation"]
         served = result["candidate_as_served"]
         self.assertEqual(served["reason_fallback"], "whole_list")
         self.assertEqual(served["lists_served_in_baseline_order_after_fallback"],
@@ -431,7 +433,7 @@ class EvalRunnerTests(unittest.TestCase):
         # ...while the model's own order is reported apart, and differs.
         self.assertIn("Not used for promotion", result["model_only"]["note"])
         self.assertNotEqual(result["model_only"]["primary"]["candidate"], result["primary"]["candidate"])
-        text = eval_runner.render(self.report)
+        text = eval_runner.render({**self.report, "evaluation": result})
         self.assertIn("candidate as served, fallbacks included", text)
         self.assertIn("Model only", text)
 
@@ -442,6 +444,20 @@ class EvalRunnerTests(unittest.TestCase):
         result = report["evaluation"]
         self.assertEqual(result["candidate_as_served"]["lists_served_in_baseline_order_after_fallback"], 0)
         self.assertEqual(result["primary"]["candidate"], result["model_only"]["primary"]["candidate"])
+
+    def test_default_per_course_fallback_labels_checked_facts_and_counts_them(self):
+        result = self.report["evaluation"]
+        self.assertEqual(CONFIG["reasons"]["fallback"], "per_course")
+        self.assertGreater(result["candidate_as_served"]["courses_shown_with_course_facts"], 0)
+        self.assertEqual(result["candidate_as_served"]["lists_served_in_baseline_order_after_fallback"], 0)
+        self.assertEqual(result["safety"]["explanation_alignment"]["candidate"]["lists_that_would_fall_back"], 0)
+        for status in ("eligible", "eligible_pending"):
+            for requirement in (True, False, None):
+                facts = eval_runner.course_facts({**course("SYN1000", status), "fills_requirement": requirement})
+                self.assertEqual("Counts toward a requirement" in facts, requirement is True)
+                self.assertEqual("depends on" in facts[0], status == "eligible_pending")
+        with self.assertRaises(ValueError):
+            eval_runner.course_facts(course("SYN1000", "unknown"))
 
     def test_command_line_writes_reports_and_signals_blocked(self):
         with tempfile.TemporaryDirectory() as directory:

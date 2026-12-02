@@ -87,12 +87,40 @@ describe("learned recommendation serving", () => {
     expect(result.versions).toMatchObject({ model: null, experiment: { cohort: "model" }, modelFallback: reason })
     expect(JSON.stringify(result)).not.toContain("private path")
   })
-  it("requires positive, true reasons for every shown course, otherwise falls back", () => {
+  it.each(["yes", "no", "unknown"] as const)("keeps model order with checked course facts for requirement %s", (flag) => {
     const list = syntheticServingList()
-    list.results[0].slot.fillsRequirement = "unknown"
-    list.results[0].capture.tags = []
+    const row = list.results[0]
+    row.slot.fillsRequirement = flag
+    row.capture.tags = []
+    row.capture.features = { interest_overlap: 0, fills_requirement: 0, level_match: 0 }
     list.capture.survey.course_level = "no_preference"
-    expect(serveRecommendationModel(user("model"), list, options()).versions.modelFallback).toBe("model_error")
+    row.reasons = ["UNTRUSTED stale baseline claim"]
+    const before = structuredClone(list)
+    const result = serveRecommendationModel(user("model"), list, options())
+    const fallback = result.results.find((r) => r.courseCode === row.courseCode)!
+    expect(result.versions).toMatchObject({ model: artifact.model_version, modelFallback: null, experiment: { cohort: "model" } })
+    expect(fallback.reasonSource).toBe("course_facts")
+    expect(fallback.reasons).toEqual([
+      row.eligibility === "eligible" ? "Prerequisite check passed" : "Prerequisite check depends on passing your current courses",
+      ...(flag === "yes" ? ["Counts toward a requirement"] : []),
+    ])
+    expect(result.results.some((r) => r.reasonSource === "model")).toBe(true)
+    expect(result.results.every((r) => r.components === undefined)).toBe(true)
+    expect(list).toEqual(before)
+    assertCandidateSet(list.results.map((r) => r.courseCode), result.results.map((r) => r.courseCode))
+  })
+  it("serves even an all-facts slate without inventing model reasons, including conditional and arranged courses", () => {
+    const list = syntheticServingList()
+    list.capture.survey = {}
+    list.results.forEach((r) => { r.slot.fillsRequirement = "unknown"; r.capture.tags = [] })
+    list.results[0].eligibility = "conditional"
+    list.results[0].courseCode = "CIS4905"
+    const result = serveRecommendationModel(user("model"), list, options())
+    expect(result.versions.model).toBe(artifact.model_version)
+    expect(result.results.every((r) => r.reasonSource === "course_facts")).toBe(true)
+    expect(result.results.at(-1)!.reasons).toContain("Prerequisite check depends on passing your current courses")
+    expect(result.results.at(-1)!.reasons.join(" ")).toContain("arranged individually")
+    expect(result.results.flatMap((r) => r.reasons).join(" ")).not.toContain("Counts toward a requirement")
   })
   it("checks the committed digest and promotion PR, not just an artifact's self-declaration", () => {
     const changed = structuredClone(artifact) as ModelArtifact
