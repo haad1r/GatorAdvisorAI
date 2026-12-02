@@ -666,7 +666,7 @@ export async function createPlan(userId: string, { name, copyFrom, addProgram }:
   if ("response" in source) return source.response
   const base = source.data.saved?.request ?? source.data.defaults
   const { catalog } = getEngine()
-  if (addProgram && !catalog.programs[addProgram]) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
+  if (addProgram && !Object.hasOwn(catalog.programs, addProgram)) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
   const programs = [...new Set([...(base.programs ?? []), ...(addProgram ? [addProgram] : [])])]
   const request: PlanRequest = { ...base, programs }
   const short = (id: string) => catalog.programs[id].name.split(" — ")[0]
