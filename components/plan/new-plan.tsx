@@ -23,6 +23,7 @@ import { MAX_CREDIT_CAP, MAX_PLAN_PROGRAMS, MIN_CREDIT_CAP, termIndex } from "@/
 
 type Kind = "major" | "minor" | "certificate"
 type Program = { id: string; name: string; label: string; kind: Kind }
+type Share = PlanEstimate["programs"][number]
 type Setup = { base: PlanResponse; programs: Program[]; major: string | null }
 
 const KIND: Record<Kind, string> = { major: "Major", minor: "Minor", certificate: "Certificate" }
@@ -32,6 +33,9 @@ const MATCHES = 8
 const SWATCH = ["bg-primary", "bg-brand-blue", "bg-track-done", "bg-event-lab", "bg-brand-orange-text", "bg-muted-foreground"]
 /** Without a graduation term ("as soon as possible"), summers are offered this many fall and spring terms ahead. */
 const SUMMER_HORIZON = 8
+
+/** What a program adds, as words: unknown stays unknown, and a number the planner had blockers for is "about". */
+const addsText = (share: Share) => (share.adds === null ? "Can't tell" : `${share.blockers > 0 ? "about " : ""}${share.adds >= 0 ? "+" : ""}${share.adds}`)
 
 export function NewPlan() {
   const api = useApi()
@@ -125,9 +129,9 @@ function Form({ setup }: { setup: Setup }) {
   const move = (id: string) => setChosen((c) => [id, ...c.filter((x) => x !== id)])
   const remove = (id: string) => setChosen((c) => c.filter((x) => x !== id))
   const add = (id: string) => setChosen((c) => (c.includes(id) || c.length >= MAX_PLAN_PROGRAMS ? c : [...c, id]))
-  const addsOf = (id: string) => (estimate.data ? estimate.data.programs.find((p) => p.id === id)?.adds : undefined)
+  const shareOf = (id: string) => estimate.data?.programs.find((p) => p.id === id)
 
-  const summary = { estimate, fit, chosen, byId, load, earliest, graduate, planName, creating, addsOf }
+  const summary = { estimate, fit, chosen, byId, load, earliest, graduate, planName, creating, shareOf }
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,7 +149,7 @@ function Form({ setup }: { setup: Setup }) {
               <ol className="flex flex-col">
                 {chosen.map((id, i) => {
                   const p = byId.get(id)
-                  const adds = addsOf(id)
+                  const share = shareOf(id)
                   return (
                     <li key={id} className="flex items-center gap-3 border-b border-border py-3 first:pt-0">
                       <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", SWATCH[i % SWATCH.length])} />
@@ -154,17 +158,19 @@ function Form({ setup }: { setup: Setup }) {
                         <span className="text-sm text-muted-foreground">
                           {KIND[p?.kind ?? "major"]}
                           {id === major && ", your declared major"}
-                          <span className="tabular-nums sm:hidden">{adds !== undefined && !estimate.error && `, +${adds} credits`}</span>
+                          <span className="tabular-nums sm:hidden">{share && !estimate.error && `, ${addsText(share)}${share.adds === null ? "" : " credits"}`}</span>
                         </span>
                       </span>
                       <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block" aria-live="polite">
                         {estimate.error ? (
                           <span className="text-muted-foreground">Not counted</span>
-                        ) : adds === undefined ? (
+                        ) : !share ? (
                           <span className="text-muted-foreground">Counting…</span>
+                        ) : share.adds === null ? (
+                          <span className="text-muted-foreground">Can&apos;t tell</span>
                         ) : (
                           <>
-                            <span className="font-semibold">+{adds}</span> <span className="text-muted-foreground">credits</span>
+                            <span className="font-semibold">{addsText(share)}</span> <span className="text-muted-foreground">credits</span>
                           </>
                         )}
                       </span>
@@ -279,9 +285,13 @@ function Form({ setup }: { setup: Setup }) {
       <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 flex items-center justify-between gap-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:hidden">
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {estimate.data ? (
-            <>
-              About <span className="text-lg font-semibold text-foreground tabular-nums">{estimate.data.total}</span> credits to take
-            </>
+            estimate.data.total === null ? (
+              "Credits can't be told yet"
+            ) : (
+              <>
+                About <span className="text-lg font-semibold text-foreground tabular-nums">{estimate.data.total}</span> credits to take
+              </>
+            )
           ) : chosen.length ? (
             "Counting credits…"
           ) : (
@@ -363,26 +373,32 @@ function ProgramSearch({ programs, onPick }: { programs: Program[]; onPick: (id:
 
 type Async<T> = { data: T | null; error: ApiError | null; loading: boolean; retry: () => void }
 
-/** Runs `call` after `wait` ms of quiet; a reply that arrives after a newer call started is dropped. */
+/**
+ * Runs `call` after `wait` ms of quiet; a reply that arrives after a newer call started is dropped.
+ * An answer belongs to the `call` that asked for it: once `call` changes, `data` and `error` are null
+ * and `loading` is true until the new answer lands, so the page never shows numbers for the old choices.
+ */
 function useDebounced<T>(call: () => Promise<{ ok: true; data: T } | { ok: false; error: ApiError }> | null, wait: number): Async<T> {
-  const [state, setState] = React.useState<{ data: T | null; error: ApiError | null; loading: boolean }>({ data: null, error: null, loading: false })
+  type Answer = { for: typeof call; data: T | null; error: ApiError | null; loading: boolean }
+  const [answer, setAnswer] = React.useState<Answer>({ for: call, data: null, error: null, loading: false })
   const [nonce, setNonce] = React.useState(0)
   React.useEffect(() => {
     let live = true
     const timer = setTimeout(async () => {
       const pending = call()
-      if (!pending) return live && setState({ data: null, error: null, loading: false })
-      setState((s) => ({ ...s, loading: true, error: null }))
+      if (!pending) return live && setAnswer({ for: call, data: null, error: null, loading: false })
+      setAnswer({ for: call, data: null, error: null, loading: true })
       const result = await pending
       if (!live) return
-      setState(result.ok ? { data: result.data, error: null, loading: false } : { data: null, error: result.error, loading: false })
+      setAnswer(result.ok ? { for: call, data: result.data, error: null, loading: false } : { for: call, data: null, error: result.error, loading: false })
     }, wait)
     return () => {
       live = false
       clearTimeout(timer)
     }
   }, [call, wait, nonce])
-  return { ...state, retry: () => setNonce((n) => n + 1) }
+  const current = answer.for === call
+  return { data: current ? answer.data : null, error: current ? answer.error : null, loading: !current || answer.loading, retry: () => setNonce((n) => n + 1) }
 }
 
 function Summary({
@@ -395,7 +411,7 @@ function Summary({
   graduate,
   planName,
   creating,
-  addsOf,
+  shareOf,
 }: {
   estimate: Async<PlanEstimate>
   fit: Async<PlanView>
@@ -406,7 +422,7 @@ function Summary({
   graduate: string
   planName: string
   creating: boolean
-  addsOf: (id: string) => number | undefined
+  shareOf: (id: string) => Share | undefined
 }) {
   const total = estimate.data?.total ?? null
   return (
@@ -417,7 +433,15 @@ function Summary({
       <div className="flex flex-col gap-3">
         <p className="flex flex-wrap items-baseline gap-x-2" aria-live="polite">
           {total === null ? (
-            <span className="text-sm text-muted-foreground">{chosen.length ? (estimate.error ? "Credits couldn't be counted." : "Counting credits…") : "Add a program to see its credits."}</span>
+            <span className="text-sm text-muted-foreground">
+              {!chosen.length
+                ? "Add a program to see its credits."
+                : estimate.error
+                  ? "Credits couldn't be counted."
+                  : estimate.data
+                    ? "Some required courses don't fit within 8 years, so the total can't be told."
+                    : "Counting credits…"}
+            </span>
           ) : (
             <>
               <span className="text-6xl leading-none font-semibold tracking-[-0.04em] tabular-nums">{total}</span>
@@ -428,19 +452,19 @@ function Summary({
         {total !== null && total > 0 && (
           <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full">
             {chosen.map((id, i) => {
-              const adds = addsOf(id) ?? 0
+              const adds = shareOf(id)?.adds ?? 0
               return adds > 0 ? <span key={id} className={cn("h-full", SWATCH[i % SWATCH.length])} style={{ width: `${(adds / total) * 100}%` }} /> : null
             })}
           </div>
         )}
-        {total !== null && <p className="text-xs text-muted-foreground">An estimate from the catalog: a course two programs share counts once.</p>}
+        {total !== null && <p className="text-xs text-muted-foreground">About this many, from the catalog: a course two programs share counts once.</p>}
         {chosen.length > 0 && (
           <ul className="flex flex-col gap-1.5 text-sm">
             {chosen.map((id, i) => (
               <li key={id} className="flex items-baseline gap-2">
                 <span aria-hidden="true" className={cn("size-2.5 shrink-0 translate-y-0.5 rounded-full", SWATCH[i % SWATCH.length])} />
                 <span className="min-w-0 flex-1">{byId.get(id)?.name ?? id}</span>
-                <span className="tabular-nums text-muted-foreground">{addsOf(id) === undefined ? "…" : `+${addsOf(id)}`}</span>
+                <span className="tabular-nums text-muted-foreground">{shareOf(id) ? addsText(shareOf(id)!) : "…"}</span>
               </li>
             ))}
           </ul>

@@ -449,8 +449,9 @@ export function mockEstimate(programIds: string[]): PlanEstimate {
     name: programName(id),
     kind: minorsFixture.programs.some((p) => p.id === id) ? ("minor" as const) : ("major" as const),
     adds: own(id) - (i ? 3 : 0),
+    blockers: 0,
   }))
-  return { programs, total: programs.reduce((n, p) => n + p.adds, 0) }
+  return { programs, total: programs.reduce((n, p) => n + (p.adds ?? 0), 0) }
 }
 
 export function mockPlan(request: PlanRequest): PlanView {

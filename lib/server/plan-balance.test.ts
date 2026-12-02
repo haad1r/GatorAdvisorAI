@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { getEngine } from "./engine"
 import { prepareRecord, type RecordInput } from "./academic-record"
-import { createBalancer, spreadHours, type Shape } from "./plan-balance"
+import { createBalancer, spreadHours, LIGHT_SUMMER, SUMMER_STEPS, type Shape } from "./plan-balance"
 import { compareTerms, type Term } from "@/lib/engines/schemas/common"
 import type { Plan } from "@/lib/engines/schemas/plan"
 
@@ -95,6 +95,35 @@ describe("balanced plans", () => {
     const early = plan(shape({ locks: [{ course: "COP3530", term: { season: "spring", year: 2027 } }] }))
     expect(early.plan.status).toBe("infeasible")
     expect(early.plan.blockers.some((b) => b.code === "locked_conflict" && b.courseIds?.includes("cop3530"))).toBe(true)
+  })
+})
+
+describe("summers", () => {
+  it("are not planned at all with summers off, so a 0-credit summer cap is never used", () => {
+    expect(summers(plan(shape({ summer: false })).plan)).toEqual([])
+  })
+
+  it("an empty list of chosen summers plans fall and spring the same as summers off", () => {
+    const none = plan(shape({ summer: true, summerTerms: [] }))
+    expect(summers(none.plan).filter((t) => t.courses.length > 0)).toEqual([])
+    expect(loads(none.plan)).toEqual(loads(plan(shape()).plan))
+  })
+
+  it("show the lightest summers, not the heaviest, when no summer load makes the date", () => {
+    // Spring 2028 is too soon at any summer load; the fallback used to show the 12-credit summers that didn't help.
+    const soon = plan(shape({ summer: true }), "chosen", { season: "spring", year: 2028 })
+    expect(soon.plan.status).toBe("infeasible")
+    for (const t of summers(soon.plan)) expect(t.credits).toBeLessThanOrEqual(LIGHT_SUMMER)
+  })
+
+  it("only go above the light load when the date needs it, never past the heaviest step", () => {
+    const heaviest = SUMMER_STEPS[SUMMER_STEPS.length - 1]
+    const base = plan(shape({ summer: true, load: 12 }))
+    const tight = plan(shape({ summer: true, load: 12 }), "chosen", base.earliest!)
+    expect(tight.plan.status).toBe("feasible")
+    for (const t of summers(tight.plan)) expect(t.credits).toBeLessThanOrEqual(heaviest)
+    // A plan that fits is returned as balanced, not replaced by the light fallback.
+    expect(plan(shape({ summer: true }), "chosen", { season: "spring", year: 2031 }).plan.status).toBe("feasible")
   })
 })
 

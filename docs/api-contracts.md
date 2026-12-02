@@ -745,7 +745,7 @@ Response:
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way. `programIds` (optional, 1 to 6): the plan's own programs, primary first, in place of the declared major plus `programs`; it may leave the declared major out. `summerTerms` (optional): the summers to plan, such as `["Summer 2027"]`; without it, `summer: true` means every summer):
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way. `programIds` (optional, 1 to 6): the plan's own programs, primary first, in place of the declared major plus `programs`; it may leave the declared major out. `summerTerms` (optional): the summers to plan, such as `["Summer 2027"]`; without it, `summer: true` means every summer. The list is exactly the student's pick: if the plan's graduation term later moves out, summers after the ones listed stay unplanned until picked, they are not added for the student):
 
 ```json
 {
@@ -910,19 +910,23 @@ Response: same shape as GET /api/plan. With `targetMode: "earliest"` the saved `
 ### POST /api/plan/estimate
 
 For the New plan page: the credits each program adds on top of the ones before it, in the order sent. Saves nothing. Body `{ "programIds": ["ugeng-cps_bscs", "uglas-mat_umn"] }` (1 to 6 catalog ids).
-Errors: 401, 400 (none, too many, or not in the catalog), 404 (no profile), 500.
+Errors: 401, 400 (none, too many, or not in the catalog), 404 (no profile), 429 (over 30 calls a minute for one student), 500.
 
 ```json
 {
   "programs": [
-    { "id": "ugeng-cps_bscs", "name": "Computer Science", "kind": "major", "adds": 76 },
-    { "id": "uglas-mat_umn", "name": "Mathematics", "kind": "minor", "adds": 9 }
+    { "id": "ugeng-cps_bscs", "name": "Computer Science", "kind": "major", "adds": 76, "blockers": 0 },
+    { "id": "uglas-mat_umn", "name": "Mathematics", "kind": "minor", "adds": 9, "blockers": 0 }
   ],
   "total": 85
 }
 ```
 
-The planner runs once per prefix of the list (8 years ahead, no credit limit that matters), so a course two programs share counts once and prerequisites still needed are included; `adds` is the difference each program makes, and they add up to `total`. It's an estimate: hours a minor's courses fill in the major are only shared once the plan is built.
+The planner runs once per prefix of the list (8 years ahead, no credit limit that matters), so a course two programs share counts once and prerequisites still needed are included; `adds` is the difference each program makes, as it comes out (it can be below zero when a program changes which options the planner picks for the others), and they add up to `total` exactly. It's an estimate: hours a minor's courses fill in the major are only shared once the plan is built, and the same list can total a few credits differently in another order.
+
+Unknown stays unknown: when the planner can't place every course at a step (it leaves courses or requirement slots unplaced even with 8 years), its planned total is only a floor, so that program's `adds` and every later program's are `null`, and `total` is `null` when the last step is unfinished. `blockers` is how many problems the planner reported at that step (a Critical Tracking milestone already missed, for example); with any, show `adds` as approximate.
+
+The planner is the cost, so the answer is cached per student, record version and program list for 60 seconds, and a student gets 30 calls a minute (429 `QUOTA_EXCEEDED` after). Both are per server instance, in memory (`lib/server/rate-limit.ts`): they stop a loop or a stuck client, not a determined attacker.
 
 ### POST /api/plan/move
 

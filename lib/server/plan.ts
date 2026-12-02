@@ -498,13 +498,19 @@ type CourseRow = { id: string; term: string; course_code: string; locked: boolea
 /** A pinned course chosen for credits described in words saves which requirement in `reason`. */
 const FILLS = "fills:"
 export const MAX_PLANS = 5
-const PLAN_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, program_ids, summer_terms, record_version, version, updated_at"
+const LEGACY_COLUMNS = "id, name, is_primary, extra_programs, target_graduation, max_credits, summer, target_mode, prefer, avoid, record_version, version, updated_at"
+const PLAN_COLUMNS = LEGACY_COLUMNS.replace("avoid, ", "avoid, program_ids, summer_terms, ")
+/** Postgres "undefined_column": the database hasn't had migration 20261202090000_plan_programs_summers.sql yet. */
+const NO_COLUMN = "42703"
 
 /** One plan with its courses: the one asked for, else the main one, else the newest. */
 async function savedPlan(userId: string, planId?: string) {
-  const all = await db().from("plans").select(PLAN_COLUMNS).eq("user_id", userId).order("created_at", { ascending: true })
+  const read = (columns: string) => db().from("plans").select(columns).eq("user_id", userId).order("created_at", { ascending: true })
+  let all = await read(PLAN_COLUMNS)
+  // Deploying before the migration must not take every plan read down: read the columns that exist. Saving a plan that sets its own programs or summers still needs the migration.
+  if (all.error?.code === NO_COLUMN) all = await read(LEGACY_COLUMNS)
   if (all.error) return { error: all.error }
-  const rows = (all.data ?? []) as SavedRow[]
+  const rows = (all.data ?? []) as unknown as SavedRow[]
   const row = planId ? rows.find((r) => r.id === planId) : (rows.find((r) => r.is_primary) ?? rows.at(-1))
   if (planId && !row) return { missing: true as const }
   if (!row) return { saved: null, rows }
@@ -700,7 +706,9 @@ export async function createPlan(
   userId: string,
   { name, copyFrom, addProgram, request: chosen }: { name?: string; copyFrom?: string; addProgram?: string; request?: PlanRequest }
 ): Promise<{ planId: string } | Response> {
-  // Set up from "New plan": the student's own choices, saved as they are.
+  // Set up from "New plan": the student's own choices, saved as they are. They aren't merged with a copy, so naming a source too is refused rather than ignored.
+  if (chosen && (copyFrom || addProgram))
+    return fail("VALIDATION_ERROR", "Send either the plan's choices or a plan to copy, not both.", { request: ["Send either the plan's choices or a plan to copy, not both."] })
   if (chosen) return savePlan(userId, 0, chosen, { create: { name: name?.trim().slice(0, 60) || "New plan" } })
   const source = await planResponse(userId, copyFrom)
   if ("response" in source) return source.response

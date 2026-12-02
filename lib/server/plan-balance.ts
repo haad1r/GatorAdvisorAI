@@ -173,6 +173,9 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const terms = termsTo(target, { summer: shape.summer })
     const skipped = terms.filter((t) => !plans(shape, t))
     const capOf = (t: Term) =>
+      // `|| 1` keeps a summer term's cap above 0. No caller reaches it today: a summer term is only in `terms` when
+      // summers are on, and then the cap is one of SUMMER_STEPS (6 or more); with summers off there are no summer
+      // terms at all (test "are not planned at all with summers off"). Removing it changes no plan; it is only a guard.
       Math.max(lockCredits(shape, t), caps.overrides?.get(key(t)) ?? (t.season === "summer" ? caps.summer || 1 : caps.fallSpring))
     const termCaps = terms.map((t) => ({ term: t, credits: capOf(t) }))
     const id = JSON.stringify([shape, key(target), termCaps.map((c) => c.credits)])
@@ -312,7 +315,9 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     const balanced = balance(shape, goal, steps, smooth)
     const fixed = [...standing(shape)]
     if (balanced && fitsFor(shape)(balanced)) return { plan: asFitting(balanced), earliest: soonest, suggestions: null, standing: fixed }
-    // Heavier summers didn't make it fit, so show the plan with the light ones the student expects.
+    // Heavier summers didn't make it fit, so show the plan with the lightest ones (`steps[0]`: 6 credits, or
+    // 0 with summers off) rather than the heaviest, which only looked maxed out without helping. This changes
+    // what a saved plan shows only when it can't fit anyway; a plan that fits is returned above, unchanged.
     const attempt = run(shape, goal, { fallSpring: shape.load, summer: steps[0] })
     return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest), standing: fixed }
   }

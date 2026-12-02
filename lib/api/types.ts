@@ -180,10 +180,15 @@ export type PlanRequest = {
   summerTerms?: string[]
 }
 
-/** Credits each chosen program adds on top of the ones before it; they add up to `total`. */
+/**
+ * Credits each chosen program adds on top of the ones before it; when all are known they add up to `total`.
+ * `adds` is null (and so is `total`) when the planner couldn't place every course even with years to spare:
+ * the number would be a floor, not an estimate, so it stays unknown. `blockers` counts problems the planner
+ * reported at that step (for example a Critical Tracking milestone already missed); with any, treat `adds` as approximate.
+ */
 export type PlanEstimate = {
-  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; adds: number }[]
-  total: number
+  programs: { id: string; name: string; kind: "major" | "minor" | "certificate"; adds: number | null; blockers: number }[]
+  total: number | null
 }
 
 /** One of the student's plans, for the tabs. */
