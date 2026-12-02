@@ -121,3 +121,29 @@ test("the plan's courses for the term are offered first, and one tap opens their
   await page.getByRole("button", { name: "Back to results" }).click()
   await expect(fromPlan.getByRole("button", { name: /MAS 3114 in this schedule/ })).toBeVisible()
 })
+
+test("class periods fill in meeting times, and times can still be typed", async ({ page }) => {
+  await page.getByRole("button", { name: "New schedule" }).click()
+  await page.getByLabel("Course code or title").fill("cop3502")
+  await page.getByRole("button", { name: "Search" }).click()
+  await page.getByRole("button", { name: /COP 3502C Programming Fundamentals 1/ }).click()
+  await page.getByRole("button", { name: /Add section 128O/ }).click()
+
+  const fill = page.getByRole("group", { name: "Add times by class period" })
+  await fill.getByRole("button", { name: /Add meeting times/ }).click()
+  await expect(fill.getByRole("alert")).toHaveText("Choose at least one day.")
+
+  await fill.getByLabel("Monday").check()
+  await fill.getByLabel("Wednesday").check()
+  await fill.getByLabel("Period").selectOption("4")
+  await fill.getByLabel("Through").selectOption("5")
+  await fill.getByRole("button", { name: /Add meeting times/ }).click()
+  await expect(fill.getByRole("status")).toHaveText("Added 2 meeting times to COP 3502C.")
+  await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
+  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveValue("WED")
+  await expect(page.locator("[id='sections.0.meetings.1.end']")).toHaveValue("12:35")
+
+  await page.locator("[id='sections.0.meetings.0.start']").fill("10:45")
+  await page.getByRole("button", { name: "Save schedule" }).click()
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+})

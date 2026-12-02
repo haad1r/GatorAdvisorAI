@@ -221,7 +221,7 @@ export function ScheduleEditor({
           <ul className="flex flex-col gap-3">
             {draft.sections.map((s, i) => (
               <li key={s.classNumber}>
-                <SectionEditor section={s} index={i} form={form} onChange={(m) => setSection(i, m)} onRemove={() => remove(i)} />
+                <SectionEditor section={s} index={i} termCode={term.code} form={form} onChange={(m) => setSection(i, m)} onRemove={() => remove(i)} />
               </li>
             ))}
           </ul>

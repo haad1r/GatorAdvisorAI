@@ -12,6 +12,7 @@ import { formatCourseCode } from "@/lib/format"
 import { fieldError, type FormState } from "@/lib/forms"
 import { KIND_LABEL, dayName } from "@/lib/schedule"
 import { DAYS, MAX_MEETINGS, emptyMeeting } from "@/lib/schedules"
+import { PeriodFill } from "./period-fill"
 
 const KINDS: MeetingKind[] = ["lecture", "discussion", "lab", "exam"]
 
@@ -19,12 +20,15 @@ const KINDS: MeetingKind[] = ["lecture", "discussion", "lab", "exam"]
 export function SectionEditor({
   section,
   index: i,
+  termCode,
   form,
   onChange,
   onRemove,
 }: {
   section: SavedSection
   index: number
+  /** The schedule's term, e.g. "2271"; picks the class period chart. */
+  termCode: string
   form: FormState
   onChange: (meetings: MeetingEntry[]) => void
   onRemove: () => void
@@ -62,6 +66,8 @@ export function SectionEditor({
           Remove<span className="sr-only"> {code}</span>
         </Button>
       </div>
+
+      <PeriodFill id={`sections.${i}.periods`} code={code} termCode={termCode} meetings={section.meetings} onChange={onChange} />
 
       {section.meetings.length === 0 ? (
         <p className="text-sm text-muted-foreground">No meeting times yet. Add them from ONE.UF, or leave it empty while they&apos;re to be announced.</p>
