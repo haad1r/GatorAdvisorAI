@@ -92,6 +92,15 @@ describe("generatePlan", () => {
   const options = { targetTerm: { season: "spring", year: 2029 } as Term };
   const plan = engine.generatePlan(psy, options);
 
+  it("leaves out ungraded transfer credit (P on the audit), and places what it unlocks", () => {
+    const placed = plan.terms.flatMap((t) => t.courses.map((c) => c.courseId)).filter((id): id is string => !!id);
+    const first = placed[0];
+    const credit = structuredClone(AcademicRecord.parse(psy));
+    credit.attempts.push({ attemptId: "p1", courseId: first, status: "completed", credits: 3, source: "transfer", institution: "Not listed on the audit" });
+    const after = engine.generatePlan(AcademicRecord.parse(credit), options);
+    expect(after.terms.flatMap((t) => t.courses.map((c) => c.courseId))).not.toContain(first);
+  });
+
   it("is a valid, deterministic plan", () => {
     expect(Plan.safeParse(plan).success).toBe(true);
     expect(engine.generatePlan(psy, options)).toEqual(plan);

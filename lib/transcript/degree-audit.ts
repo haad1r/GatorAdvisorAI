@@ -87,7 +87,6 @@ const NUMBER = /^[0-9L][A-Z0-9]{3,4}$/
 const FULL_CODE = /^[A-Z]{3}\s[A-Z0-9]{4,5}$/
 /** Letter grades that count in a UF GPA. */
 const GPA_GRADES = /^([A-D][+-]?|E|WF)$/
-const P_NOTE = "The audit shows P: credit from another school or an exam (AP, IB, AICE, CLEP), and it doesn't say which. Check where it came from."
 
 /**
  * The Course History table at the end of the wide print: term, course (its
@@ -136,7 +135,6 @@ function history(lines: Lines): { rows: Found[]; noCredit: string[] } {
       source: transfer ? "transfer" : "uf",
       institution: transfer ? NOT_LISTED : null,
       status: grade ? "completed" : "in_progress",
-      ...(transfer && { doubts: [P_NOTE] }),
     }
     out.push(last)
   }

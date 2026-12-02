@@ -119,6 +119,11 @@ describe("eligibility: already taken, offered, default term", () => {
     expect(taken("CHM 2045")).toEqual({ status: "none", evidenceIds: [] });
     const noGrade = withRecord((r) => r.attempts.push({ attemptId: "a99", courseId: "chm2045", status: "completed", credits: 3, source: "uf", term: { season: "spring", year: 2026 } }));
     expect(new CourseHistory(noGrade, catalog).taken("chm2045").status).toBe("no_grade");
+    // UF lists AP, IB and transfer credit it has posted as "P", with no grade: earned, like exam credit.
+    const posted = withRecord((r) => r.attempts.push({ attemptId: "a98", courseId: "chm2045", status: "completed", credits: 3, source: "transfer", institution: "Not listed on the audit" }));
+    const history = new CourseHistory(posted, catalog)
+    expect(history.taken("chm2045")).toEqual({ status: "passed", evidenceIds: ["a98"] });
+    expect(history.earnedByCourse().completed.find((h) => h.courseId === "chm2045")?.credits).toBe(3);
   });
 
   it("defaults to the next fall/spring term and accepts any spelling", () => {
