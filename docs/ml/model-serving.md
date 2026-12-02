@@ -142,6 +142,12 @@ about 41% of courses match none of interest, a "yes" requirement flag or the
 picked level. Real lists will often contain such a course too. Either the rule
 becomes per course (a course without a model reason keeps a baseline reason) or
 the model cannot serve most lists; this needs Sid's decision before a promotion.
+Sid is open to per-course explanation fallback, provided baseline reasons stay
+factual and are never presented as reasons for the model's order. Serving, replay
+and model-artifact.md change together, before any promotion. Until then the
+replay follows the current whole-list rule: promotion metrics use the order a
+student would actually see, fallbacks included, and model-only metrics are
+reported apart.
 
 ## First promotion (separate approval, not performed here)
 

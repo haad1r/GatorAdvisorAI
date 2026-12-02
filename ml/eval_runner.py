@@ -298,7 +298,8 @@ def promotion_check(primary: dict, violations: int, metrics: dict, cold: dict, s
         "eligibility_precision_not_lower": not_lower(
             [(b["baseline"]["eligibility_precision"], b["candidate"]["eligibility_precision"]) for b in lists]),
         "cold_start_not_worse": not_lower([(s["baseline"], s["candidate"]) for s in surfaced]),
-        # The server falls back when any displayed course has no supported reason.
+        # Lists in the model's order show only reasons with a true fact and a large enough
+        # contribution; the others are served (and scored) in the baseline's order.
         "candidate_reasons_match_inputs": reasons_ok,
     }
     return {"applies": True, "criteria": criteria, "all_met": all(criteria.values())}
@@ -321,8 +322,11 @@ def evaluate(data: dict, config: dict) -> dict:
     # Full precision: the artifact must score exactly what was evaluated.
     parameters = {"mean": [float(v) for v in scaler.mean_], "std": [float(v) for v in scaler.scale_],
                   "coefficients": [float(v) for v in estimator.coef_[0]], "intercept": float(estimator.intercept_[0])}
-    minimum = config["reasons"]["min_contribution"]
+    minimum, per_course = config["reasons"]["min_contribution"], config["reasons"]["fallback"] == "per_course"
     reason_lists = reason_courses = courses_without = 0
+    # "candidate" is what a student would actually see: the model's order, or the
+    # baseline's when serving falls back. The model's own order is kept apart.
+    model_orders, model_details = [], []
 
     scoring_version, rankings = baseline_rankings(requests)
     orders = {name: [] for name in RANKERS}
@@ -338,7 +342,7 @@ def evaluate(data: dict, config: dict) -> dict:
                 unaligned += not reason_is_aligned(reason, request["survey"], by_code[row["code"]], row)
         scores = model.predict_proba([[c["features"][n] for n in names] for c in request["candidates"]])[:, 1]
         scored = sorted(zip(request["candidates"], scores), key=lambda item: (-item[1], item[0]["course_code"]))
-        orders["candidate"].append(arranged_last([c["course_code"] for c, _ in scored]))
+        model_order = arranged_last([c["course_code"] for c, _ in scored])
         why, missing = {}, False
         for c, s in scored:
             contributions = {n: parameters["coefficients"][i] * (c["features"][n] - parameters["mean"][i])
@@ -350,7 +354,18 @@ def evaluate(data: dict, config: dict) -> dict:
             why[c["course_code"]] = [f"score {s:.3f}", f"reasons {','.join(ids) or 'none'}"] + \
                 [f"{n}={c['features'][n]:.3g}" for n in names]
         reason_lists += missing
-        details["candidate"].append(why)
+        model_orders.append(model_order)
+        model_details.append(why)
+        # Serving (lib/server/recommendation-model.ts) falls back for the whole list when any
+        # displayed course lacks a supported reason; "per_course" is the proposed alternative.
+        if missing and not per_course:
+            orders["candidate"].append(orders["baseline"][-1])
+            details["candidate"].append({code: ["served baseline order: the model fell back (a course had no "
+                                                "supported reason)", *reasons]
+                                         for code, reasons in details["baseline"][-1].items()})
+        else:
+            orders["candidate"].append(model_order)
+            details["candidate"].append(why)
 
     served = [item for r in requests for item in r["served"]]
     served_precision = {}
@@ -374,7 +389,13 @@ def evaluate(data: dict, config: dict) -> dict:
     cold = cold_start(requests, orders, config["k"])
     primary = primary_metric(requests, orders, config["promotion"], config["seed"])
     without_reasons = reason_lists / len(requests) if requests else None
-    reasons_ok = without_reasons is not None and without_reasons <= config["reasons"]["max_lists_without_reasons"]
+    # Every list served in the model's order shows only fact-checked model reasons.
+    model_only_orders = {"baseline": orders["baseline"], "candidate": model_orders}
+    model_only = {
+        "note": "The model's own order on every list, as if it never fell back. Not used for promotion.",
+        "primary": primary_metric(requests, model_only_orders, config["promotion"], config["seed"]),
+        "ranking": {f"@{k}": ranking_block(requests, model_only_orders, k) for k in config["k"]},
+    }
     working = failure_examples(requests, orders, details, config["failure_examples_per_ranker"])
 
     return {
@@ -385,9 +406,16 @@ def evaluate(data: dict, config: dict) -> dict:
         "held_out": {"requests": len(requests), "users": len({r["student"] for r in requests}),
                      "labeled_requests": sum(bool(r["labels"]) for r in requests),
                      "labeled_rows": sum(len(r["labels"]) for r in requests)},
+        "candidate_as_served": {
+            "reason_fallback": config["reasons"]["fallback"],
+            "lists": len(requests),
+            "lists_served_in_model_order": len(requests) - (0 if per_course else reason_lists),
+            "lists_served_in_baseline_order_after_fallback": 0 if per_course else reason_lists,
+        },
         "primary": primary,
+        "model_only": model_only,
         "promotion_check": promotion_check(primary, violations["candidate"], metrics, cold, config["promotion"],
-                                           reasons_ok),
+                                           True),
         "safety": {
             "served_eligibility_precision": served_precision,
             "served_dismissed_course_impressions": sum(item["dismissed"] for item in served),
@@ -535,8 +563,9 @@ def render(report: dict) -> str:
         lines += ["", "## Held-out set and candidate", ""]
         lines += block_of({name: result[name] for name in ("replayed_scoring_version", "held_out", "candidate")})
         lines += ["", "## Safety (read before ranking metrics)", ""] + block_of(result["safety"])
-        lines += ["", "## Primary metric and promotion check", ""]
-        lines += block_of({name: result[name] for name in ("primary", "promotion_check")})
+        lines += ["", "## Primary metric and promotion check (candidate as served, fallbacks included)", ""]
+        lines += block_of({name: result[name] for name in ("candidate_as_served", "primary", "promotion_check")})
+        lines += ["", "## Model only (never falling back; not used for promotion)", ""] + block_of(result["model_only"])
         lines += ["", "## Metrics (same held-out requests)", "", "| Metric | Baseline | Candidate |", "|---|---|---|"]
         for k, block in result["metrics"].items():
             ranking, lists = block["ranking"], block["lists"]

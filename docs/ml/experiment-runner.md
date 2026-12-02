@@ -178,9 +178,14 @@ synthetic. `SYN` course codes mark fixtures.
 - **Candidate replay as served:** the candidate's order gets the arranged-course
   rule (arranged courses last) before the top results, and each course gets the
   reasons the server would show: a true fact plus a contribution of at least
-  `reasons.min_contribution`. The server falls back when any displayed course has
-  none, so the report gives the share of lists that would fall back, and the
-  promotion check requires it to be at most `reasons.max_lists_without_reasons`.
+  `reasons.min_contribution`. The server falls back to the baseline order when any
+  displayed course has none (`reasons.fallback: "whole_list"`), so **promotion
+  metrics score the candidate as served**: the model's order where it would be
+  served, the baseline's where it would fall back. `candidate_as_served` counts
+  both. The model's own order on every list is reported separately under
+  `model_only` and is never used for promotion. `"per_course"` replays the proposed
+  alternative (the model's order always, baseline reasons where it has none); it is
+  not the serving contract until serving and model-artifact.md change with it.
 - **Recorded:** configuration, cutoff, dataset, scoring, survey, interest-list,
   tag and model versions, hashes of inputs and scorer, exclusion counts.
 

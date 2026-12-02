@@ -36,7 +36,7 @@
       "fills_requirement": 0.1,
       "level_match": 0.1
     },
-    "max_lists_without_reasons": 0.05
+    "fallback": "whole_list"
   },
   "kept_failure_examples_min_students": 5,
   "weekly": {

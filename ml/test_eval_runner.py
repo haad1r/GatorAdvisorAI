@@ -417,6 +417,32 @@ class EvalRunnerTests(unittest.TestCase):
             self.assertNotIn('"request":', kept)
             self.assertIn('"request":', (out / "working-examples.json").read_text(encoding="utf-8"))
 
+    def test_promotion_metrics_use_the_served_order_including_fallbacks(self):
+        result = self.report["evaluation"]
+        served = result["candidate_as_served"]
+        self.assertEqual(served["reason_fallback"], "whole_list")
+        self.assertEqual(served["lists_served_in_baseline_order_after_fallback"],
+                         result["safety"]["explanation_alignment"]["candidate"]["lists_that_would_fall_back"])
+        self.assertEqual(served["lists_served_in_model_order"] + served["lists_served_in_baseline_order_after_fallback"],
+                         served["lists"])
+        # Every synthetic list falls back, so as served the candidate IS the baseline...
+        self.assertEqual(served["lists_served_in_model_order"], 0)
+        self.assertEqual(result["primary"]["lift"], 0)
+        # ...while the model's own order is reported apart, and differs.
+        self.assertIn("Not used for promotion", result["model_only"]["note"])
+        self.assertNotEqual(result["model_only"]["primary"]["candidate"], result["primary"]["candidate"])
+        text = eval_runner.render(self.report)
+        self.assertIn("candidate as served, fallbacks included", text)
+        self.assertIn("Model only", text)
+
+    def test_per_course_reason_fallback_keeps_the_model_order(self):
+        config = {**CONFIG, "reasons": {**CONFIG["reasons"], "fallback": "per_course"}}
+        report = eval_runner.run(config=config, events_text=self.events, inputs_text=self.inputs, decision_text=None,
+                                 dataset_version=SYNTHETIC_DATASET_VERSION, cutoff=SYNTHETIC_CUTOFF)
+        result = report["evaluation"]
+        self.assertEqual(result["candidate_as_served"]["lists_served_in_baseline_order_after_fallback"], 0)
+        self.assertEqual(result["primary"]["candidate"], result["model_only"]["primary"]["candidate"])
+
     def test_command_line_writes_reports_and_signals_blocked(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
