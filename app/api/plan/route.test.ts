@@ -53,6 +53,19 @@ beforeEach(() => {
   database.queries.length = 0
 })
 
+describe("POST /api/plan/generate", () => {
+  it("answers an unexpected throw in the documented shape, without leaking it", async () => {
+    database.respond = () => {
+      throw new Error("connection string postgres://secret")
+    }
+    const res = await send(generate.POST, request)
+    expect(res.status).toBe(500)
+    const body = await res.json()
+    expect(body.error.code).toBe("SERVER")
+    expect(JSON.stringify(body)).not.toMatch(/secret|postgres/)
+  })
+})
+
 describe("plan routes", () => {
   it("are 401 signed out", async () => {
     clerk.userId = null

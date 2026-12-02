@@ -8,6 +8,37 @@ import { checkAgainstCatalog } from "@/lib/transcript/catalog-check"
 
 export const runtime = "nodejs"
 
+const FORM_MARGIN = 64 * 1024
+
+/** The request body, or "too-big" as soon as it passes `limit` bytes, without reading the rest. */
+async function readCapped(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | "too-big"> {
+  const reader = request.body?.getReader()
+  if (!reader) return new Uint8Array(0)
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        await reader.cancel().catch(() => {})
+        return "too-big"
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return new Uint8Array(0)
+  }
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    all.set(c, at)
+    at += c.byteLength
+  }
+  return all
+}
+
 const invalid = (message: string) => fail("VALIDATION_ERROR", message, { file: [message] })
 
 /**
@@ -20,8 +51,13 @@ export async function POST(request: Request) {
   if ("response" in user) return user.response
 
   // Refuse an oversized upload before reading it (the margin covers the form's own bytes).
-  if (Number(request.headers.get("content-length")) > MAX_BYTES + 64 * 1024) return invalid(TOO_BIG)
-  const form = await request.formData().catch(() => null)
+  if (Number(request.headers.get("content-length")) > MAX_BYTES + FORM_MARGIN) return invalid(TOO_BIG)
+  // A chunked upload has no content-length, so count the bytes as they arrive and stop at the cap.
+  const body = await readCapped(request, MAX_BYTES + FORM_MARGIN)
+  if (body === "too-big") return invalid(TOO_BIG)
+  const form = await new Response(body, { headers: { "content-type": request.headers.get("content-type") ?? "" } })
+    .formData()
+    .catch(() => null)
   const file = form?.get("file")
   const kind = form?.get("document")
   if (!(file instanceof File)) return invalid("Choose a PDF to upload.")

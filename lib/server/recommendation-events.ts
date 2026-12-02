@@ -77,17 +77,31 @@ export async function saveEvents(userId: string, batch: RecommendationEventBatch
 /**
  * Courses to leave out of recommendations: the latest word on them is "not
  * interested". A later like or add-to-plan brings a course back.
+ *
+ * Two events can share a created_at (one batch saves them in one statement).
+ * Then not_interested wins: wrongly hiding a course is cheap (the student can
+ * like it again), wrongly recommending one they just dismissed is not. The query
+ * orders ties by event descending ("not_interested" sorts after "liked" and
+ * "added_to_plan"), so the 1000-row limit also drops a like before the dismissal
+ * it ties with. Beyond that, the limit keeps the newest rows, so a course's
+ * latest event is always kept while any older event of it is: a dismissal can
+ * only fall out together with everything older, which is then simply "no word".
  */
 export async function dismissedCourses(userId: string): Promise<{ courseCodes: string[] } | { error: { code?: string } }> {
   const { data, error } = await db()
     .from("recommendation_events")
-    .select("course_code, event")
+    .select("course_code, event, created_at")
     .eq("user_id", userId)
     .in("event", ["not_interested", "liked", "added_to_plan"])
     .order("created_at", { ascending: false })
+    .order("event", { ascending: false })
     .limit(1000)
   if (error) return { error }
-  const latest = new Map<string, string>()
-  for (const row of (data ?? []) as { course_code: string; event: string }[]) if (!latest.has(row.course_code)) latest.set(row.course_code, row.event)
-  return { courseCodes: [...latest].filter(([, event]) => event === "not_interested").map(([code]) => code).sort() }
+  const latest = new Map<string, { event: string; at: number }>()
+  for (const row of (data ?? []) as { course_code: string; event: string; created_at: string }[]) {
+    const at = Date.parse(row.created_at)
+    const seen = latest.get(row.course_code)
+    if (!seen || at > seen.at || (at === seen.at && row.event === "not_interested")) latest.set(row.course_code, { event: row.event, at })
+  }
+  return { courseCodes: [...latest].filter(([, { event }]) => event === "not_interested").map(([code]) => code).sort() }
 }
