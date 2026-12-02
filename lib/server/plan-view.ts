@@ -32,11 +32,6 @@ export function toPlanOptions(request: PlanRequest): PlanOptions {
   }
 }
 
-/** An elective the planner chose can be removed when its requirement has other options to fill it. */
-function markReplaceable(view: PlanView): PlanView {
-  for (const t of view.terms) for (const c of t.courses) c.replaceable = !!c.courseCode && !c.removable && !c.registered && c.options.length > 0
-  return view
-}
 
 /** What the balancer worked out around the plan. */
 export type PlanContext = {
@@ -59,6 +54,10 @@ export type PlanContext = {
   chosenFor?: Map<string, string>
   /** Taken courses counted for credits described in words, as sentences. */
   heldNotes?: string[]
+  /** Courses the student took out of the plan. */
+  removed?: Set<string>
+  /** A course the student has no attempt of but a held higher course vouches for. */
+  vouched?: (courseId: string) => boolean
 }
 
 const POOL_OPTIONS = 25
@@ -93,6 +92,42 @@ function leaves(node: RequisiteNode | null | undefined): string[] {
   if (!node) return []
   if (node.type === "and" || node.type === "or") return node.items.flatMap(leaves)
   return node.type === "course" ? [node.course_id] : []
+}
+
+/** Can this tree be met by `available`? Text the data can't read is assumed met; the validator reports it. */
+function satisfiable(node: RequisiteNode | null | undefined, available: (id: string) => boolean): boolean {
+  if (!node) return true
+  if (node.type === "and") return node.items.every((n) => satisfiable(n, available))
+  if (node.type === "or") return node.items.some((n) => satisfiable(n, available))
+  return node.type === "course" ? available(node.course_id) : true
+}
+
+/**
+ * Planned courses that can't be taken because a course they need, directly
+ * or through another planned course, was removed, mapped to those removed
+ * courses. An alternative the plan still has ("COP 3530 or ...") clears it.
+ */
+function blockedCourses(plan: Plan, catalog: Catalog, context: PlanContext) {
+  const removed = context.removed ?? new Set<string>()
+  const blocked = new Map<string, Set<string>>()
+  if (!removed.size) return blocked
+  const planned = plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [c.courseId] : [])))
+  const available = (id: string) =>
+    !blocked.has(id) && !(removed.has(id) && !context.held.has(id)) && (context.held.has(id) || planned.includes(id) || !!context.vouched?.(id))
+  const trees = (id: string) => [catalog.courses[id]?.prerequisite?.tree, catalog.courses[id]?.corequisite?.tree]
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const id of planned) {
+      if (blocked.has(id) || trees(id).every((t) => satisfiable(t, available))) continue
+      const needs = trees(id).flatMap(leaves)
+      const because = new Set(needs.filter((n) => removed.has(n)))
+      for (const n of needs) for (const r of blocked.get(n) ?? []) because.add(r)
+      if (!because.size) continue
+      blocked.set(id, because)
+      changed = true
+    }
+  }
+  return blocked
 }
 
 /** For each planned course, how many later planned courses need it first, directly or through others. */
@@ -153,13 +188,14 @@ const unique = (list: string[]) => [...new Set(list)]
 const code = (id: string) => toDisplayCode(id).replace(" ", "")
 
 export function toPlanView(plan: Plan, check: PlanCheck | null, catalog: Catalog, context: PlanContext): PlanView {
-  return markReplaceable(buildView(plan, check, catalog, context))
+  return buildView(plan, check, catalog, context)
 }
 
 function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, context: PlanContext): PlanView {
   const slotLabel = new Map(plan.slots.map((s) => [s.slotId, s.label]))
   const programId = plan.programIds[0]
   const unlocks = unlockCounts(plan, catalog)
+  const blocked = blockedCourses(plan, catalog, context)
   const planned = new Set(plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [c.courseId] : []))))
   const taken = new Set([...planned, ...context.held])
   const room = plan.terms
@@ -196,8 +232,8 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
           takeWith: c.courseId
             ? [...new Set(leaves(catalog.courses[c.courseId]?.corequisite?.tree))].filter((id) => id !== c.courseId && t.courses.some((x) => x.courseId === id)).map(code)
             : [],
-          removable: c.locked && (c.slotIds.length === 0 || !!forHours),
-          replaceable: false,
+          removable: !!c.courseId && !registered,
+          blockedBy: c.courseId ? [...(blocked.get(c.courseId) ?? [])].map(code) : [],
           requirement: (forHours && groupName(catalog, forHours)) ?? requirementOf(plan, catalog, c) ?? (registered ? "Elective" : null),
           registered,
           hoursFor: c.why === "placeholder" ? (c.slotIds[0]?.split("#")[0] ?? null) : forHours,
@@ -232,6 +268,7 @@ function buildView(plan: Plan, check: PlanCheck | null, catalog: Catalog, contex
     history: context.history ?? [],
     adds: [],
     earlier: context.earlier ?? null,
+    breakdown: { programs: [], genEd: [], tracking: [], removedElsewhere: [] },
   }
 }
 

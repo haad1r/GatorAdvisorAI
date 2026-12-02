@@ -170,8 +170,8 @@ export type PlanRequest = {
   locks: { courseCode: string; term: string; forHours?: string }[]
   /** Courses to pick first where a requirement offers a choice (a swap). */
   prefer?: string[]
-  /** Electives the student removed: the planner picks another option for the same requirement instead. */
-  avoid?: string[]
+  /** Courses the student took out of the plan. Nothing replaces them: their requirement shows the gap. */
+  removed?: string[]
   /** Programs this plan adds on top of the declared major (a second major or a minor), by id. At most 3. */
   programs?: string[]
 }
@@ -220,10 +220,10 @@ export type PlanCourse = {
   options: { courseCode: string; title: string | null }[]
   /** Corequisites planned in the same term. */
   takeWith: string[]
-  /** The student added it and no requirement needs it, so it can be removed. */
+  /** Any course but one the student is registered for can be taken out of the plan. */
   removable: boolean
-  /** An elective the planner chose: removing it makes the planner pick another option for the same requirement. */
-  replaceable: boolean
+  /** Courses the student removed that this one needs first, directly or through another planned course. */
+  blockedBy: string[]
   /** What it counts toward, short: "Major Electives", "Computing Core", "Prerequisite". */
   requirement: string | null
   /** Already registered for this term: fixed in the plan, changed in ONE.UF, not here. */
@@ -238,6 +238,52 @@ export type PlanHistoryTerm = {
   status: "done" | "now"
   credits: number
   courses: { courseCode: string; title: string | null; credits: number; grade: string | null; transfer: boolean }[]
+}
+
+/** One requirement's credits: done, being taken now, planned, and any gap left. */
+export type BreakdownRequirement = {
+  id: string
+  name: string
+  needed: { credits: number | null; courses: number | null }
+  done: number
+  inProgress: number
+  planned: number
+  /** covered: what's done, in progress and planned adds up to what's needed. short: it doesn't. */
+  status: "done" | "covered" | "short" | "unknown"
+  /** Credits nothing covers yet; null when the requirement's credits aren't known. */
+  short: number | null
+  /** Why it's done or unknown, in the engine's words ("Met by your Florida AA"). */
+  note: string | null
+  courses: { courseCode: string | null; label: string; credits: number; state: "done" | "now" | "planned"; term: string | null }[]
+  /** Courses the student removed that filled it, for "Put back". */
+  removed: string[]
+}
+
+export type BreakdownMilestone = {
+  id: string
+  semester: number
+  dueTerm: string
+  description: string
+  status: TrackingStatus
+  reason: string
+  /** Planned courses due by this milestone; late: planned after it's due. */
+  plannedIn: { courseCode: string; term: string; late: boolean }[]
+}
+
+/** The plan by requirement: each program's areas, Gen Ed once, and Critical Tracking as a map. */
+export type PlanBreakdown = {
+  programs: {
+    id: string
+    name: string
+    kind: "major" | "minor" | "certificate"
+    credits: { needed: number | null; done: number; inProgress: number; planned: number }
+    areas: { kind: "major" | "college"; requirements: BreakdownRequirement[] }[]
+  }[]
+  /** UF Gen Ed, merged across the plan's programs (each lists its own share). */
+  genEd: BreakdownRequirement[]
+  tracking: { programId: string; programName: string; milestones: BreakdownMilestone[]; nextDeadline: string | null }[]
+  /** Removed courses that filled no requirement (a prerequisite), for "Put back". */
+  removedElsewhere: string[]
 }
 
 export type PlanTerm = { term: string; credits: number; creditCap: number; summer: boolean; courses: PlanCourse[] }
@@ -282,6 +328,7 @@ export type PlanView = {
   earlier: { credits: number; courses: number } | null
   /** Programs this plan adds on top of the major. */
   adds: { id: string; name: string; kind: "major" | "minor" | "certificate" }[]
+  breakdown: PlanBreakdown
 }
 
 /** One place a course could move to, and what that would change. */

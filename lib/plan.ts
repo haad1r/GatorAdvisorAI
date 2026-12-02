@@ -8,6 +8,7 @@ export const MIN_CREDIT_CAP = 6
 export const MAX_CREDIT_CAP = 18
 export const MAX_LOCKS = 60
 export const MAX_PREFER = 60
+export const MAX_REMOVED = 60
 
 const ORDER: Record<string, number> = { Spring: 0, Summer: 1, Fall: 2 }
 
@@ -45,9 +46,9 @@ export function validatePlanRequest(r: Partial<PlanRequest> | null | undefined):
   const programs = r?.programs
   if (programs !== undefined && (!Array.isArray(programs) || programs.length > 3 || programs.some((id) => typeof id !== "string" || !/^[a-z0-9_-]+$/.test(id))))
     add("programs", "Choose up to 3 programs to add.")
-  const avoid = r?.avoid
-  if (avoid !== undefined && (!Array.isArray(avoid) || avoid.length > MAX_PREFER || avoid.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
-    add("avoid", "Removed courses need a course code.")
+  const removed = r?.removed ?? (r as { avoid?: unknown } | undefined)?.avoid
+  if (removed !== undefined && (!Array.isArray(removed) || removed.length > MAX_REMOVED || removed.some((c) => typeof c !== "string" || !COURSE_CODE.test(c))))
+    add("removed", "Removed courses need a course code.")
   const locks = r?.locks
   if (
     !Array.isArray(locks) ||
