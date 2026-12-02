@@ -921,7 +921,8 @@ export type CourseSummary = {
   /** As UF prints it: "COP 3530". */
   code: string
   name: string
-  credits: { min: number; max: number }
+  /** null for a schedule-only course with no section in the open terms; show "Credits not listed", never 0. */
+  credits: { min: number; max: number } | null
   genEd: GenEdArea[]
   quest: Quest | null
   department: { slug: string; name: string }

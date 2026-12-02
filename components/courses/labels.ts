@@ -28,7 +28,9 @@ export const LEVELS = [1000, 2000, 3000, 4000] as const
 
 export const CREDIT_OPTIONS = [1, 2, 3, 4, 5] as const
 
-export function formatCredits({ min, max }: { min: number; max: number }) {
+export function formatCredits(credits: { min: number; max: number } | null) {
+  if (!credits) return "Credits not listed"
+  const { min, max } = credits
   const n = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1))
   if (min === max) return `${n(min)} ${min === 1 ? "credit" : "credits"}`
   return `${n(min)}–${n(max)} credits`

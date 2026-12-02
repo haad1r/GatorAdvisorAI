@@ -48,8 +48,8 @@ describe("searchCourses", () => {
     for (const c of r.results) {
       expect(c.department.slug).toBe("mathematics")
       expect(c.level).toBe(2000)
-      expect(c.credits.min).toBeLessThanOrEqual(4)
-      expect(c.credits.max).toBeGreaterThanOrEqual(4)
+      expect(c.credits!.min).toBeLessThanOrEqual(4)
+      expect(c.credits!.max).toBeGreaterThanOrEqual(4)
     }
     const quest = await searchCourses(new URLSearchParams("genEd=quest1"))
     expect(quest.total).toBeGreaterThan(0)
@@ -107,6 +107,14 @@ describe("getCourse", () => {
     const c = (await getCourse(scheduleOnly.id))!
     expect(c.credits).toEqual({ min: 1, max: 3 })
     expect(c.description).toMatch(/^Not in the/)
+  })
+
+  it("doesn't report 0 credits for a schedule-only course with no sections in the open terms (#40)", async () => {
+    const { getEngine } = await import("./engine")
+    const scheduleOnly = Object.values(getEngine().catalog.courses).find((x) => x.origin === "schedule")!
+    database.respond = catalogTables([])
+    const c = (await getCourse(scheduleOnly.id))!
+    expect(c.credits).toBeNull()
   })
 
   it("returns null for an unknown course", async () => {
