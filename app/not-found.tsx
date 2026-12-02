@@ -3,7 +3,7 @@ import Link from "next/link"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { buttonVariants } from "@/components/ui/button"
 
-export const metadata: Metadata = { title: "Page not found · GatorAdvisor AI" }
+export const metadata: Metadata = { title: "Page not found · GatorAdvisor" }
 
 /* Any address that matches no page. Signed-out visitors reach it too, so it needs no session. */
 export default function NotFound() {
