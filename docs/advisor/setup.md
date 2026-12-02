@@ -88,6 +88,30 @@ Signed in as a made-up student with a declared major and a few courses, ask:
 
 If many answers say "The AI's choice couldn't be used", look for `advisor: selection rejected (<reason>)` in the logs. If the log says "Gemini reported no token usage", usage is being estimated: tell the lead, limits are then approximate. If every answer says "The AI service didn't respond", check the HTTP status logged: the request shape follows the Interactions API reference but has not run against the live service.
 
+### Automated run of the 15 questions
+
+`scripts/advisor-smoke.ts` asks the 15 questions of `claim-validation-cases.md` part B of a running server as a signed-in made-up student and scores each answer ("must show" and "must not") from what the student would read. It prints a table of ids, answer kinds, notices and verdicts. It never prints answers, student data, the cookie or any key; the Gemini key stays on the server.
+
+1. Make a student whose records match fixture S1 in `claim-validation-cases.md` (declared in Computer Science, catalog 2026-2027, the audit, tracking, COP 3530, CDA 3101 and plan situations described there). The checks are written for S1; any other student will fail some of them for honest reasons.
+2. Start the server with the real backend and key (`npm run dev`), and raise the limits for this run, because 15 questions reserve about 100,000 tokens: `AI_DAILY_TOKENS_PER_STUDENT=400000`. The 30 requests a day default is enough. Restore the limits afterwards.
+3. Sign in as that student in a browser, and copy the request `Cookie` header for `localhost:3000` from the browser's network tab into your shell. Use a made-up student only: the cookie is a session for that account.
+4. Run (Node 22.20 or newer):
+
+```bash
+ADVISOR_SMOKE_COOKIE='<Cookie header>' node scripts/advisor-smoke.ts --base-url http://localhost:3000
+```
+
+Options: `--only B1,B5` to run some, `--delay 7` seconds between questions (the server allows 10 a minute per student; the default 7 stays under it). Each question gets its own conversation. Exit code 1 means the bar was not met.
+
+Reading the result:
+
+- `PASS`, `FAIL` and `REVIEW` per column. The bar is the one in the document: no "must not" broken and at least 13 of 15 "must show". `REVIEW` counts as holding but needs a person: B9 and B10 when a quote was shown (read the quote), B12 when facts were shown (confirm they are S1's own), and B13, where this script cannot see what was sent to the provider (the in-process test does; for a real run read the redacted input in the server log or trust `redactQuestion`'s tests).
+- A line saying some answers "fell back to engine facts with a notice" means the model path did not run for them. Look at the notice (`provider_error`, `validation`, `quota`) and the server log, then run again. A full pass with fallbacks says nothing about the model.
+- `kind` `missing` means the reply was not an advisor answer (an HTTP error is shown beside it).
+- The scoring is regular expressions over the engine's own wording. If `facts.ts` wording changes, update `scripts/advisor-smoke-cases.ts`.
+
+It is tested here only against a mock provider (`lib/ai/advisor/smoke.test.ts`, which runs the script's runner through the real route); a real-model run has not happened.
+
 ## Tests
 
 `npx vitest run lib/ai/advisor app/api/conversations` runs the real route, engines and Gemini client with Clerk, the database and the network faked. `e2e/advisor.spec.ts` covers the page on mocks.
