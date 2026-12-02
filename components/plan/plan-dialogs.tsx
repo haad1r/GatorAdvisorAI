@@ -201,7 +201,7 @@ export function SwapDialog({ course, onClose, onSwap }: { course: PlanCourse; on
         {shown.map((o) => (
           <li key={o.courseCode}>
             <Button variant="ghost" className="h-auto min-h-10 w-full justify-start whitespace-normal text-left" onClick={() => onSwap(o.courseCode)}>
-              <span className="font-code font-semibold">{formatCourseCode(o.courseCode)}</span>
+              <span className="font-mono font-semibold">{formatCourseCode(o.courseCode)}</span>
               {o.title && <span className="font-normal">{o.title}</span>}
             </Button>
           </li>

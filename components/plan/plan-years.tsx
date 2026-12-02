@@ -120,7 +120,7 @@ function HistoryColumn({ term }: { term: PlanHistoryTerm }) {
           <li key={c.courseCode} className="flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="flex items-baseline gap-2">
-                <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-code text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
+                <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-mono text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
                   {formatCourseCode(c.courseCode)}
                 </Link>
                 <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
@@ -244,7 +244,7 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
   const link = (
     <Link
       href={`/courses/${c.courseCode.toLowerCase()}`}
-      className={cn("font-code text-sm font-semibold underline-offset-4 hover:underline", blocked ? "text-destructive" : "text-brand-blue")}
+      className={cn("font-mono text-sm font-semibold underline-offset-4 hover:underline", blocked ? "text-destructive" : "text-brand-blue")}
       aria-describedby={blocked ? `${c.courseCode}-${term.replace(" ", "-")}-blocked` : undefined}
     >
       {code}

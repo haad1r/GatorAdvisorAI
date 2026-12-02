@@ -70,7 +70,7 @@ export function CourseSearchBox({
                     onClick={() => onPick(c)}
                   >
                     <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="font-code font-semibold whitespace-nowrap">{c.code}</span>
+                      <span className="font-mono font-semibold whitespace-nowrap">{c.code}</span>
                       <span>{c.name}</span>
                       <span className="text-muted-foreground">{formatCredits(c.credits)}</span>
                     </span>

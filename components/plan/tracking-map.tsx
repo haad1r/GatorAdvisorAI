@@ -148,7 +148,7 @@ function MilestoneDetail({ milestone: m }: { milestone: BreakdownMilestone }) {
                 c.late ? "bg-destructive/10 font-medium text-destructive" : "bg-brand-blue/10 text-foreground"
               )}
             >
-              <span className="font-code font-semibold">{formatCourseCode(c.courseCode)}</span> planned for {c.term}
+              <span className="font-mono font-semibold">{formatCourseCode(c.courseCode)}</span> planned for {c.term}
               {c.late && ", after the deadline"}
             </li>
           ))}
