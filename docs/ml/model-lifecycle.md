@@ -199,11 +199,11 @@ Serving integration below is still pending. A local artifact validator and scori
 | Stable server-side holdback assignment | Sid |
 | `versions.model` and `versions.experiment`; `model_version`, `experiment_id` and `cohort` columns on `recommendation_events`; a list's values kept on its later feedback | Sid, with the back-end owner for the migration |
 | The arranged-course rule after the model's order, before the top results | Sid (serving), Alan (evaluation replay) |
-| `model_version`, `experiment_id` and `cohort` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan |
-| Writing the artifact in the [model-artifact.md](model-artifact.md) format, including reasons | Alan |
-| RFC 8785 canonicalization in the training writer (Python) and the serving validator (TypeScript), with shared cross-language test cases that must produce identical bytes and digests: scientific notation (`1e-7`, `1e21`), integer-valued floats (`1.0` → `1`), negative zero (`-0.0` → `0`), and key ordering by UTF-16 code units | Alan (writer), Sid (validator) |
-| Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan, with Haadi |
-| Weekly comparison of assigned cohorts, with fallbacks reported | Alan |
+| `model_version`, `experiment_id` and `cohort` in the export (`scripts/export-events.mjs`), and leaving learned-model exposures out of training (`ml/eval_data.py`) | Alan: **done**, `events_export_v2` with `model_fallback`, `list_id` and `provenance_verified` too |
+| Writing the artifact in the [model-artifact.md](model-artifact.md) format, including reasons | Alan: **done**, `ml/model_artifact.py` |
+| RFC 8785 canonicalization in the training writer (Python) and the serving validator (TypeScript), with shared cross-language test cases that must produce identical bytes and digests: scientific notation (`1e-7`, `1e21`), integer-valued floats (`1.0` → `1`), negative zero (`-0.0` → `0`), and key ordering by UTF-16 code units | Alan (writer): **done**; Sid (validator): **done**. Shared cases in `ml/fixtures/canonical-json-cases.json` |
+| Per-course, at-least-5-students failure examples in kept reports (`ml/eval_runner.py`) | Alan: **done**, per-request examples only in `working-examples.json` |
+| Weekly comparison of assigned cohorts, with fallbacks reported | Alan: **done**, `ml/weekly_comparison.py` |
 
 
 ## Implementation handoff

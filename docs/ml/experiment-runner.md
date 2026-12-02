@@ -60,7 +60,18 @@ Reused: `prepare()` and `split_user()` (leakage rules and holdout),
 
 **Events:** the JSONL from `scripts/export-events.mjs`. The runner asks that
 script which fields it produces and rejects a file that differs. Every row also
-names `export_schema_version` (`events_export_v1`); another value stops the run.
+names `export_schema_version` (`events_export_v2`); another value stops the run.
+
+**Serving provenance (`events_export_v2`):** each row has `model_version`,
+`model_fallback`, `experiment_id`, `cohort` and `provenance_verified`
+([model-serving.md](model-serving.md)). By default (`exposures` in
+`eval_config.json`, or `--exposures`) only lists the server verified as served by
+the baseline are used: `model_version` null **and** `provenance_verified` true.
+Lists served by a learned model are never used. Legacy unverified lists can be
+opted in with `--exposures baseline_including_unverified`; they are never assumed
+to be baseline from a null model. Every report counts lists by exposure and by
+verified cohort, and fallback reasons, under `gate.measured.provenance`. Feedback
+whose versions or cohort differ from its list's is dropped and counted.
 
 **Similarity switch:** lists matched by a model also carry `vector_version` and
 each course's `similarity` in the snapshot, and are replayed with it
@@ -161,6 +172,20 @@ synthetic. `SYN` course codes mark fixtures.
 - **Cold start:** no survey, no earlier events, both, and warm, with ranking
   metrics, full-length lists and whether a requirement course reaches the top k.
 - **Failure examples:** requests where a disliked course outranks a liked one.
+  The kept `report.json` lists them **per course**, only for a course involved for
+  at least 5 students, with no request ids. Per-request examples go to
+  `working-examples.json`, which is deleted with the export after review.
+- **Candidate replay as served:** the candidate's order gets the arranged-course
+  rule (arranged courses last) before the top results, and each course gets the
+  reasons the server would show: a true fact plus a contribution of at least
+  `reasons.min_contribution`. The server falls back to the baseline order when any
+  displayed course has none (`reasons.fallback: "whole_list"`), so **promotion
+  metrics score the candidate as served**: the model's order where it would be
+  served, the baseline's where it would fall back. `candidate_as_served` counts
+  both. The model's own order on every list is reported separately under
+  `model_only` and is never used for promotion. `"per_course"` replays the proposed
+  alternative (the model's order always, baseline reasons where it has none); it is
+  not the serving contract until serving and model-artifact.md change with it.
 - **Recorded:** configuration, cutoff, dataset, scoring, survey, interest-list,
   tag and model versions, hashes of inputs and scorer, exclusion counts.
 
@@ -170,14 +195,14 @@ Every dropped event or request is counted under "Excluded records".
 
 **Made by the team lead's delegate on 2026-11-30 in Ryan's absence; open to
 Ryan's revision.** Ryan has not reviewed or approved them. They settle the runner's former open questions. Numbers are in
-`ml/eval_config.json` (`eval_config_v2`).
+`ml/eval_config.json` (`eval_config_v3`).
 
 | # | Question | Decision | Why |
 |---|---|---|---|
 | 1 | Candidate pool | Shown courses only; no new table | Only shown courses can be labeled. So a model is judged at re-ordering a list, never at choosing from the whole eligible pool |
 | 2 | Candidate model and features | Logistic regression (L2, standardized) on `interest_overlap`, `fills_requirement`, `level_match`, from one feature version (`features_v1`, `features_v2` or `features_v3`) | Three coefficients are about what a first pilot's labels can support, and the features are already captured with each impression. It ignores Q2, Q3, Q5 and Q6 |
 | 3 | Feedback linkage | `list_id`, else `request_id` | It is what the app sends |
-| 4 | Export schema version | `events_export_v1` on every row; the runner and the gate decision check it | A changed format must not pass unnoticed |
+| 4 | Export schema version | `events_export_v2` on every row; the runner and the gate decision check it | A changed format must not pass unnoticed |
 | 5 | Salt and split | Keep one `EXPORT_SALT` for the whole evaluation, outside the repo | A new salt moves students between train and test. The pinned file hashes catch a swap |
 | 6 | Q2 | A preference: it never filters and is never a violation | `survey_v1` and the scorer already say so; the student was told the same |
 | 7 | Dislike | A negative label; does not suppress. Only not-interested suppresses, until a later like or add-to-plan | The page offers both buttons, so they mean different things |

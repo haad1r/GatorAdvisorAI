@@ -53,7 +53,7 @@ const compatibility = z.strictObject({
 const schema = z.strictObject({
   format: z.literal("model_artifact_v1"), model_version: label, artifact_sha256: digest,
   created_at: instant, training_data_snapshot_at: instant, expires_at: instant,
-  dataset: z.strictObject({ dataset_version: label, export_schema_version: z.literal("events_export_v1"), sha256: digest }),
+  dataset: z.strictObject({ dataset_version: label, export_schema_version: z.literal("events_export_v2"), sha256: digest }),
   compatible_inputs: compatibility,
   model: z.strictObject({ family: z.literal("logistic_regression"),
     features: z.array(z.strictObject({ id: z.enum(featureIds), preprocessing })).length(3),

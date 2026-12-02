@@ -5,7 +5,7 @@
   "expires_at": "2027-03-31T12:00:00Z",
   "dataset": {
     "dataset_version": "dataset_v1_20270301",
-    "export_schema_version": "events_export_v1",
+    "export_schema_version": "events_export_v2",
     "sha256": "12b56a18bd5739597e336789b85a48fc06f1ef53e8a9ab75d501b8d280a7c3fb"
   },
   "compatible_inputs": {
@@ -82,6 +82,6 @@
   "approval": {
     "pr": 999
   },
-  "model_version": "model_logistic_20270301_ca3de5c555f4",
-  "artifact_sha256": "ca3de5c555f4676e8f9b970209baa9ef3752b33e911d91cd912550331c473698"
+  "model_version": "model_logistic_20270301_e95d7e59be88",
+  "artifact_sha256": "e95d7e59be885e54cc316e6ea9b7573e38567773484c6aa2be92ca150c1a37f9"
 }

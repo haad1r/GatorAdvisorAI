@@ -121,6 +121,34 @@ configuration disables Gemini; paid-answer evaluation is a separate test.
 - Retained failure examples follow the at-least-five-students per-course rule;
   delete student-level working files after review as agreed.
 
+### Status of Alan's handoff items (2026-12-01)
+
+| Item | Where |
+| --- | --- |
+| Artifact writer, RFC 8785, refuses synthetic/short reports and the promotion folder | `ml/model_artifact.py` |
+| Shared byte/digest cases, run by both languages; TypeScript validates a Python-written artifact | `ml/fixtures/canonical-json-cases.json`, `ml/test_model_artifact.py`, `lib/ai/recommendations/model-artifact.test.ts` |
+| Provenance columns exported (`events_export_v2`), fallback vocabulary kept in step with the server, no receipts | `scripts/export-events.mjs`, `lib/server/export-events.test.ts` |
+| Verified-baseline-only by default; legacy and learned lists counted separately; feedback must match its list's provenance | `ml/eval_data.py` |
+| Replay: arranged-last, server-factual positive-contribution reasons, share of lists that would fall back | `ml/eval_runner.py` |
+| Per-course (≥5 students) kept failure examples; per-request examples in a working file | `ml/eval_runner.py` |
+| Weekly assigned-cohort comparison with fallback reasons and rates | `ml/weekly_comparison.py` |
+
+Still open: running any of it on real data (needs the backend rollout, the signing
+key and a gate PASS), and the reason-coverage question below.
+
+**Reason coverage.** The server falls back for the whole list when any displayed
+course has no supported reason. On the synthetic data every list would fall back:
+about 41% of courses match none of interest, a "yes" requirement flag or the
+picked level. Real lists will often contain such a course too. Either the rule
+becomes per course (a course without a model reason keeps a baseline reason) or
+the model cannot serve most lists; this needs Sid's decision before a promotion.
+Sid is open to per-course explanation fallback, provided baseline reasons stay
+factual and are never presented as reasons for the model's order. Serving, replay
+and model-artifact.md change together, before any promotion. Until then the
+replay follows the current whole-list rule: promotion metrics use the order a
+student would actually see, fallbacks included, and model-only metrics are
+reported apart.
+
 ## First promotion (separate approval, not performed here)
 
 After the real-data gate, compatible artifact, required metrics, reason checks,
