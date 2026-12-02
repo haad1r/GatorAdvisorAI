@@ -558,7 +558,16 @@ export type AdvisorStatus = AuditStatus | "at_risk" | "upcoming" | "eligible" | 
 export type AdvisorFact = { id: string; status: AdvisorStatus; text: string; sources: SourceReference[] }
 
 /** A passage from a UF catalog page, word for word, with where and when it was read. */
-export type AdvisorQuote = SourceReference & { text: string }
+export type AdvisorQuote = SourceReference & {
+  text: string
+  /** The catalog year the page text belongs to; absent or empty when the source didn't say. */
+  catalogYear?: string
+  /**
+   * Set by the server by comparing catalogYear with the student's profile: same year, a different one, or
+   * not comparable (either side unknown). Absent on messages saved before this field existed.
+   */
+  yearCheck?: "same" | "differs" | "unknown"
+}
 
 /** Why the AI didn't answer and the engine did. */
 export type AdvisorNotice = "no_key" | "quota" | "usage_check" | "timeout" | "provider_quota" | "provider_error" | "validation" | "stale"

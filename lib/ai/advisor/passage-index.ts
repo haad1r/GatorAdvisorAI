@@ -14,6 +14,8 @@ export type Passage = {
   url: string
   /** ISO timestamp of when the page was read. */
   fetchedAt: string
+  /** The catalog year of the row, e.g. 2026-2027; empty when the row has none. */
+  catalogYear: string
   text: string
 }
 export type Found = Passage & { score: number }
@@ -38,7 +40,7 @@ export function passageIndex({ policy, policyRows }: { policy: PolicyVectors; po
       section.passage.text += `\n${row.text}`
     } else {
       const title = row.heading ? `${row.page_title}: ${row.heading}` : row.page_title
-      sections.set(key, { ids: [row.id], passage: { key: row.id, title, url: row.source_url, fetchedAt: row.fetched_at, text: row.text } })
+      sections.set(key, { ids: [row.id], passage: { key: row.id, title, url: row.source_url, fetchedAt: row.fetched_at, catalogYear: (row.catalog_year ?? "").trim(), text: row.text } })
     }
   }
 

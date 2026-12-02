@@ -50,7 +50,7 @@ describe("the passage index", () => {
     await build(["--check"], deps, root)
     expect(embed.mock.calls[0][0][0]).toBe("title: Page: Drops | text: ALPHA the rule.")
     expect(search()).toEqual([
-      { key: "a-001", title: "Page: Drops", url: URL_A, fetchedAt: "2026-11-30T00:00:00+00:00", text: "ALPHA the rule.\nThe exception to it.", score: 1 },
+      { key: "a-001", title: "Page: Drops", url: URL_A, fetchedAt: "2026-11-30T00:00:00+00:00", catalogYear: "2026-2027", text: "ALPHA the rule.\nThe exception to it.", score: 1 },
     ])
     expect(search(1.01)).toEqual([])
   })
