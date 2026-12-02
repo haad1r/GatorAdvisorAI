@@ -20,8 +20,8 @@ The real backend is also needed: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, th
 
 ## Before turning it on
 
-1. Create the key in an approved Google AI Studio project, and set a spend limit and billing alert there. The app's token limits are a second line, not a billing control.
-2. Read the Gemini API terms for the tier you use. Unpaid tiers may let Google use submitted content to improve its products; use a paid tier for real students.
+1. Create the key in an approved Google AI Studio project. The project uses the free tier on purpose (no billing, so nothing can be charged). The app's token limits are a second line that keeps usage inside the small free quota.
+2. Read the Gemini API terms for the tier you use. Unpaid tiers may let Google use submitted content to improve its products. Tell pilot students that advisor questions go to Google, and keep question redaction on. If that is not acceptable for real students, the choice is a paid tier or turning the advisor model off (engine-only answers).
 3. Run the smoke check below with a made-up student.
 
 ## What leaves the server

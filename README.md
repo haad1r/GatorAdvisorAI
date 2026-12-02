@@ -135,7 +135,7 @@ The app is a standard Next.js server (Node runtime). It currently runs on Vercel
 3. **Supabase:** the `catalog` schema must be exposed (Project Settings, API, exposed schemas), and every migration applied (apply by `supabase db push`, never by pasting SQL into the dashboard). Load the catalog with `tools/db/load_catalog.py`; load dates are in [docs/database.md](docs/database.md).
 4. **Data files:** the API reads `data/` at run time; `next.config.ts` already includes those files and the PDF worker. The build warns that `lib/engines/catalog/load.ts` makes it trace the whole project, which makes server bundles larger; watch the function size limit.
 
-**Known gaps before a public launch:** no person has reviewed the course tags (`tags_v2` was an AI review approved by `fanggs`), there is no source for class meeting times or a credit limit, and the production Clerk instance, a Gemini spending limit and a backup decision are still open (#80).
+**Known gaps before a public launch:** no person has reviewed the course tags (`tags_v2` was an AI review approved by `fanggs`), there is no source for class meeting times or a credit limit, and the production Clerk instance, the backup decision is still open (#80). The advisor runs on Gemini's free tier by choice (no billing): the quota is small, and when it runs out the advisor shows engine-only answers.
 
 **Never commit `.env.local`, API keys, or real student transcripts.**
 
