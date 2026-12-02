@@ -67,7 +67,7 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 | Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
 | Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
-| Plan | `/plan` | Choices, term columns, locks, warnings, what's not included, What-If |
+| Plan | `/plan` | Schedule view (choices, school-year rows, locks, problems) and Breakdown view (requirements as credit blocks, Gen Ed, Critical Tracking map, things to know, minor fit) |
 | Schedule | `/schedule`, `/schedule/build` | Week grid and list; builder with sections, meeting times, blocked times, compare and registration check |
 | Advisor | `/advisor` | Conversations, questions, engine answers with sources and notices |
 | Import | `/import` | Degree audit or transcript upload, review list, save |
@@ -105,12 +105,16 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | Desktop | Phone |
 | --- | --- |
 | ![Plan, desktop](screens/plan-1280.png) | ![Plan, phone](screens/plan-375.png) |
+| ![Plan breakdown, desktop](screens/plan-breakdown-1280.png) | ![Plan breakdown, phone](screens/plan-breakdown-375.png) |
 
 - The answer comes first: "Graduate in Spring 2029", in the hero size, then one sentence (terms left, average load, room for a minor). When a plan doesn't fit, the same spot reads "Doesn't fit by …" with buttons that fix it, not an error.
 - Three settings, no Build or Save buttons: credits per term (a stepper, which moves the graduation term), summers (a switch; summers stay near 6 credits), and graduation ("As soon as possible" or a term). Every change saves on its own; "Saving…" and "Saved" show beside the headline.
 - Terms sit in school-year rows, fall, spring and summer side by side, with a thin load bar (blue, orange for summer). On phones they stack and only the next term is open; the rest fold to one line.
 - A course line is its code, title and credits. Small flags appear only for what a student wouldn't assume: an orange flag beside the credits for Critical Tracking (its deadline shows on hover, focus or tap), "Take with" a corequisite, "N later courses need this", and "You placed this here". Offering notes are left off; "How this plan was made" says it once.
-- Each course has a menu: Move (a dialog listing every term, which ones won't work and why, and what a move pushes back), Swap (for requirements with a choice), Remove (only courses the student added), and Why it's here.
+- Each course has a menu: Move (a dialog listing every term, which ones won't work and why, and what a move pushes back), Swap (for requirements with a choice), Remove (any course but one you're registered for), and Why it's here. Removing leaves a gap: nothing replaces the course, and planned courses that need it first turn red and dimmed, with "Needs COP 3530 first, which you removed." written under them and on hover or focus of the code. A notice under the view switch offers Put it back.
+- Two views of one plan, a switch under the summary kept in the address (`?view=breakdown`): **Schedule** (settings and the school-year rows above, plus any problems) and **Breakdown** (the plan by requirement, then Things to know and the minor fit check).
+- Breakdown draws every credit as a block, grouped by course: done in ink (`--track-done`), taking now in orange, planned in a blue tint, and the gap as dashed red outlines, so "3 credits not planned" reads as three empty blocks. Each program opens with its credits in the hero size and one segmented bar; each requirement is a `<details>` row (status in words and an icon, then its courses and Put back for removed ones). Gen Ed is one list merged across programs. Requirements over 40 credits draw a slim bar instead of blocks.
+- Critical Tracking is a line of semesters: in a row on wide screens, where one stop opens below (the next deadline first, ringed in orange), and down the page on phones with every stop's details. Planned courses due by a milestone show as chips, red when planned after the deadline.
 - "Things to know" groups the checks in plain-language disclosures; problems start open, background starts closed.
 
 ### Schedule
