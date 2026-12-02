@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertTriangleIcon, CalendarCheckIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PinIcon, PlusIcon, WaypointsIcon } from "lucide-react"
+import { AlertTriangleIcon, BanIcon, CalendarCheckIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PinIcon, PlusIcon, WaypointsIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
+import { Tooltip } from "@/components/ui/tooltip"
 import type { PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import { termProblems } from "@/lib/plan-checks"
@@ -17,7 +18,7 @@ export type CourseActions = {
   onSwap: (course: PlanCourse, term: string) => void
   onDetails: (course: PlanCourse, term: string) => void
   onUnpin: (courseCode: string) => void
-  /** An added course comes out of the plan; an elective the planner chose is replaced by another option. */
+  /** The course comes out of the plan and nothing replaces it. */
   onRemove: (course: PlanCourse) => void
 }
 
@@ -236,19 +237,35 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })
   if (c.registered) flags.push({ icon: CalendarCheckIcon, text: "Registered" })
-  if (c.locked) flags.push({ icon: PinIcon, text: c.removable ? "You added this" : "You placed this here" })
+  // A pinned course no requirement needs is one the student added.
+  const added = c.locked && c.requirement === "Your pick"
+  if (c.locked) flags.push({ icon: PinIcon, text: added ? "You added this" : "You placed this here" })
+  const blocked = c.blockedBy.length ? `Needs ${c.blockedBy.map(formatCourseCode).join(" and ")} first, which you removed.` : null
+  const link = (
+    <Link
+      href={`/courses/${c.courseCode.toLowerCase()}`}
+      className={cn("font-code text-sm font-semibold underline-offset-4 hover:underline", blocked ? "text-destructive" : "text-brand-blue")}
+      aria-describedby={blocked ? `${c.courseCode}-${term.replace(" ", "-")}-blocked` : undefined}
+    >
+      {code}
+    </Link>
+  )
 
   return (
-    <li className="flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <li className={cn("flex items-start gap-2 border-b border-border/70 py-2 last:border-b-0", blocked && "border-l-2 border-l-destructive pl-2")}>
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", blocked && "opacity-70")}>
         <p className="flex items-baseline gap-2">
-          <Link href={`/courses/${c.courseCode.toLowerCase()}`} className="font-code text-sm font-semibold text-brand-blue underline-offset-4 hover:underline">
-            {code}
-          </Link>
+          {blocked ? <Tooltip content={blocked}>{link}</Tooltip> : link}
           <span className="text-xs tabular-nums text-muted-foreground">{c.credits} cr</span>
           {c.deadline && <TrackingFlag deadline={c.deadline} />}
         </p>
         {c.title && <p className="text-sm leading-snug">{c.title}</p>}
+        {blocked && (
+          <p id={`${c.courseCode}-${term.replace(" ", "-")}-blocked`} className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+            <BanIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            {blocked}
+          </p>
+        )}
         {c.requirement && <p className="text-xs text-muted-foreground">{c.requirement}</p>}
         {flags.length > 0 && (
           <ul className="flex flex-col gap-0.5 pt-0.5">
@@ -269,8 +286,8 @@ function CourseLine({ course: c, term, actions }: { course: PlanCourse; term: st
           <MenuContent>
             {!c.registered && <MenuItem onClick={() => actions.onMove(c, term)}>Move to another term…</MenuItem>}
             {c.options.length > 0 && !c.registered && <MenuItem onClick={() => actions.onSwap(c, term)}>Swap for another course…</MenuItem>}
-            {c.locked && !c.removable && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
-            {(c.removable || c.replaceable) && <MenuItem onClick={() => actions.onRemove(c)}>Remove from plan</MenuItem>}
+            {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
+            {c.removable && <MenuItem onClick={() => actions.onRemove(c)}>Remove from plan</MenuItem>}
             <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
           </MenuContent>
         </Menu>

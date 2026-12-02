@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { EmptyState } from "@/components/feedback/empty-state"
@@ -12,6 +13,7 @@ import { PlanSettings } from "@/components/plan/plan-settings"
 import { PlanSummary } from "@/components/plan/plan-summary"
 import { PlanYears, type CourseActions } from "@/components/plan/plan-years"
 import { PlanChecks } from "@/components/plan/plan-checks"
+import { PlanBreakdownView } from "@/components/plan/plan-breakdown"
 import { AddCourseDialog, CourseDetailsDialog, MoveDialog, SwapDialog } from "@/components/plan/plan-dialogs"
 import { ProgramFit } from "@/components/plan/program-fit"
 import { PlanTabs, type TabActions } from "@/components/plan/plan-tabs"
@@ -45,6 +47,7 @@ export function PlanView() {
 }
 
 export type SaveStatus = "saving" | "saved" | "failed"
+type View = "schedule" | "breakdown"
 
 type Dialog =
   | { kind: "add"; term: string; forHours?: { group: string; name: string } }
@@ -67,6 +70,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [error, setError] = React.useState<ApiError | null>(null)
   const [announce, setAnnounce] = React.useState("")
   const [dialog, setDialog] = React.useState<Dialog>(null)
+  // Mounted only after the plan loads in the browser, so the address bar can be read here.
+  const [view, setView] = React.useState<View>(() => (new URLSearchParams(window.location.search).get("view") === "breakdown" ? "breakdown" : "schedule"))
+  const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number } | null>(null)
 
   const version = React.useRef(initial.saved?.version ?? 0)
   const [lastSaved, setLastSaved] = React.useState<PlanRequest | null>(initial.saved?.request ?? null)
@@ -118,7 +124,16 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     return () => clearTimeout(timer.current)
   }, [initial, save])
 
+  function chooseView(next: View) {
+    setView(next)
+    const url = new URL(window.location.href)
+    if (next === "breakdown") url.searchParams.set("view", "breakdown")
+    else url.searchParams.delete("view")
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+  }
+
   function change(next: PlanRequest, message: string) {
+    setJustRemoved(null)
     setRequest(next)
     setAnnounce(message)
     setStatus("saving")
@@ -146,9 +161,13 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onRemove: (course) => {
       const code = course.courseCode!
       const locks = request.locks.filter((l) => l.courseCode !== code)
-      if (course.removable) return change({ ...request, locks }, `${formatCourseCode(code)} removed from your plan.`)
       const prefer = (request.prefer ?? []).filter((c) => c !== code)
-      change({ ...request, locks, prefer, avoid: [...new Set([...(request.avoid ?? []), code])] }, `${formatCourseCode(code)} removed. Another course fills ${course.requirement ?? "its requirement"}.`)
+      // A course the student added fills nothing, so it just goes; anything else leaves a gap to see.
+      const added = course.locked && course.requirement === "Your pick"
+      const removed = added ? (request.removed ?? []) : [...new Set([...(request.removed ?? []), code])]
+      const needs = course.unlocks ? ` ${course.unlocks} later ${course.unlocks === 1 ? "course needs" : "courses need"} it first.` : ""
+      change({ ...request, locks, prefer, removed }, `${formatCourseCode(code)} removed.${needs}`)
+      if (!added) setJustRemoved({ code, unlocks: course.unlocks })
     },
   }
 
@@ -175,6 +194,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onDelete: (id) => tabAction(() => api.deletePlan(id), "Plan deleted."),
   }
 
+  const putBack = (code: string) => change({ ...request, removed: (request.removed ?? []).filter((c) => c !== code) }, `${formatCourseCode(code)} is back in your plan.`)
   const updating = status === "saving"
   const termOptions = initial.termOptions
 
@@ -192,49 +212,55 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         <LoadingBlock />
       )}
 
-      <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={change} />
-
       {error && <SaveError error={error} onRetry={() => save(request, 0)} onUndo={lastSaved ? undo : null} onReload={onReload} />}
 
       {plan && (
         <>
-          <section aria-labelledby="plan-terms" className={updating ? "opacity-60 transition-opacity motion-reduce:transition-none" : undefined} aria-busy={updating}>
-            <h2 id="plan-terms" className="sr-only">
-              Your terms
-            </h2>
-            <PlanYears plan={plan} actions={actions} />
-          </section>
+          <ViewSwitch view={view} onChange={chooseView} />
 
-          {(request.avoid ?? []).length > 0 && (
-            <section aria-labelledby="plan-removed" className="flex flex-col gap-2">
-              <h2 id="plan-removed" className="text-base font-semibold">
-                Courses you removed
-              </h2>
-              <p className="text-sm text-muted-foreground">The planner fills their requirements with other courses. Put one back to let it be chosen again.</p>
-              <ul className="flex flex-wrap gap-2">
-                {request.avoid!.map((code) => (
-                  <li key={code}>
-                    <Button
-                      variant="outline"
-                      onClick={() => change({ ...request, avoid: request.avoid!.filter((c) => c !== code) }, `${formatCourseCode(code)} can be chosen again.`)}
-                    >
-                      Put back {formatCourseCode(code)}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {justRemoved && (
+            <div className="-mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-destructive/30 bg-destructive/5 px-5 py-3 text-sm">
+              <p className="flex-1">
+                <span className="font-semibold">{formatCourseCode(justRemoved.code)} removed.</span>{" "}
+                {justRemoved.unlocks
+                  ? `${justRemoved.unlocks} later ${justRemoved.unlocks === 1 ? "course needs" : "courses need"} it first; they're marked in red.`
+                  : "Its requirement now shows the gap in Breakdown."}
+              </p>
+              <Button variant="outline" className="h-10" onClick={() => putBack(justRemoved.code)}>
+                Put it back
+              </Button>
+            </div>
           )}
 
-          <PlanChecks plan={plan} />
+          {view === "schedule" ? (
+            <>
+              <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={change} />
+              <section aria-labelledby="plan-terms" className={updating ? "opacity-60 transition-opacity motion-reduce:transition-none" : undefined} aria-busy={updating}>
+                <h2 id="plan-terms" className="sr-only">
+                  Your terms
+                </h2>
+                <PlanYears plan={plan} actions={actions} />
+              </section>
+              <PlanChecks plan={plan} problemsOnly />
+            </>
+          ) : (
+            <div id="plan-breakdown" className={updating ? "opacity-60 transition-opacity motion-reduce:transition-none" : undefined} aria-busy={updating}>
+              <PlanBreakdownView breakdown={plan.breakdown} onPutBack={putBack} />
+            </div>
+          )}
 
-          <ProgramFit
-            request={request}
-            onChange={change}
-            onNewPlan={(programId) =>
-              tabAction(() => api.createPlan({ copyFrom: planId.current, addProgram: programId }), "New plan made with that program added.")
-            }
-          />
+          {view === "breakdown" && (
+            <>
+              <PlanChecks plan={plan} />
+              <ProgramFit
+                request={request}
+                onChange={change}
+                onNewPlan={(programId) =>
+                  tabAction(() => api.createPlan({ copyFrom: planId.current, addProgram: programId }), "New plan made with that program added.")
+                }
+              />
+            </>
+          )}
 
           <p className="text-sm text-muted-foreground">
             <Link href="/audit" className="text-brand-orange-text underline-offset-4 hover:underline">
@@ -286,6 +312,32 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         />
       )}
       {dialog?.kind === "details" && <CourseDetailsDialog course={dialog.course} term={dialog.term} onClose={() => setDialog(null)} />}
+    </div>
+  )
+}
+
+/** Two ways to read one plan: term by term, or by requirement. */
+function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+  const options: [View, string][] = [
+    ["schedule", "Schedule"],
+    ["breakdown", "Breakdown"],
+  ]
+  return (
+    <div role="group" aria-label="Show the plan as" className="flex self-start rounded-full bg-muted p-1">
+      {options.map(([value, label]) => (
+        <Button
+          key={value}
+          variant="ghost"
+          aria-pressed={view === value}
+          onClick={() => onChange(value)}
+          className={cn(
+            "h-10 rounded-full px-5 text-[15px]",
+            view === value ? "bg-background font-semibold text-foreground shadow-sm hover:bg-background" : "text-muted-foreground"
+          )}
+        >
+          {label}
+        </Button>
+      ))}
     </div>
   )
 }

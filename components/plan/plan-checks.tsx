@@ -5,8 +5,8 @@ import type { PlanView } from "@/lib/api/types"
 import { groupChecks } from "@/lib/plan-checks"
 
 /** What to check about the plan, a few plain groups instead of one long list. Problems start open. */
-export function PlanChecks({ plan }: { plan: PlanView }) {
-  const groups = groupChecks(plan.checks, plan.notIncluded)
+export function PlanChecks({ plan, problemsOnly = false }: { plan: PlanView; problemsOnly?: boolean }) {
+  const groups = groupChecks(plan.checks, plan.notIncluded).filter((g) => !problemsOnly || g.tone === "problem")
   if (!groups.length) return null
   return (
     <section aria-labelledby="plan-checks" className="flex flex-col gap-3">

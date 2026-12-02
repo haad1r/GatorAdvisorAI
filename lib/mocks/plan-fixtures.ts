@@ -1,4 +1,7 @@
 import type {
+  BreakdownMilestone,
+  BreakdownRequirement,
+  PlanBreakdown,
   PlanCheckItem,
   PlanCourse,
   PlanMoveOption,
@@ -12,6 +15,7 @@ import type {
 } from "@/lib/api/types"
 import { regularTerms, termIndex } from "@/lib/plan"
 import { programsFixture } from "./fixtures"
+import { trackingFixture } from "./audit-fixtures"
 
 /*
  * A small planner for the mock student, so /plan behaves like the real one
@@ -21,7 +25,7 @@ import { programsFixture } from "./fixtures"
  */
 
 export const planTermOptions = regularTerms("Spring 2027", 12)
-export const planDefaults: PlanRequest = { targetTerm: "Spring 2029", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], avoid: [] }
+export const planDefaults: PlanRequest = { targetTerm: "Spring 2029", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], removed: [] }
 
 type Season = "Spring" | "Summer" | "Fall"
 type MockCourse = {
@@ -146,18 +150,27 @@ function termsTo(target: string, summer: boolean) {
 
 function coursesFor(request: PlanRequest, extra: MockCourse[]) {
   const prefer = request.prefer ?? []
-  const avoid = request.avoid ?? []
+  const removed = new Set(request.removed ?? [])
   const picked = CORE.map((c) => {
     if (!c.choice) return c
-    const options = CHOICES[c.choice].filter((o) => !avoid.includes(o.code))
+    const options = CHOICES[c.choice]
     return options.find((o) => prefer.includes(o.code)) ?? options[0] ?? c
-  })
+  }).filter((c) => !removed.has(c.code))
   const known = new Map([...picked, ...Object.values(CHOICES).flat(), ...extra].map((c) => [c.code, c]))
   // A pin on a course outside this list (added from Recommendations or the Add dialog) is its own course.
   const added = request.locks
     .filter((l) => !picked.some((c) => c.code === l.courseCode) && !extra.some((c) => c.code === l.courseCode))
     .map((l): MockCourse => known.get(l.courseCode) ?? { code: l.courseCode, title: "Added by you", credits: 3, seasons: ALL, fills: "" })
-  return [...picked, ...extra, ...added]
+  return [...picked, ...extra, ...added.filter((c) => !removed.has(c.code))]
+}
+
+const DEFINED = new Map([...CORE, ...Object.values(CHOICES).flat()].map((c) => [c.code, c]))
+
+/** Planned courses that need a removed one first, directly or through another, mapped to it. */
+function blockedBy(removed: string[], code: string, seen = new Set<string>()): string[] {
+  if (seen.has(code)) return []
+  seen.add(code)
+  return [...new Set((DEFINED.get(code)?.pre ?? []).flatMap((p) => (removed.includes(p) ? [p] : blockedBy(removed, p, seen))))]
 }
 
 type Attempt = {
@@ -257,8 +270,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
         unlocks: unlocks(c.code),
         options,
         takeWith: c.coreq && placed.get(c.coreq) === t ? [c.coreq] : courses.filter((x) => x.coreq === c.code && placed.get(x.code) === t).map((x) => x.code),
-        removable: pinned && !c.fills,
-        replaceable: !pinned && !registered && options.length > 0,
+        removable: !registered,
+        blockedBy: blockedBy(request.removed ?? [], c.code),
         requirement: chosenFor.has(c.code) ? "Interdisciplinary electives" : c.fills || (pinned ? "Your pick" : null),
         registered,
         hoursFor: chosenFor.get(c.code) ?? null,
@@ -269,7 +282,7 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
       list.push({
         courseCode: null, label: HOURS.label, title: null, credits: hours, why: "placeholder", fills: ["Interdisciplinary electives"], locked: false,
         offering: "confirmed", deadline: null, notes: ["The catalog describes these in words; pick courses with your advisor."], unlocks: 0, options: [], takeWith: [], removable: false,
-        replaceable: false, requirement: "Interdisciplinary electives", registered: false, hoursFor: HOURS.group,
+        blockedBy: [], requirement: "Interdisciplinary electives", registered: false, hoursFor: HOURS.group,
       })
     return { term: t, credits: sum(list), creditCap: capOf(t), summer: seasonOf(t) === "Summer", courses: list }
   })
@@ -294,6 +307,66 @@ function balanced(request: PlanRequest, target: string, steps: number[], extra: 
       if (fits(a)) return a
     }
   return front
+}
+
+type MockRequirement = { id: string; name: string; needed: number; fills: string[]; done?: string[]; now?: string[]; note?: string }
+
+/** The mock CS degree by requirement; done and in-progress courses match HISTORY. */
+const CS_REQUIREMENTS: MockRequirement[] = [
+  { id: "programming", name: "Programming", needed: 8, fills: [], done: ["COP3502C", "COP3503C"] },
+  { id: "foundational-math", name: "Foundational math", needed: 11, fills: ["Foundational math"], done: ["MAC2311", "MAC2312"] },
+  { id: "foundational-science", name: "Foundational science", needed: 11, fills: ["Foundational science"], done: ["CHM2045"], now: ["PHY2048", "PHY2048L"] },
+  { id: "computing-core", name: "Computing core", needed: 31, fills: ["Critical Tracking", "Computing core"] },
+  { id: "technical-electives", name: "Technical electives", needed: 3, fills: ["Technical electives"] },
+  { id: "writing", name: "Writing requirement", needed: 3, fills: ["Writing requirement"] },
+  { id: "senior-design", name: "Senior design", needed: 3, fills: ["Senior design"] },
+  { id: "interdisciplinary-electives", name: "Interdisciplinary electives", needed: 9, fills: ["Interdisciplinary electives"], note: "The catalog describes these in words: courses toward a minor, or a concentration outside CISE your advisor approves." },
+]
+const GEN_ED: MockRequirement[] = [
+  { id: "gened-composition", name: "Composition", needed: 6, fills: ["Writing requirement"], done: ["ENC1101"] },
+  { id: "gened-humanities", name: "Humanities", needed: 9, fills: ["Humanities"], now: ["PHI1680", "HUM2305"] },
+  { id: "gened-social", name: "Social and behavioral sciences", needed: 9, fills: [], now: ["ECO2013"] },
+  { id: "gened-natural_science", name: "Natural sciences", needed: 6, fills: [], done: ["CHM2045"], now: ["PHY2048"] },
+  { id: "gened-mathematics", name: "Mathematics", needed: 6, fills: [], done: ["MAC2311", "MAC2312"] },
+]
+const MINOR: MockRequirement = { id: "uglas-mat_umn/minor-courses", name: "Minor courses", needed: 11, fills: ["Mathematics minor"] }
+
+function mockBreakdown(request: PlanRequest, a: Attempt, extra: MockCourse[]): PlanBreakdown {
+  const taken = new Map(HISTORY.flatMap((t) => t.courses.map((c) => [c.courseCode, { ...c, term: t.term }] as const)))
+  const removed = request.removed ?? []
+  const row = (r: MockRequirement): BreakdownRequirement => {
+    const planned = a.terms.flatMap((t) => t.courses.filter((c) => c.fills.some((f) => r.fills.includes(f))).map((c) => ({ courseCode: c.courseCode, label: c.courseCode ? label(c.courseCode) : c.label, credits: c.credits, state: "planned" as const, term: t.term })))
+    const held = (codes: string[] = [], state: "done" | "now") => codes.map((code) => ({ courseCode: code, label: label(code), credits: taken.get(code)?.credits ?? 3, state, term: taken.get(code)?.term ?? null }))
+    const courses = [...held(r.done, "done"), ...held(r.now, "now"), ...planned]
+    const total = (state: string) => courses.filter((c) => c.state === state).reduce((n, c) => n + c.credits, 0)
+    const [done, inProgress, plannedCredits] = [total("done"), total("now"), total("planned")]
+    const short = Math.max(0, r.needed - done - inProgress - plannedCredits)
+    return {
+      id: r.id, name: r.name, needed: { credits: r.needed, courses: null }, done, inProgress, planned: plannedCredits,
+      status: done >= r.needed ? "done" : short === 0 ? "covered" : "short", short: done >= r.needed ? 0 : short, note: r.note ?? null, courses,
+      removed: removed.filter((code) => r.fills.includes(DEFINED.get(code)?.fills ?? "")),
+    }
+  }
+  const credits = (rows: BreakdownRequirement[], needed: number) => ({
+    needed, done: sum(rows.map((r) => ({ credits: r.done }))), inProgress: sum(rows.map((r) => ({ credits: r.inProgress }))), planned: sum(rows.map((r) => ({ credits: r.planned }))),
+  })
+  const cs = CS_REQUIREMENTS.map(row)
+  const minor = extra.length ? [row(MINOR)] : []
+  const deadlines = a.terms.flatMap((t) => t.courses.filter((c) => c.courseCode && c.deadline).map((c) => ({ courseCode: c.courseCode!, term: t.term, deadline: c.deadline! })))
+  const milestones: BreakdownMilestone[] = trackingFixture.milestones.map((m) => ({
+    id: m.id, semester: m.semester, dueTerm: m.deadlineTerm, description: m.description, status: m.status, reason: m.reason,
+    plannedIn: deadlines.filter((d) => d.deadline === m.deadlineTerm).map((d) => ({ courseCode: d.courseCode, term: d.term, late: termIndex(d.term) > termIndex(m.deadlineTerm) })),
+  }))
+  const placed = new Set([...cs, ...minor].flatMap((r) => r.removed))
+  return {
+    programs: [
+      { id: "ugeng-cps_bscs", name: "Computer Science", kind: "major", credits: credits(cs, 79), areas: [{ kind: "major", requirements: cs }] },
+      ...(extra.length ? [{ id: "uglas-mat_umn", name: "Mathematics", kind: "minor" as const, credits: credits(minor, 11), areas: [{ kind: "major" as const, requirements: minor }] }] : []),
+    ],
+    genEd: GEN_ED.map(row),
+    tracking: [{ programId: "ugeng-cps_bscs", programName: "Computer Science", milestones, nextDeadline: trackingFixture.nextDeadline?.id ?? null }],
+    removedElsewhere: removed.filter((code) => !placed.has(code)),
+  }
 }
 
 function view(request: PlanRequest, a: Attempt, target: string, soonest: string | null, extra: MockCourse[], suggestions: PlanView["suggestions"]): PlanView {
@@ -335,6 +408,7 @@ function view(request: PlanRequest, a: Attempt, target: string, soonest: string 
     adds: (request.programs ?? []).map((id) => ({ id, name: minorsFixture.programs.find((p) => p.id === id)?.name ?? programsFixture.programs.find((p) => p.id === id)?.name ?? id, kind: minorsFixture.programs.some((p) => p.id === id) ? "minor" as const : "major" as const })),
     earlier: { credits: 9, courses: 2 },
     shared: extra.length ? { credits: sharedFor(extra), requirement: "Interdisciplinary electives", needsApproval: false } : null,
+    breakdown: mockBreakdown(request, a, extra),
   }
 }
 
