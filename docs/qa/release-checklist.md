@@ -106,7 +106,7 @@ Source: `data/*/manifest.json`, `data/soc/terms.csv`, `data/rmp/instructor_ratin
 - No meeting times or rooms; students type them in.
 - 244 undergraduate schedule courses are not in the catalog (#40).
 - Gen Ed has no International group, and possibly no Diversity or Writing Requirement (open question in `docs/database.md`).
-- Course interest tags are subject defaults; no person has reviewed any.
+- Some course interest tags (`tags_v2`) were reviewed by an AI model and approved by `fanggs`; no person has reviewed any, and other courses use subject defaults.
 
 **Engines** (`lib/engines/README.md`, "Known limitations")
 - 45% of 6,742 courses with requisites evaluate unknown for the synthetic test student.
