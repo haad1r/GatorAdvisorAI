@@ -47,7 +47,7 @@ function respond(q: Query): Result {
 
 type Body = { input: { content: { text: string }[] }[]; tools?: unknown[]; store: boolean; model: string }
 const sent: { body: Body; headers: Record<string, string>; raw: string }[] = []
-let replies: ((body: Body) => Response)[] = []
+let replies: ((body: Body) => Response | Promise<Response>)[] = []
 
 const interaction = (steps: object[], status = "completed") => () => Response.json({ status, steps, usage: { total_tokens: 100 } })
 const choose = (...calls: [string, object?][]) =>
@@ -241,6 +241,23 @@ describe("POST /api/conversations/:id/reply", () => {
     expect(overrun.p_tokens).toBeGreaterThan(490_000)
     expect(overrun.p_user_token_cap).toBe(Number.MAX_SAFE_INTEGER)
     expect(overrun.p_global_token_cap).toBe(Number.MAX_SAFE_INTEGER)
+  })
+
+  it("still serves the answer and counts an estimate when the service reports no usage", async () => {
+    replies = [
+      () => Response.json({ status: "requires_action", steps: [{ type: "function_call", id: "c0", name: "get_critical_tracking", arguments: {} }] }),
+      // The same pick, in a reply with no `usage` field.
+      async (body) => {
+        const { usage: _usage, ...rest } = await pickFirst(body).json()
+        return Response.json(rest)
+      },
+    ]
+    const r = await ask("Am I on track?")
+    expect(meta(r)).toMatchObject({ kind: "ai", notice: null })
+    const calls = metered().map((q) => q.rpc!.args as Record<string, number>)
+    // Two reservations; any estimate beyond them is recorded as an overrun with no request counted.
+    expect(calls.slice(0, 2).map((c) => c.p_requests)).toEqual([1, 0])
+    expect(calls.slice(2).every((c) => c.p_requests === 0 && c.p_tokens > 0)).toBe(true)
   })
 
   it.each([["no key", ""], ["a key", "test-key-not-real"]])("limits questions per minute with %s", async (_name, key) => {
