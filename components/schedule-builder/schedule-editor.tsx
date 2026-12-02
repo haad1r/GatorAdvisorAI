@@ -22,6 +22,7 @@ import { errorState, fieldError, hasErrors, initialFormState, type FormState } f
 import { KIND_LABEL, WEEKDAYS, dayName, formatTimeRange, unscheduled, type CalendarDay } from "@/lib/schedule"
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
+import type { PlannedCourse } from "./schedule-builder"
 import { BlockedTimes } from "./blocked-times"
 import { RegistrationCheck } from "./registration-check"
 import { SectionEditor } from "./section-editor"
@@ -34,6 +35,7 @@ type SaveState = { kind: "idle" } | { kind: "saved" } | { kind: "stale"; error: 
 export function ScheduleEditor({
   schedule,
   term,
+  planned,
   busy,
   onSaved,
   onDirty,
@@ -44,6 +46,8 @@ export function ScheduleEditor({
 }: {
   schedule: SavedSchedule
   term: ScheduleTerm
+  /** Courses the student's main plan has in this term. */
+  planned: PlannedCourse[]
   /** Another action (create, delete, primary) is running. */
   busy: boolean
   onSaved: (s: SavedSchedule) => void
@@ -209,7 +213,10 @@ export function ScheduleEditor({
           </p>
         </div>
         {draft.sections.length === 0 ? (
-          <EmptyState title="No classes yet" description="Search for a course below and pick a section." />
+          <EmptyState
+            title="No classes yet"
+            description={planned.length ? "Pick a course from your plan below, or search for one, then choose a section." : "Search for a course below and pick a section."}
+          />
         ) : (
           <ul className="flex flex-col gap-3">
             {draft.sections.map((s, i) => (
@@ -220,7 +227,7 @@ export function ScheduleEditor({
           </ul>
         )}
         {draft.sections.length < MAX_SECTIONS ? (
-          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} onAdd={add} />
+          <AddClass term={term} taken={draft.sections.map((s) => s.classNumber)} planned={planned} inSchedule={draft.sections.map((s) => s.courseCode.toUpperCase())} onAdd={add} />
         ) : (
           <p className="text-sm text-muted-foreground">A schedule can have up to {MAX_SECTIONS} classes.</p>
         )}

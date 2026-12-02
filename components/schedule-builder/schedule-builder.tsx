@@ -13,7 +13,7 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, SavedSchedule, ScheduleList } from "@/lib/api/types"
+import type { ApiError, PlanResponse, SavedSchedule, ScheduleList } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { MAX_SCHEDULES } from "@/lib/schedules"
@@ -25,13 +25,24 @@ export function ScheduleBuilder() {
   const [term, setTerm] = React.useState<string | undefined>()
   const fetcher = React.useCallback(() => api.getSchedules(term), [api, term])
   const { state, retry } = useLoad<ScheduleList>(fetcher)
+  // The main plan's courses for a term, offered first when adding a class. Without a plan the builder works as before.
+  const plan = useLoad<PlanResponse>(React.useCallback(() => api.getPlan(), [api]))
+  const plannedFor = React.useCallback(
+    (termName: string): PlannedCourse[] =>
+      plan.state.kind === "ok"
+        ? (plan.state.data.plan?.terms.find((t) => t.term === termName)?.courses ?? []).flatMap((c) => (c.courseCode ? [{ courseCode: c.courseCode, title: c.title }] : []))
+        : [],
+    [plan.state]
+  )
 
   if (state.kind === "loading") return <LoadingBlock />
   if (state.kind === "error") return <LoadFailed error={state.error} onRetry={retry} />
-  return <Builder key={state.data.term.code} initial={state.data} onTerm={setTerm} onReload={retry} />
+  return <Builder key={state.data.term.code} initial={state.data} planned={plannedFor(state.data.term.name)} onTerm={setTerm} onReload={retry} />
 }
 
-function Builder({ initial, onTerm, onReload }: { initial: ScheduleList; onTerm: (code: string) => void; onReload: () => void }) {
+export type PlannedCourse = { courseCode: string; title: string | null }
+
+function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList; planned: PlannedCourse[]; onTerm: (code: string) => void; onReload: () => void }) {
   const api = useApi()
   const [list, setList] = React.useState(initial)
   const [selectedId, setSelectedId] = React.useState<string | null>(() => (initial.schedules.find((s) => s.isPrimary) ?? initial.schedules[0])?.id ?? null)
@@ -146,6 +157,7 @@ function Builder({ initial, onTerm, onReload }: { initial: ScheduleList; onTerm:
           key={selected.id}
           schedule={selected}
           term={term}
+          planned={planned}
           busy={busy}
           onSaved={saved}
           onDirty={setDirty}
