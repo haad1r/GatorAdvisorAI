@@ -33,7 +33,7 @@ Record each run here or in a linked issue: date, build SHA, mock or real, pass o
 | J4 | Recommendations | `e2e/recommendations.spec.ts` (mock), `app/api/recommendations/**/*.test.ts`, `app/api/plan/add/route.test.ts`, `lib/engines/recommendations/*.test.ts` (including vector matching) | No run on the deployed domain; no person has judged result quality; tags are AI-reviewed, not human-reviewed |
 | J5 | Plan | `lib/engines/__tests__/planner.test.ts`, `e2e/plan.spec.ts`, `app/api/plan/route.test.ts`, signed-in journey | Credit defaults unconfirmed |
 | J6 | Schedule | `e2e/schedule-builder.spec.ts`, `lib/engines/schedule/__tests__/*.test.ts`, `lib/schedules.test.ts`, `app/api/schedules/**/*.test.ts`, signed-in journey | No meeting-time or credit-limit source |
-| J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/{select,retrieval}.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini answer run, spend limit and billing alert |
+| J7 | Advisor | `e2e/advisor.spec.ts` (mock), `lib/ai/advisor/{select,retrieval}.test.ts`, `app/api/conversations/**/*.test.ts` | A real Gemini answer run (free tier; quota-limited) |
 
 ### J1. Sign in and onboard
 - **Preconditions:** new `@ufl.edu` test user; one non-UF address.
