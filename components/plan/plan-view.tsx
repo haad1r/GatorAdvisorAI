@@ -39,10 +39,12 @@ export function PlanView() {
     url.searchParams.delete("plan")
     window.history.replaceState(null, "", `${url.pathname}${url.search}`)
   }, [])
-  const fetcher = React.useCallback(
-    () => (open.data ? Promise.resolve({ ok: true as const, data: open.data }) : api.getPlan(open.id)),
-    [api, open]
-  )
+  const fetcher = React.useCallback(async () => {
+    if (open.data) return { ok: true as const, data: open.data }
+    const asked = await api.getPlan(open.id)
+    // A plan deleted since (in another tab, or the link it was opened from) opens the main plan instead.
+    return !asked.ok && asked.error.code === "NOT_FOUND" && open.id ? api.getPlan() : asked
+  }, [api, open])
   const { state, retry } = useLoad<PlanResponse>(fetcher)
   const show = React.useCallback((id?: string, data?: PlanResponse) => setOpen((o) => ({ id, data, nonce: o.nonce + 1 })), [])
 

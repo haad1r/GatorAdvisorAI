@@ -97,6 +97,13 @@ test("a course you're registered for can be removed from the plan, which says to
   await expect(term(page, "Spring 2027").getByRole("link", { name: "COT 3100" })).toBeVisible()
 })
 
+test("a link to a plan that's been deleted opens the main plan instead of an error", async ({ page }) => {
+  await page.goto("/plan?plan=00000000-0000-4000-8000-000000000999")
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await expect(page.getByText("Not found")).toHaveCount(0)
+})
+
 test("a course you add is checked first and can be removed", async ({ page }) => {
   await open(page, "Spring 2028")
   await page.getByRole("button", { name: "Add a course to Spring 2028" }).click()

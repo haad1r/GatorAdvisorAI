@@ -264,7 +264,12 @@ export const routes: Record<string, Handler> = {
     return ok({ question, answer })
   },
 
-  "GET /api/plan": (_body, query) => ok(mockPlanResponse(query.get("id"))),
+  "GET /api/plan": (_body, query) => {
+    const id = query.get("id")
+    // As the real API: a plan id that's gone is not found, never silently the main plan.
+    if (id && !store.plans.some((p) => p.id === id)) return fail({ code: "NOT_FOUND", message: "That plan doesn't exist anymore." })
+    return ok(mockPlanResponse(id))
+  },
   "POST /api/plan/estimate": (body) => {
     const ids = (body as { programIds?: string[] } | null)?.programIds ?? []
     if (!ids.length || ids.length > 6) return invalid({ programIds: ["Choose 1 to 6 programs."] })
