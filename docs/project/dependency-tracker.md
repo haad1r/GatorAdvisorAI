@@ -55,3 +55,14 @@ Details are in each issue; this is what each waits on.
 - Who reviews ML decisions and records the data gate while `RyanXi11` is unavailable (`haad1r`)
 - Pilot scope: which of J1 to J7 in the [test plan](../qa/test-plan.md) ship (`haad1r`)
 - Deployment owner, and the plan for Clerk production keys, spending limits and backups before real students (`haad1r`)
+
+
+### Shaun recommendation review follow-up
+
+Shaun confirms current candidate/flag/unknown handling. His review identifies
+missing repeatability metadata and requirement minimum-grade retake handling;
+these remain engine/data work before full recommendation acceptance. Sid added
+shared-pipeline W/E retake regression coverage and a characterization of the
+current repeatable exclusion, without bypassing engine decisions. Alan's consumer
+contract approval is recorded in #89; academic correctness of the two unresolved
+cases is not implied by that approval.
