@@ -7,7 +7,7 @@ import { MAIN_NAV, SETTINGS_NAV, isActive, titleFor } from "./nav-items"
 
 const TAB_ITEMS = MAIN_NAV.filter((item) => item.tab)
 
-export const focusRing = "outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+export const focusRing = "outline-none focus-visible:ring-3 focus-visible:ring-ring"
 
 /** The current page's name, from the nav list. Rendered as the page's only <h1>. */
 export function PageTitle({ className }: { className?: string }) {

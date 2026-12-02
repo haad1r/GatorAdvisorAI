@@ -82,7 +82,7 @@ export function ProgramFit({
               <label
                 key={c.id}
                 className={cn(
-                  "flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                  "flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring",
                   choice === c.id ? "border-brand-blue bg-brand-blue/10 font-medium" : "border-input"
                 )}
               >

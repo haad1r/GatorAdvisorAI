@@ -99,7 +99,8 @@
   --attention: #FCF3E1;
   --attention-foreground: #7A4E0B;
   --border: #E6E9EF;
-  --input: #D3D8E1;
+  /* 3:1 or more on --background and --canvas (WCAG 1.4.11): it is the only edge of a text field, select or switch track. */
+  --input: #80889B;
   --ring: #2F5BD8;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -145,7 +146,8 @@
   --accent-foreground: #ECEDF0;
   --destructive: #FF8A8A;
   --border: #2A2D34;
-  --input: #3A3E47;
+  /* 3.7:1 on --background, 3.3:1 on --muted. */
+  --input: #6B7180;
   --ring: #8EA7FF;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -180,5 +182,12 @@
   .group\/button {
     min-height: 2.5rem;
     min-width: 2.5rem;
+  }
+}
+
+/* Below lg the header is sticky (64px) and the tab bar is fixed (57px). Keep a focused element scrolled clear of both (WCAG 2.4.11). */
+@media (max-width: 1023.98px) {
+  html {
+    scroll-padding-block: 5rem;
   }
 }

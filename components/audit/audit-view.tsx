@@ -207,7 +207,7 @@ function Unknowns({ audit, onShow }: { audit: DegreeAudit; onShow: (id: string) 
                 {" "}
                 <button
                   type="button"
-                  className="rounded-sm font-semibold text-attention-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="rounded-sm font-semibold text-attention-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
                   onClick={() => onShow(u.requirementId!)}
                 >
                   Show {titleOf(u.requirementId)}
@@ -262,7 +262,7 @@ function RequirementCard({ requirement: r, sharedWith }: { requirement: Requirem
   const bar = requirementShares(r)
   return (
     <details id={`req-${r.id}`} className="group">
-      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-4 rounded-lg px-1 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-4 rounded-lg px-1 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 font-semibold">{r.title}</span>
         {bar && (
           <span aria-hidden="true" className="hidden h-1.5 w-32 shrink-0 overflow-hidden rounded-full bg-track sm:flex">

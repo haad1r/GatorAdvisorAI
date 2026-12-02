@@ -81,7 +81,7 @@ export function ScheduleView() {
           </Button>
         </div>
         <h2 aria-live="polite" className="min-w-0 text-lg font-semibold tracking-tight">
-          {formatWeekRange(weekStart)}
+          {formatWeekRange(weekStart)}{" "}
           {state.kind === "ok" && <span className="ml-2 text-base font-normal tracking-normal text-muted-foreground">{state.data.term}</span>}
         </h2>
         <Button

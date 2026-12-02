@@ -1,5 +1,7 @@
 # Accessibility checklist
 
+Hand-review findings beyond axe are in [accessibility-review.md](accessibility-review.md).
+
 Screen by screen, against #21: keyboard order, labels, errors tied to their fields, status never by colour alone, 375px, both themes. Checked 2026-11-30 on `main` plus `feat/frontend-remaining`. Each line names the browser test that keeps it true (`npm run test:e2e`).
 
 ## Every page
