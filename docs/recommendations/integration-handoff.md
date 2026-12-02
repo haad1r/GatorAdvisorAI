@@ -61,3 +61,14 @@ an individual section. Its tests use synthetic records and tags.
 It has no API, authentication, persistence, feedback-event processing or
 section validation. Do not serve its output; the owner-confirmed handoffs and
 review remain required before live integration.
+
+
+## Owner review update: Shaun
+
+Shaun confirmed current candidate filtering, requirement flags and unknown-value
+semantics. The proposed `toScoringFlags` unknown-to-null behavior is reviewed;
+it is not an unanswered handoff question anymore. See the confirmed behavior and
+open academic gaps in [advisor-output-contract.md](advisor-output-contract.md).
+Repeatable-credit exclusions and minimum-grade retakes remain unresolved engine/
+data work. New shared-pipeline tests cover W/E retakes and characterize the current
+repeatable limitation; passing those tests does not close the academic gaps.

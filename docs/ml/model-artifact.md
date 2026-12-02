@@ -62,7 +62,7 @@ Ordinary JSON output is **not** RFC 8785 in general. Numbers are where it differ
 
 A writer and a validator that disagree on one number produce different digests, and
 the artifact is rejected. Cross-language tests for these cases are part of the
-implementation ([pending](model-lifecycle.md#what-has-to-be-built-first)).
+implementation (implemented in #86).
 
 **Check of this fixture only.** The fixture's numbers (`1.8`, `0.9`, `0.3`, `-1.2`,
 `0.2`, `0.1`, `0`, `1`, `999`) are written the same way by Python and RFC 8785, so
@@ -115,7 +115,7 @@ One mismatch makes the artifact incompatible, and every request falls back.
 A model never writes reason text. `reasons` maps a feature to one of the server's
 own reason ids; the server shows that reason's existing wording.
 
-A reason is shown for a course only when **both** hold:
+A **model ranking reason** is shown for a course only when **both** hold:
 
 1. **The fact is true**, checked by the server from the engine and the survey, not
    from the model. Unknown never qualifies.
@@ -135,7 +135,31 @@ contribute positively.
 A reason id outside this table is rejected. Adding one means adding its fact check
 to the server first.
 
-## Validation (server, pending)
+### Per-course explanation fallback
+
+A missing model ranking reason does not invalidate a finite prediction or change
+its order. The server sets the course's `reasonSource` to `course_facts` and
+rebuilds factual text from the engine: the eligibility check (including its
+current-course condition), plus requirement contribution only when the flag is
+**yes**. It does not copy arbitrary baseline scoring text. The UI labels this
+**Course facts** and says these facts do not explain the model rank; the advisor
+preserves that distinction. Rows with model-supported ranking reasons have
+`reasonSource: "model"`. The arranged-course notice remains a separate ordering
+rule in either case.
+
+This is explanation fallback, not per-course score blending. Scores, ordering,
+`versions.model` and the assigned cohort still identify the learned model.
+`modelFallback` remains null. Whole-list fallback still applies to invalid
+artifacts, features, scores, candidate sets, exceptions and timeouts. Training
+must therefore continue excluding these learned-served lists even when every
+course shows course facts. No new event columns or export schema are required.
+
+Replay defaults to `reasons.fallback: "per_course"` (`eval_config_v4`), reports
+courses shown with course facts separately, and uses as-served metrics for
+promotion. `whole_list` is retained only for historical comparisons. A report
+using that historical policy cannot authorize promotion of the per-course server.
+
+## Validation (server)
 
 Reject the artifact, and serve the baseline, when any of these fails. `now` is the
 server's clock.
@@ -157,7 +181,8 @@ server's clock.
 
 Per request, the lifecycle doc's
 [fallback rules](model-lifecycle.md#serving-fallback-and-version-propagation) also
-apply (missing or duplicate candidates, invalid scores, unsupported reasons, errors).
+apply (missing or duplicate candidates, invalid scores, errors). Unsupported model reasons use the per-course facts
+policy above.
 
 ## Example: valid
 

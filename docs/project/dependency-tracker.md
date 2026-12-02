@@ -6,7 +6,7 @@ Owner: `haad1r`. Refreshed 2026-12-01 against GitHub and git (`main` at `209d7e9
 
 ## Repository state
 
-- Open pull requests: #85 (plan removal, Breakdown view, schedule builder) and #86 (model artifact writer, provenance export). CI passed on `main` at `209d7e9`; the Database schema workflow last ran, and passed, at `61197e6` (#79).
+- Reconciled through `ddfd925`: #85 (plan breakdown), #86 (artifact/export/evaluation), #87 (advisor robustness/smoke script) and #88 (tests/docs) are merged. #86 web and synthetic-ML CI passed. This branch adds per-course explanation fallback and matching replay; no model is promoted.
 - Unmerged branches: `review/issue-11-course-tags` (draft tag proposals, awaiting a person), and the older `Zain`, `issue-8-uf-data-shaun` and `feat/issue-11-scoring-baseline` (whether they are superseded is unverified).
 
 ## Open issues
@@ -27,7 +27,7 @@ Details are in each issue; this is what each waits on.
 
 | Waiting work | Needs | From |
 |---|---|---|
-| Real advisor use | Spend limit, billing alert, paid tier, a real-model run | `haad1r`, `SidVal123` |
+| Real advisor use | Spend limit, billing alert, paid tier, run the merged scripted 15-question smoke check (#87) | `haad1r`, `SidVal123` |
 | Model-based interest matching (on by default as a small refinement of the tags) | A person reviewing the matches and the judgement set | `fanggs` or another reviewer |
 | Q2 ("interests you less") having any effect | Description-reviewed tags | `fanggs` |
 | Real-data model evaluation | 14 days of pilot traffic, a recorded gate decision ([data sufficiency](../ml/data-sufficiency.md)) | Pilot users; gate owner |
@@ -55,3 +55,14 @@ Details are in each issue; this is what each waits on.
 - Who reviews ML decisions and records the data gate while `RyanXi11` is unavailable (`haad1r`)
 - Pilot scope: which of J1 to J7 in the [test plan](../qa/test-plan.md) ship (`haad1r`)
 - Deployment owner, and the plan for Clerk production keys, spending limits and backups before real students (`haad1r`)
+
+
+### Shaun recommendation review follow-up
+
+Shaun confirms current candidate/flag/unknown handling. His review identifies
+missing repeatability metadata and requirement minimum-grade retake handling;
+these remain engine/data work before full recommendation acceptance. Sid added
+shared-pipeline W/E retake regression coverage and a characterization of the
+current repeatable exclusion, without bypassing engine decisions. Alan's consumer
+contract approval is recorded in #89; academic correctness of the two unresolved
+cases is not implied by that approval.

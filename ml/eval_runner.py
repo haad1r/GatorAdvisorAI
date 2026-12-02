@@ -27,7 +27,7 @@ from eval_synthetic import SYNTHETIC_CUTOFF, SYNTHETIC_DATASET_VERSION, generate
 from synthetic_metrics import compare_synthetic_rankings, ranking_metrics
 from synthetic_training import FEATURES, build_model
 
-RUNNER_VERSION = "eval_runner_v4"
+RUNNER_VERSION = "eval_runner_v5"
 CANDIDATE_VERSION = "candidate_logistic_v1"
 RANKERS = ("baseline", "candidate")
 NO_REASONS = "baseline emitted no reason"
@@ -58,6 +58,22 @@ def candidate_reasons(course: dict, survey: dict, contributions: dict, minimum: 
              "level_match": level in ("intro", "advanced") and level == course["level"]}
     return [REASON_FOR_FEATURE[name] for name in FEATURES
             if name in minimum and facts[name] and contributions[name] >= minimum[name]]
+
+
+def course_facts(course: dict) -> list[str]:
+    """Checked engine facts, labelled separately from explanations of model rank.
+
+    Mirrors the per-course fallback in lib/server/recommendation-model.ts.
+    Unknown eligibility fails closed; an unknown requirement flag never becomes yes.
+    """
+    status = course["eligibility"]
+    if status not in eval_data.CANDIDATE_ELIGIBILITY:
+        raise ValueError("invalid candidate eligibility")
+    facts = ["Prerequisite check passed" if status == "eligible" else
+             "Prerequisite check depends on passing your current courses"]
+    if course["fills_requirement"] is True:
+        facts.append("Counts toward a requirement")
+    return facts
 
 
 def sha256(text: str) -> str:
@@ -322,11 +338,14 @@ def evaluate(data: dict, config: dict) -> dict:
     # Full precision: the artifact must score exactly what was evaluated.
     parameters = {"mean": [float(v) for v in scaler.mean_], "std": [float(v) for v in scaler.scale_],
                   "coefficients": [float(v) for v in estimator.coef_[0]], "intercept": float(estimator.intercept_[0])}
-    minimum, per_course = config["reasons"]["min_contribution"], config["reasons"]["fallback"] == "per_course"
+    mode = config["reasons"]["fallback"]
+    if mode not in ("per_course", "whole_list"):
+        raise ValueError("unsupported reason fallback mode")
+    minimum, per_course = config["reasons"]["min_contribution"], mode == "per_course"
     reason_lists = reason_courses = courses_without = 0
     # "candidate" is what a student would actually see: the model's order, or the
     # baseline's when serving falls back. The model's own order is kept apart.
-    model_orders, model_details = [], []
+    model_orders = []
 
     scoring_version, rankings = baseline_rankings(requests)
     orders = {name: [] for name in RANKERS}
@@ -351,13 +370,13 @@ def evaluate(data: dict, config: dict) -> dict:
             reason_courses += 1
             courses_without += not ids
             missing |= not ids
-            why[c["course_code"]] = [f"score {s:.3f}", f"reasons {','.join(ids) or 'none'}"] + \
+            explanation = (f"model reasons {','.join(ids)}" if ids else
+                           "course facts (do not explain the model rank): " + "; ".join(course_facts(c)))
+            why[c["course_code"]] = [f"score {s:.3f}", explanation] + \
                 [f"{n}={c['features'][n]:.3g}" for n in names]
         reason_lists += missing
         model_orders.append(model_order)
-        model_details.append(why)
-        # Serving (lib/server/recommendation-model.ts) falls back for the whole list when any
-        # displayed course lacks a supported reason; "per_course" is the proposed alternative.
+        # per_course matches serving; whole_list is retained for historical comparisons.
         if missing and not per_course:
             orders["candidate"].append(orders["baseline"][-1])
             details["candidate"].append({code: ["served baseline order: the model fell back (a course had no "
@@ -389,7 +408,7 @@ def evaluate(data: dict, config: dict) -> dict:
     cold = cold_start(requests, orders, config["k"])
     primary = primary_metric(requests, orders, config["promotion"], config["seed"])
     without_reasons = reason_lists / len(requests) if requests else None
-    # Every list served in the model's order shows only fact-checked model reasons.
+    # Model reasons require both checks; course facts never claim to explain rank.
     model_only_orders = {"baseline": orders["baseline"], "candidate": model_orders}
     model_only = {
         "note": "The model's own order on every list, as if it never fell back. Not used for promotion.",
@@ -411,6 +430,7 @@ def evaluate(data: dict, config: dict) -> dict:
             "lists": len(requests),
             "lists_served_in_model_order": len(requests) - (0 if per_course else reason_lists),
             "lists_served_in_baseline_order_after_fallback": 0 if per_course else reason_lists,
+            "courses_shown_with_course_facts": courses_without if per_course else 0,
         },
         "primary": primary,
         "model_only": model_only,
@@ -428,8 +448,10 @@ def evaluate(data: dict, config: dict) -> dict:
                                           "rule": "a reason needs a true server fact and a contribution of at "
                                                   "least min_contribution (aligned by construction)",
                                           "courses": reason_courses, "courses_without_reason": courses_without,
-                                          "lists_that_would_fall_back": reason_lists,
-                                          "share_of_lists_that_would_fall_back": without_reasons}},
+                                          "lists_without_model_reasons": reason_lists,
+                                          "share_of_lists_without_model_reasons": without_reasons,
+                                          "lists_that_would_fall_back": 0 if per_course else reason_lists,
+                                          "share_of_lists_that_would_fall_back": 0.0 if per_course else without_reasons}},
         },
         "metrics": metrics,
         "cold_start": cold,

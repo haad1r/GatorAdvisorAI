@@ -4,10 +4,9 @@ Issue #11 step 12, owned by Alan (`fanggs`) and Sid (`SidVal123`).
 
 **Status: agreed by Alan and Sid (2026-12-01).** Alan's decisions were made with
 AI at his request; Sid reviewed three rounds and his changes are included. This
-closes the #51 item. **Everything marked
-_pending_ is not built**; the serving work is tracked separately (see
-[What has to be built first](#what-has-to-be-built-first)). No learned model
-exists in the app.
+closes the lifecycle-agreement item in #51. Serving (#79) and the writer/export
+integration (#86) are implemented; real-data validation and promotion remain
+separate. The approved registry is empty and no learned model is enabled.
 
 The promotion thresholds were set by the team lead's delegate on 2026-11-30 in
 Ryan's absence. Ryan has not reviewed them and can revise them.
@@ -45,7 +44,7 @@ compared with it and every fallback or rollback returns to it.
 - **Expiry is 30 days from the training-data snapshot**, the moment the export was
   taken (`training_data_snapshot_at` in the artifact), not from training or
   deployment. A redeploy can't extend it. An expired model is not served: the server
-  falls back to the baseline on its own (_pending_).
+  falls back to the baseline on its own (#79).
 - **Training data excludes every exposure served by a learned model**, whatever its
   version: only lists ranked by the baseline (`model: null`) are used, mostly the
   holdback cohort's (below). The report gives the counts per cohort. This stays
@@ -67,7 +66,7 @@ What has to be procedure:
    deleted from the machine that made them once the comparison is reviewed.
 2. **Aggregate records are kept:** the comparison report, the training
    configuration, the artifact and its hashes (dataset, report, artifact), and the
-   approval. These must hold nothing about one student (_pending_ in the runner):
+   approval. These must hold nothing about one student (implemented in #86):
    - no request ids, pseudonyms or timestamps;
    - no per-request examples. Replacing ids isn't enough, since a combination of a
      student's details (program, survey answers, courses taken, term) can still
@@ -97,9 +96,10 @@ A model is served to students only when **all** of these hold:
    per-student NDCG@5 lift of at least 0.05 with its 95% interval above zero, on at
    least 20 held-out students and 50 requests, with no safety, eligibility or
    cold-start regression, and reasons that match the score.
-2. **Reasons.** Every shown reason is supported by the model's own inputs, as the
-   artifact's reason rules define ([model-artifact.md](model-artifact.md#reasons)).
-   `candidate_logistic_v1` emits no reasons, so it can be compared but not served.
+2. **Reasons.** Every model ranking reason passes its server fact check and
+   positive-contribution rule ([model-artifact.md](model-artifact.md#reasons)).
+   A course without one shows separately labelled engine facts, never a claim
+   explaining its model rank. Replay must use the same per-course policy.
 3. **A valid, compatible, unexpired artifact** ([model-artifact.md](model-artifact.md)).
 4. **Sign-off.** The comparison report and the model review (Haadi) are linked in a
    PR that turns the model on, approved by Alan and Sid.
@@ -117,11 +117,11 @@ compares them with what it serves now: **scorer, feature, tag, vector,
 arranged-course, survey, interest-list and catalog** versions
 ([model-artifact.md](model-artifact.md#compatible-inputs)). Any mismatch means the
 artifact is incompatible: every request falls back to the baseline until a model is
-retrained on the new inputs and approved again (_pending_).
+retrained on the new inputs and approved again.
 
 ## Serving, fallback and version propagation
 
-All _pending_ (Sid).
+Implemented by Sid in #79; per-course explanation policy is described below.
 
 - **The switch.** A server-side setting, `RECOMMENDATIONS_MODEL`: unset or `off`
   serves the baseline; a model version name serves that model. Changing it is a
@@ -133,9 +133,10 @@ All _pending_ (Sid).
   - has expired, or is incompatible with the current inputs;
   - returns a missing, extra or duplicate candidate, compared with the engine's list;
   - returns a score that isn't a finite number in its declared range;
-  - would show a reason whose fact check or contribution fails
-    ([model-artifact.md](model-artifact.md#reasons));
   - errors or times out.
+  Unsupported model reasons are omitted. A course with none shows checked course
+  facts, labelled separately; it retains its model score and rank. This alone
+  does not cause whole-list fallback ([model-artifact.md](model-artifact.md#reasons)).
 - **Order before the cut.** The arranged-course rule (arranged courses after regular
   ones) is applied to the model's order **before** the displayed top results are
   taken, in serving and in evaluation alike.
@@ -191,7 +192,7 @@ the rest:
 
 ## What has to be built first
 
-Serving integration below is still pending. A local artifact validator and scoring/reason evaluator now exist in `lib/ai/recommendations/model-artifact.ts`; they do not load, approve or activate a model. The remaining controls are needed before the first promotion and are tracked separately from this agreement.
+Serving controls are implemented (#79), and artifact/export/evaluation integration is merged (#86). The per-course explanation policy is documented in model-artifact.md. Live acceptance, real-data evaluation and separate promotion approvals remain required; the lifecycle agreement itself is complete.
 
 | What | Owner |
 | --- | --- |
@@ -208,4 +209,9 @@ Serving integration below is still pending. A local artifact validator and scori
 
 ## Implementation handoff
 
-Sid's switch, loader/validation, per-request fallback, holdback, served-version/cohort propagation, signed original-list feedback and additive migration are implemented in this PR. [model-serving.md](model-serving.md) lists the paths, verification limits and rollout steps. The agreed policy above is unchanged. Deployment/migration confirmation, Alan's writer/export/evaluation integration and shared cross-language tests remain pending; an empty approved registry keeps learned serving disabled.
+Sid's serving controls are merged in #79. Alan's writer/export/evaluation and
+shared cross-language tests are merged in #86. #80 records the live migration,
+catalog reload and production signing-key setup. Per-course explanation fallback
+keeps model scores/order and labels engine facts separately. Live-domain/Gemini
+acceptance, the real-data gate and promotion approvals remain required. See
+[model-serving.md](model-serving.md); the switch remains off and registry empty.
