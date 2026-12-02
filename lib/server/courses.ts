@@ -223,7 +223,8 @@ function groupsOf(sections: SectionRow[], ratings: Map<string, ProfessorRating |
 
 export async function getCourse(id: string): Promise<CourseDetail | null> {
   const { catalog } = getEngine()
-  const c = catalog.courses[compact(id)]
+  const key = compact(id)
+  const c = Object.hasOwn(catalog.courses, key) ? catalog.courses[key] : undefined
   if (!c) return null
 
   const { upcoming, current } = openTerms()

@@ -58,7 +58,7 @@ function checkRequest(record: AcademicRecord, request: PlanRequest): Response | 
   const unknown = [...request.locks.map((l) => l.courseCode), ...(request.prefer ?? []), ...(request.removed ?? [])].filter((c) => !engine.catalog.courses[c.toLowerCase()])
   if (unknown.length) return fail("VALIDATION_ERROR", "Check your plan choices.", { locks: [`Not in the catalog: ${unknown.join(", ")}.`] })
   const added = request.programs ?? []
-  if (added.some((id) => !engine.catalog.programs[id]))
+  if (added.some((id) => !Object.hasOwn(engine.catalog.programs, id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["One of the added programs isn't in the catalog."] })
   if (added.some((id) => record.programs.some((p) => p.programId === id)))
     return fail("VALIDATION_ERROR", "Check your plan choices.", { programs: ["That program is already yours."] })
