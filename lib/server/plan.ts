@@ -324,7 +324,9 @@ function timeline(record: AcademicRecord, catalog: Catalog): { history: PlanHist
       })),
     }
   })
-  const before = record.attempts.filter((a) => a.source !== "uf" && a.grade !== "W")
+  // Credit from before the first UF term: transfer work that earned credit, and UF work dated before the history starts.
+  const earned = (a: (typeof record.attempts)[number]) => a.status === "completed" && a.credits > 0 && !["W", "WF", "E", "F", "U", "I", "NG"].includes(a.grade ?? "")
+  const before = record.attempts.filter((a) => earned(a) && (a.source !== "uf" || (a.term && compareTerms(a.term, first) < 0)))
   const credits = before.reduce((n, a) => n + a.credits, 0) + record.examCredits.reduce((n, e) => n + e.credits, 0)
   const courses = before.length + record.examCredits.length
   return { history, earlier: courses ? { credits, courses } : null }

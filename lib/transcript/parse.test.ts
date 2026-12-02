@@ -290,3 +290,41 @@ describe("parseDocument", () => {
     expect(() => parseDocument("degree_audit", [["Degree Audit"]])).toThrow(/couldn't find any courses/)
   })
 })
+
+describe("degree audit repeat codes", () => {
+  const audit = (history: string[][]) => parseDocument("degree_audit", [["Degree Audit"], LIST, HEADER, ["WRT 1000 - Writing", "3", "Fall 2024", "A", "Completed at UF"], ["Course History"], HISTORY_HEADER, ...history])
+
+  it("keeps a graded UF attempt marked R, with no credit, since it counts in the GPA", () => {
+    const out = audit([
+      ["Fall 2025", "MAC 2311", "Analyt Geom and Calc 1", "4", "E", "Math Requirement"],
+      ["Repeat Code:", "R – Repeated Course (count in GPA but"], ["no credit awarded)"],
+      ["Spr 2026", "MAC 2311", "Analyt Geom and Calc 1", "4", "C", "Math Requirement"],
+    ])
+    expect(out.rows.slice(1).map((r) => [r.courseCode, r.term, r.grade, r.credits])).toEqual([
+      ["MAC2311", "Fall 2025", "E", 0],
+      ["MAC2311", "Spring 2026", "C", 4],
+    ])
+  })
+
+  it("leaves out an R row that is not a graded UF attempt, and any N row", () => {
+    const out = audit([
+      ["Fall 2025", "BSC 2010", "Integra Princ Biol 1", "3", "P"],
+      ["Repeat Code:", "R – Repeated Course (count in GPA but"], ["no credit awarded)"],
+      ["Fall 2025", "CHM 2045", "General Chem 1", "3", "S"],
+      ["Repeat Code:", "R – Repeated Course (count in GPA but"], ["no credit awarded)"],
+      ["Fall 2025", "PHY 2048", "Physics 1", "3", "E"],
+      ["Repeat Code:", "N – No Credit Awarded (also"], ["does not count in GPA)"],
+    ])
+    expect(out.rows.map((r) => r.courseCode)).toEqual(["WRT1000"])
+  })
+
+  it("applies a repeat code to the row it follows, not an earlier row when that one was skipped", () => {
+    const out = audit([
+      ["Fall 2025", "ENC 1101", "Expos and Argu", "3", "B"],
+      // No course number anywhere, so this row can't be read and is skipped.
+      ["Fall 2025", "MAC", "Mystery", "3", "B"],
+      ["Repeat Code:", "N – No Credit Awarded (also"], ["does not count in GPA)"],
+    ])
+    expect(out.rows.map((r) => r.courseCode)).toEqual(["WRT1000", "ENC1101"])
+  })
+})

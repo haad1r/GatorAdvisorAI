@@ -85,6 +85,8 @@ const KNOWN_STATUS = ["Completed at UF", "Transfer Credit", "In Progress", "Exam
 const SUBJECT = /^[A-Z]{3}$/
 const NUMBER = /^[0-9L][A-Z0-9]{3,4}$/
 const FULL_CODE = /^[A-Z]{3}\s[A-Z0-9]{4,5}$/
+/** Letter grades that count in a UF GPA. */
+const GPA_GRADES = /^([A-D][+-]?|E|WF)$/
 const P_NOTE = "The audit shows P: credit from another school or an exam (AP, IB, AICE, CLEP), and it doesn't say which. Check where it came from."
 
 /**
@@ -99,9 +101,17 @@ function history(lines: Lines): { rows: Found[]; noCredit: string[] } {
   const at = lines.findIndex((l) => l.length === 1 && l[0] === "Course History")
   if (at < 0) return { rows: [], noCredit: [] }
   const out: (Found & { noCredit?: boolean })[] = []
+  // The row a "Repeat Code:" line belongs to: the one just before it, or none if that row was skipped.
+  let last: (typeof out)[number] | null = null
   for (let i = at + 1; i < lines.length; i++) {
     if (lines[i][0] === "Repeat Code:") {
-      if (out.length && /^[NR]\b/.test(lines[i][1] ?? "")) out[out.length - 1].noCredit = true
+      const mark = /^([NR])\b/.exec(lines[i][1] ?? "")?.[1]
+      // N: no credit, not in the GPA. R: no credit but in the GPA, so a graded UF attempt stays, at zero credit.
+      if (last && mark === "N") last.noCredit = true
+      else if (last && mark === "R") {
+        if (last.source === "uf" && last.grade && GPA_GRADES.test(last.grade)) last.credits = 0
+        else last.noCredit = true
+      }
       continue
     }
     const [termText = "", course = "", title = "", credits = "", gradeText = ""] = lines[i]
@@ -109,12 +119,15 @@ function history(lines: Lines): { rows: Found[]; noCredit: string[] } {
     if (!term || !/^\d+(\.\d+)?$/.test(credits)) continue
     const number = SUBJECT.test(course) ? lines[i + 1]?.find((t) => NUMBER.test(t)) : undefined
     const code = FULL_CODE.test(course) ? course : number ? `${course} ${number}` : null
-    if (!code) continue
+    if (!code) {
+      last = null
+      continue
+    }
     // With no grade, the designation ("Math Requirement") takes its place.
     const grade = gradeText && !/[a-z]/.test(gradeText) ? gradeText : null
     // UF gives S or U, not P, so a P is credit from somewhere else.
     const transfer = grade === "P"
-    out.push({
+    last = {
       code,
       title,
       credits: Number(credits),
@@ -124,7 +137,8 @@ function history(lines: Lines): { rows: Found[]; noCredit: string[] } {
       institution: transfer ? NOT_LISTED : null,
       status: grade ? "completed" : "in_progress",
       ...(transfer && { doubts: [P_NOTE] }),
-    })
+    }
+    out.push(last)
   }
   return { rows: out.filter((r) => !r.noCredit), noCredit: [...new Set(out.filter((r) => r.noCredit).map((r) => r.code))] }
 }

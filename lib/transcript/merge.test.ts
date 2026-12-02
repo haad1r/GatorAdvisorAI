@@ -46,6 +46,12 @@ describe("mergeImport", () => {
     expect(mergeImport(mine, transcript, id).coursework.rows[0].institution).toBe("Santa Fe College")
   })
 
+  it("keeps the student's own review status and notes when the school was left out of the audit", () => {
+    const transcript = preview([row("i", "BSC2010", { source: "transfer", grade: null, institution: EXAM, reviewStatus: "confirmed" })])
+    const mine = { ...emptyCoursework(), rows: [row("a", "BSC2010", { source: "transfer", grade: null, institution: NOT_LISTED, reviewStatus: "confirmed", reviewNotes: ["Checked with my advisor"] })] }
+    expect(mergeImport(mine, transcript, id).coursework.rows[0]).toMatchObject({ institution: EXAM, reviewStatus: "confirmed", reviewNotes: ["Checked with my advisor"] })
+  })
+
   it("keeps a retake in another term", () => {
     const mine = { ...emptyCoursework(), rows: [row("a", "CHM2045", { grade: "E" })] }
     expect(mergeImport(mine, preview([row("i", "CHM2045", { term: "Spring 2026" })]), id).coursework.rows).toHaveLength(2)
