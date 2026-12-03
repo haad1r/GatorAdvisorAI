@@ -7,7 +7,7 @@ import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rati
 import type { ScheduleMeeting } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 
-/** One row per section in this week's schedule, with who teaches it. */
+/** One row per section in the semester's schedule, with who teaches it. */
 export function InstructorsDialog({ meetings }: { meetings: ScheduleMeeting[] }) {
   const sections = new Map<string, ScheduleMeeting>()
   for (const m of meetings) {

@@ -16,9 +16,9 @@
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, the current term, highlights |
+| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, past and planned term bars, highlights |
 | `--brand-orange-text` | `#C2370F` | `#FF8A63` | Orange text and links (meets 4.5:1) |
-| `--brand-blue` | `#0021A5` | `#8EA7FF` | Page titles, headings, "in progress" tint |
+| `--brand-blue` | `#0021A5` | `#8EA7FF` | Page titles, headings, "in progress" tint, the current term's bar |
 | `--foreground` / `--background` | `#0E1525` / `#FFFFFF` | `#ECEDF0` / `#16171B` | Body text and surfaces |
 | `--canvas` | `#F3F4F7` | `#0D0E11` | Page background behind cards |
 | `--muted-foreground` | `#596173` | `#A2A6B0` | Secondary text (6.2:1 light, 7.3:1 dark) |
@@ -26,7 +26,7 @@
 | `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines (3:1 on the page) |
 | `--attention` | `#FCF3E1` | `#2A2112` | "Couldn't check" panels and at-risk badges |
 | `--event-lab` | `#16794A` | `#4BD293` | Met tint, lab meetings |
-| `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Term bars: future and finished |
+| `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Progress bar track and fill; the empty slot of an unplanned term |
 | `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
 | `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring`, 3:1 or more) |
 
@@ -70,14 +70,14 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
 | New plan | `/plan/new` | Programs with what each adds, pace (credits per term, start, graduation, summers), name; a summary with the total and Create plan |
 | Plan | `/plan` | Schedule view (choices, school-year rows, locks, problems) and Breakdown view (requirements as credit blocks, Gen Ed, Critical Tracking map, things to know, minor fit) |
-| Schedule | `/schedule`, `/schedule/build` | Week grid and list; builder with sections, meeting times, blocked times, compare and registration check |
+| Schedule | `/schedule`, `/schedule/build` | One semester as a weekly grid or list, with exam dates under it; builder with sections, meeting times, blocked times, compare and registration check |
 | Advisor | `/advisor` | Conversations, questions, engine answers with sources and notices |
 | Import | `/import` | Degree audit or transcript upload, review list, save |
 | Settings | `/settings`, `/settings/survey` | Profile and program, survey retake, delete account |
 
 ## Shared components
 
-All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events and week grid, stat card, progress bar, requirement card, source chip, course card, recommendation card, term column, chat messages (student, advisor with and without AI, unknown, catalog quotes), and the page header (`components/nav/page-header.tsx`, the app shell's top bar). The #21 components each have a "Loading, empty and error" section there.
+All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events, week grid and exam dates, stat card, progress bar, requirement card, source chip, course card, recommendation card, dashboard term bars, term column, chat messages (student, advisor with and without AI, unknown, catalog quotes), and the page header (`components/nav/page-header.tsx`, the app shell's top bar). The #21 components each have a "Loading, empty and error" section there.
 
 ## Wireframes
 
@@ -90,7 +90,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
 
 - Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
-- One bar per term: finished (dark), now (orange), planned (dashed, from the saved plan) or empty. Each bar is focusable and shows its credits or "Not planned yet" on hover, focus or tap.
+- One bar per term, all solid: now in blue, past and planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar is focusable and shows its credits or "Not planned yet" on hover, focus or tap.
 - Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
 
 ### Degree audit
@@ -144,7 +144,9 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Schedule, desktop](screens/schedule-1280.png) | ![Schedule, phone](screens/schedule-375.png) |
 
-- Week grid on desktop, list on phones; meetings without a time are listed, never placed.
+- One semester at a time, as the week that repeats: a semester switch, no week-by-week navigation and no dates on the day columns. Calendar grid on desktop, list on phones; today's column is marked only in the current semester.
+- Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
+- Summer says that A, B and C classes show together: the data we keep has no section dates.
 
 ### Advisor
 

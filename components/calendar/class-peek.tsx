@@ -2,15 +2,15 @@
 
 import * as React from "react"
 import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
-import type { MeetingEntry, SavedSchedule, ScheduleMeeting } from "@/lib/api/types"
+import type { MeetingEntry, SavedSchedule, ScheduleExam, ScheduleMeeting } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { toSave } from "@/lib/schedules"
 
-/** The calendar's meetings for the same class as the one tapped. */
+/** The schedule's meetings for the same class as the one tapped. */
 export const sameClass = (a: ScheduleMeeting, b: ScheduleMeeting) => a.courseCode === b.courseCode && a.section === b.section
 
 /**
- * The enlarged class card for a meeting tapped on the week calendar. Editing
+ * The enlarged class card for a meeting or exam tapped on the Schedule page. Editing
  * saves its times to the term's primary schedule, which updates the class too.
  */
 export function ClassPeek({
@@ -21,7 +21,7 @@ export function ClassPeek({
   onSaved,
 }: {
   meeting: ScheduleMeeting
-  meetings: ScheduleMeeting[]
+  meetings: (ScheduleMeeting | ScheduleExam)[]
   term: { code: string; name: string }
   onClose: () => void
   onSaved: () => void
@@ -41,7 +41,16 @@ export function ClassPeek({
   const section = schedule?.sections.find((s) => (meeting.classNumber ? s.classNumber === meeting.classNumber : s.courseCode === meeting.courseCode))
   const shown: MeetingEntry[] = meetings
     .filter((m) => sameClass(m, meeting))
-    .map((m) => ({ kind: m.kind, day: m.time?.day ?? null, start: m.time?.start ?? null, end: m.time?.end ?? null, examDate: null, location: m.location, online: m.online }))
+    .map((m) => ({
+      kind: m.kind,
+      // An exam's day comes from its date.
+      day: "date" in m ? null : (m.time?.day ?? null),
+      start: m.time?.start ?? null,
+      end: m.time?.end ?? null,
+      examDate: "date" in m ? m.date : null,
+      location: m.location,
+      online: m.online,
+    }))
 
   return (
     <ClassDetailsDialog

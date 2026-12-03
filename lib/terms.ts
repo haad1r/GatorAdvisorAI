@@ -9,13 +9,30 @@ const MAX_TERMS = 16
 
 /**
  * UF term for a calendar day ("YYYY-MM-DD"): Jan-Apr Spring, May-Jul Summer,
- * Aug-Dec Fall. Same rule the mock schedule uses for its weeks.
+ * Aug-Dec Fall. The Schedule page opens on this term.
  */
 export function termForDate(iso: string) {
   const [year, month] = iso.split("-").map(Number)
   const season = month <= 4 ? "Spring" : month <= 7 ? "Summer" : "Fall"
   return `${season} ${year}`
 }
+
+const CODE_DIGIT = { Spring: "1", Summer: "5", Fall: "8" } as const
+
+/** "Fall 2026" -> "2268", the schedule data's term code. */
+export function codeOfTerm(term: string) {
+  const [season, year] = term.split(" ")
+  return `2${year.slice(2)}${CODE_DIGIT[season as keyof typeof CODE_DIGIT]}`
+}
+
+/** "2268" -> "Fall 2026". */
+export function termOfScheduleCode(code: string) {
+  const season = SEASONS.find((s) => CODE_DIGIT[s] === code[3])
+  return `${season} 20${code.slice(1, 3)}`
+}
+
+/** A schedule term code: "2", two year digits, then 1 (spring), 5 (summer) or 8 (fall). */
+export const SCHEDULE_TERM_CODE = /^2\d{2}[158]$/
 
 /**
  * Fall and Spring terms from `first` to `last`, both included, in order.

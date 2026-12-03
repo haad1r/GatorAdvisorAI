@@ -4,7 +4,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/schedule/build?mock=off")
 })
 
-test("the week calendar links to the builder", async ({ page }) => {
+test("the semester schedule links to the builder", async ({ page }) => {
   await page.goto("/schedule?mock=off")
   await page.getByRole("link", { name: "Build schedules" }).click()
   await expect(page.getByRole("heading", { name: "Build and compare schedules" })).toBeVisible()
@@ -14,7 +14,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await expect(page.getByText("No schedules for Spring 2027 yet")).toBeVisible()
   await page.getByRole("button", { name: "New schedule" }).click()
   await expect(page.getByLabel("Schedule name")).toHaveValue("Schedule 1")
-  await expect(page.getByText("Primary: shown on your week calendar")).toBeVisible()
+  await expect(page.getByText("Primary: shown on your Schedule page")).toBeVisible()
 
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()
@@ -223,8 +223,33 @@ test("a room typed with the period goes on each day", async ({ page }) => {
   await expect(page.locator("[id='sections.0.meetings.1.location']")).toHaveValue("CSE E119")
 })
 
-test("the week calendar opens a class's card", async ({ page }) => {
+test("the semester schedule opens a class's card", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
   await page.goto("/schedule")
   await page.getByRole("button", { name: /^Open (PHY|COT|PHI)/ }).filter({ visible: true }).first().click()
   await expect(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).first()).toBeVisible()
+})
+
+test("the semester schedule shows one weekly pattern, lists exam dates, and switches only by semester", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
+  await page.goto("/schedule")
+  const semester = page.getByLabel("Semester")
+  await expect(semester).toHaveValue("2268")
+  await expect(page.getByRole("button", { name: /week/i })).toHaveCount(0)
+  await expect(page.getByRole("list", { name: "Not on the calendar" }).getByRole("button", { name: /ENC 2210\s*Online/ })).toBeVisible()
+
+  const exams = page.getByRole("region", { name: "Exam dates" })
+  await expect(exams.getByRole("listitem")).toHaveCount(2)
+  await expect(exams.getByRole("listitem").first()).toContainText("Thu, Nov 19, 2026")
+  await expect(exams.getByRole("listitem").last()).toContainText("Tue, Dec 15, 2026")
+  await exams.getByRole("button", { name: /^Open PHY 2048 exam/ }).click()
+  await expect(page.getByRole("dialog", { name: /PHY 2048/ })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await semester.selectOption({ label: "Spring 2027" })
+  await expect(page.getByText("No classes in Spring 2027")).toBeVisible()
+  await expect(exams).toHaveCount(0)
+  await semester.selectOption({ label: "Fall 2026" })
+  await expect(exams).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

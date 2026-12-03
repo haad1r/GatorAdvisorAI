@@ -2,7 +2,7 @@
  * Synthetic data only. No real students, transcripts or grades.
  */
 
-import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
+import type { CourseEligibility, Coursework, DataFreshness, ImportDocument, ImportPreview, Profile, ProgramList, ScheduleExam, ScheduleMeeting, SurveySubmission } from "@/lib/api/types"
 import { NOT_LISTED } from "@/lib/coursework"
 
 /*
@@ -107,13 +107,6 @@ export const freshnessFixture: DataFreshness = {
   scheduleUpdatedAt: "2026-10-04T02:21:11Z",
 }
 
-/* UF terms by the month a week starts in: Jan-Apr Spring, May-Jul Summer, Aug-Dec Fall. */
-export function termFor(weekStart: string) {
-  const [year, month] = weekStart.split("-").map(Number)
-  const season = month <= 4 ? "Spring" : month <= 7 ? "Summer" : "Fall"
-  return `${season} ${year}`
-}
-
 /*
  * This term (Fall 2026): PHY 2048 + lab, COT 3100, ENC 2210 (online), PHI 1680
  * (13 credits). Section numbers are real Fall 2026 sections, so the mock API
@@ -146,8 +139,8 @@ export const weeklyMeetingsFixture: ScheduleMeeting[] = [
   { id: "m13", courseCode: "ENC2210", title: "Technical Writing", section: "4B48", kind: "lecture", time: null, location: null, online: true, instructors: [] },
 ]
 
-/* An evening PHY 2048 exam, only in the week starting this Monday. */
-export const examWeekStart = "2026-11-16"
-export const examFixture: ScheduleMeeting = {
-  ...PHY, id: "x1", kind: "exam", time: { day: "THU", start: "20:20", end: "22:10" }, location: "CAR 100",
-}
+/* Two dated exams: an evening PHY 2048 progress test and the COT 3100 final. */
+export const examFixtures: ScheduleExam[] = [
+  { ...PHY, id: "x1", kind: "exam", date: "2026-11-19", time: { day: "THU", start: "20:20", end: "22:10" }, location: "CAR 100" },
+  { ...COT, id: "x2", kind: "exam", date: "2026-12-15", time: { day: "TUE", start: "07:30", end: "09:30" }, location: "CSE A101" },
+]

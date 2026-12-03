@@ -662,7 +662,7 @@ export type Instructor = {
   rating: ProfessorRating | null
 }
 
-/** One weekly class meeting (or a dated exam) for the schedule calendar. */
+/** One weekly class meeting for the schedule calendar (exams extend it with a date). */
 export type ScheduleMeeting = {
   id: string
   courseCode: string
@@ -682,13 +682,23 @@ export type ScheduleMeeting = {
   instructors: Instructor[]
 }
 
-export type WeekSchedule = {
+/** A one-off exam. `time.day` is the date's weekday. */
+export type ScheduleExam = ScheduleMeeting & {
+  /** "YYYY-MM-DD"; null if it was saved without one. */
+  date: string | null
+}
+
+/** The primary schedule of one semester: the classes that repeat each week, and the dated exams. */
+export type TermSchedule = {
   /** UF term code ("2271"). */
-  termCode?: string
+  termCode: string
   term: string
-  /** Monday of the week, "YYYY-MM-DD". */
-  weekStart: string
+  /** Semesters to switch between, oldest first: the current one, open ones, and any the student has a schedule in. */
+  terms: ScheduleTerm[]
+  /** Weekly meetings, and classes with none (time null). Exams are never in here. */
   meetings: ScheduleMeeting[]
+  /** Oldest first, undated last. */
+  exams: ScheduleExam[]
 }
 
 /*
@@ -757,7 +767,7 @@ export type SavedSchedule = {
   /** "2271" */
   term: string
   name: string
-  /** The one the week calendar shows. Exactly one per term once the student has any. */
+  /** The one the Schedule page shows. Exactly one per term once the student has any. */
   isPrimary: boolean
   version: number
   /** ISO timestamp. */

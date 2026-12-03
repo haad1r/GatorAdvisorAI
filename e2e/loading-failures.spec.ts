@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test"
 
-test("the schedule shows a loading state, then the week", async ({ page }) => {
+/* The mock's classes are in Fall 2026, and the Schedule page opens on the current semester. */
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
+})
+
+test("the schedule shows a loading state, then the semester", async ({ page }) => {
   await page.goto("/schedule?mock=slow")
   await expect(page.getByRole("status").first()).toBeVisible()
   await page.goto("/schedule?mock=off")
@@ -45,13 +50,10 @@ test("no request reaches /api while mocks are on", async ({ page }) => {
   expect(apiCalls).toEqual([])
 })
 
-test("the schedule's term follows the week shown", async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
+test("the schedule opens on the current semester", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2027-02-10T12:00:00-05:00"))
   await page.goto("/schedule")
-  const range = page.getByRole("heading", { level: 2 }).first()
-  await expect(range).toContainText("Fall 2026")
-  for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "Next week" }).click()
-  await expect(range).toContainText("Spring 2027")
+  await expect(page.getByLabel("Semester")).toHaveValue("2271")
 })
 
 test("the footer shows the app's newest catalog", async ({ page }) => {

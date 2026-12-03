@@ -56,6 +56,7 @@ Computed from `app/globals.css`. Required: 4.5:1 for text, 3:1 for control edges
 | `--input` on `--background` / `--canvas` (field edge, 3:1) | 3.6 / 3.2 | 3.7 / 4.0 |
 | `--primary` on `--background` / `--canvas` (button fill, 3:1) | 3.5 / 3.2 | 5.8 / 6.2 |
 | `--track-done` on `--track` (progress fill, 3:1) | 13.4 | 10.0 |
+| `--brand-blue` on `--background` / `--canvas` (current term bar, 3:1) | 11.9 / 10.8 | 7.8 / 8.4 |
 
 `--border` (1.2:1 light, 1.3:1 dark) is used for dividers and card outlines, which carry no information, so no ratio is required. Unselected survey chips use it too; they are identified by their text, and the checked state is a filled chip with a check mark.
 
