@@ -110,7 +110,9 @@ export class CourseHistory {
   }
 
   /** Every holding of a course, judged against an optional minimum grade.
-   *  completed + meets the minimum: met. completed, no grade: unknown.
+   *  completed + meets the minimum: met. completed, no grade: unknown for a
+   *  UF course, met for transfer credit (UF lists AP, IB and transfer credit
+   *  it has posted as "P", with no grade, as it does exam credit).
    *  in progress: pending. Exam credit: met (it carries no grade, and UF
    *  accepts it where it awards the course). Failing attempts are skipped,
    *  so a repeat's later passing grade decides, as UF's policy has it.
@@ -122,7 +124,7 @@ export class CourseHistory {
       if (a.courseId !== courseId) continue;
       const base = { entryId: a.attemptId, courseId, credits: a.credits };
       if (a.status === "in_progress") out.push({ ...base, value: "pending" });
-      else if (!a.grade) out.push({ ...base, value: "unknown", missingGrade: true });
+      else if (!a.grade) out.push(a.source === "uf" ? { ...base, value: "unknown", missingGrade: true } : { ...base, value: "met" });
       else if (meetsMinimum(a.grade, min, orS)) out.push({ ...base, value: "met" });
     }
     if (exam)
