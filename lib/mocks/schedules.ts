@@ -1,9 +1,11 @@
-import type { ApiResult, MeetingEntry, SavedSchedule, ScheduleCheck, ScheduleCreate, ScheduleList, ScheduleSave, ScheduleTerm } from "@/lib/api/types"
+import type { ApiResult, MeetingEntry, SavedSchedule, ScheduleCheck, ScheduleCreate, ScheduleList, ScheduleSave, ScheduleTerm, TermSchedule } from "@/lib/api/types"
 import { compareSections, compareWithBlocked, timesKnown } from "@/lib/engines/schedule/conflicts"
 import { hasErrors } from "@/lib/forms"
-import { MAX_SCHEDULES, scheduleNameError, toEngineBlocked, toEngineSections, validateScheduleSave } from "@/lib/schedules"
+import { todayInGainesville } from "@/lib/schedule"
+import { MAX_SCHEDULES, scheduleExams, scheduleNameError, toEngineBlocked, toEngineSections, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
+import { SCHEDULE_TERM_CODE, codeOfTerm, termForDate, termOfScheduleCode } from "@/lib/terms"
 import { findSection } from "./courses"
-import { examFixture, weeklyMeetingsFixture } from "./fixtures"
+import { examFixtures, weeklyMeetingsFixture } from "./fixtures"
 
 /* Mock /api/schedules, the same rules as the database functions (create_schedule, save_schedule, ...). */
 
@@ -12,7 +14,7 @@ const TERMS: ScheduleTerm[] = [
   { code: "2271", name: "Spring 2027" },
 ]
 
-/** The Fall 2026 classes of the week calendar's fixture, as a saved primary schedule. */
+/** The Fall 2026 classes of the calendar's fixtures, as a saved primary schedule. */
 const SEED: { classNumber: string; courseCode: string }[] = [
   { classNumber: "11529", courseCode: "COT3100" },
   { classNumber: "11792", courseCode: "ENC2210" },
@@ -41,7 +43,7 @@ function total(sections: SavedSchedule["sections"]) {
 }
 
 export async function seedSchedules(): Promise<SavedSchedule[]> {
-  const meetings = [...weeklyMeetingsFixture, { ...examFixture, examDate: "2026-11-19" }]
+  const meetings = [...weeklyMeetingsFixture, ...examFixtures]
   const sections = await build(
     "2268",
     SEED.map(({ classNumber, courseCode }) => ({
@@ -53,7 +55,7 @@ export async function seedSchedules(): Promise<SavedSchedule[]> {
           day: m.kind === "exam" ? null : (m.time?.day ?? null),
           start: m.time?.start ?? null,
           end: m.time?.end ?? null,
-          examDate: "examDate" in m ? m.examDate : null,
+          examDate: "date" in m ? (m.date as string) : null,
           location: m.location,
           online: m.online,
         })),
@@ -72,6 +74,26 @@ export async function seedSchedules(): Promise<SavedSchedule[]> {
       blocks: [{ label: "Work", day: "TUE", start: "15:00", end: "19:00" }],
     },
   ]
+}
+
+/** GET /api/schedule: the semester's primary schedule, like lib/server/schedule.ts. */
+export function mockTermSchedule(all: SavedSchedule[], requested: string | null): ApiResult<TermSchedule> {
+  if (requested !== null && !SCHEDULE_TERM_CODE.test(requested))
+    return { ok: false, error: { code: "VALIDATION_ERROR", message: "term must be a code like 2271." } }
+  const current = codeOfTerm(termForDate(todayInGainesville()))
+  const code = requested ?? current
+  const codes = [...new Set([current, code, ...TERMS.map((t) => t.code), ...all.map((s) => s.term)])].sort()
+  const primary = all.find((s) => s.term === code && s.isPrimary)
+  return {
+    ok: true,
+    data: structuredClone({
+      termCode: code,
+      term: termOfScheduleCode(code),
+      terms: codes.map((c) => ({ code: c, name: termOfScheduleCode(c) })),
+      meetings: primary ? weeklyMeetings(primary) : [],
+      exams: primary ? scheduleExams(primary) : [],
+    }),
+  }
 }
 
 function listFor(all: SavedSchedule[], code: string): ScheduleList {

@@ -552,37 +552,53 @@ Response:
 }
 ```
 
-### GET /api/schedule?week=YYYY-MM-DD
+### GET /api/schedule?term=2268
 
-A Monday. Meetings from the term's primary schedule.
-Errors: 401, 500, 400.
+The primary schedule of one semester, as `TermSchedule`; without `term`, the current one (Jan-Apr spring, May-Jul summer, Aug-Dec fall, Gainesville time).
+Errors: 401, 400 (not a term code), 500.
+
+- `meetings` are the classes that repeat each week. Classes with no weekly meeting (online, or to be announced) have `time: null`.
+- `exams` are every dated exam of the semester, oldest first, each a meeting plus `date` (`"YYYY-MM-DD"`, or null). `time.day` is the date's weekday. They are never in `meetings`.
+- `terms` are the semesters to switch between: the current one, the open ones, and any the student has a schedule in.
+- Nothing says which summer session (A, B, C) or half of a term a class meets in: the published schedule data we keep has no section dates.
 
 Response:
 
 ```json
 {
+  "termCode": "2268",
   "term": "Fall 2026",
-  "weekStart": "2026-11-16",
+  "terms": [
+    { "code": "2268", "name": "Fall 2026" },
+    { "code": "2271", "name": "Spring 2027" }
+  ],
   "meetings": [
     {
       "courseCode": "PHY2048",
       "title": "Physics with Calculus 1",
       "section": "2468",
+      "classNumber": "14332",
       "online": false,
-      "instructors": [
-        {
-          "name": "Diana Pedraza Gil",
-          "rating": null
-        }
-      ],
+      "instructors": [{ "name": "Diana Pedraza Gil", "rating": null }],
       "id": "m1",
       "kind": "lecture",
-      "time": {
-        "day": "MON",
-        "start": "09:35",
-        "end": "10:25"
-      },
+      "time": { "day": "MON", "start": "09:35", "end": "10:25" },
       "location": "NPB 1001"
+    }
+  ],
+  "exams": [
+    {
+      "courseCode": "PHY2048",
+      "title": "Physics with Calculus 1",
+      "section": "2468",
+      "classNumber": "14332",
+      "online": false,
+      "instructors": [],
+      "id": "x1",
+      "kind": "exam",
+      "date": "2026-11-19",
+      "time": { "day": "THU", "start": "20:20", "end": "22:10" },
+      "location": "CAR 100"
     }
   ]
 }
@@ -661,7 +677,7 @@ Errors: 401, 404, 500.
 
 ### POST /api/schedules/:id/primary
 
-Makes it the term's primary schedule (the one `GET /api/schedule` shows). Returns the term's list.
+Makes it the term's primary schedule (the one `GET /api/schedule` shows for that term). Returns the term's list.
 Errors: 401, 404, 500.
 
 ### GET /api/survey
@@ -756,7 +772,7 @@ What the student entered about a class they're planning, kept by term and course
 
 In plan responses, each `PlanTerm` has `code` (the schedule term code, or null when no schedule is published) and each course in such a term has `details`. `PlanView.credits.uf` is `{ taken, now, planned, total }`: credits from UF classes only (exam and transfer credit are left out), measured in the app against 120. Each `PlanTab.credits` is that total, refreshed when the plan is saved or opened (null before totals were kept).
 
-`WeekSchedule` also carries `termCode`, each meeting a `classNumber`, and a class with no weekly meetings is listed with `time: null`.
+Each `TermSchedule` meeting carries a `classNumber`, and a class with no weekly meetings is listed with `time: null`.
 
 ### POST /api/plan/generate
 

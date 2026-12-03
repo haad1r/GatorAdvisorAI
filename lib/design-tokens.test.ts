@@ -43,6 +43,7 @@ const TEXT: [string, string][] = [
 const NON_TEXT: [string, string][] = [
   ["input", "background"], ["input", "canvas"], ["ring", "background"], ["ring", "canvas"],
   ["primary", "background"], ["primary", "canvas"], ["track-done", "track"],
+  ["brand-blue", "background"], ["brand-blue", "canvas"],
 ]
 
 for (const [theme, set] of [["light", light], ["dark", dark]] as const) {

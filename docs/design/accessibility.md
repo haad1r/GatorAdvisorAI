@@ -44,7 +44,7 @@ Screen by screen, against #21: keyboard order, labels, errors tied to their fiel
 
 ## Schedule and builder
 
-- [x] The week grid has a list alternative, the only view on phones; meetings without a time are listed, never placed.
+- [x] The calendar grid has a list alternative, the only view on phones; meetings without a time are listed, never placed.
 - [x] Every builder field has a label; errors name the class and the meeting ("COP 3502C lecture 1 end"). `e2e/schedule-builder.spec.ts`
 - [x] Registration check result in words and an icon; "Nothing found" never reads as "OK to register".
 
@@ -68,4 +68,4 @@ Screen by screen, against #21: keyboard order, labels, errors tied to their fiel
 ## Not covered by tests
 
 - Screen-reader announcements are checked in code (`aria-live`, `role="status"`), not with a real screen reader. Someone should try VoiceOver on Import and the Advisor before release.
-- Colour contrast inside charts and images isn't measured by axe; the term bars use the `--track` tokens listed in the README.
+- Colour contrast inside charts and images isn't measured by axe; the term bars use `--brand-blue` and `--primary`, both 3:1 or more on the page (`lib/design-tokens.test.ts`), with words and a tick so neither colour is needed.

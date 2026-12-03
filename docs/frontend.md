@@ -55,8 +55,8 @@ Import from the `@/` aliases in `components.json`. New UI follows the folder it 
 | `components/forms/` | `FormField`, `FormErrorSummary`, `SubmitButton`. | Zain |
 | `components/auth/` | `AuthShell` and other auth chrome. | Zain |
 | `components/nav/` | `AppShell`, `nav-items.ts` (the page map), `NavList`/`MobileTabBar`/`MobileMenu` (`aria-current` on the active link), `PageHeader` (the top bar, also shown on `/preview`), `PageTitle`, `ProgramSummary`, `FreshnessFooter`, `AccountButton`, `LogoLink`. | Braydin (was Nav) |
-| `components/schedule-builder/` | `ScheduleBuilder` (term, schedule list, new/duplicate), `ScheduleEditor` (classes, meeting times, blocked times, week preview, save/stale), `AddClass` (course search to section), `CompareSchedules`. Rules in `lib/schedules.ts`. Each class card has a `PeriodFill` box: tick days (M T W R F S), pick a UF class period (or a run, "4 through 5") and it adds one meeting per day with the chart's start and end; the rows stay editable, so times can still be typed. The period chart (fall/spring 1-11, E1-E3; summer's nine 75-minute periods, chosen from the term code) is one constant in `lib/uf-periods.ts`, sourced from https://www.handbook.aa.ufl.edu/teaching. It only fills the same `start`/`end`/`day` fields, so the save API is unchanged. Check a section against the registrar before relying on it. | Braydin |
-| `components/calendar/` | `ScheduleView` (week navigation, Week/List switch, an Instructors dialog with ratings, loading/empty/error), `WeekGrid`, `AgendaList`, `UnscheduledList`, `CalendarEvent`. Date and label helpers are in `lib/schedule.ts`. | Braydin (was Nav) |
+| `components/schedule-builder/` | `ScheduleBuilder` (term, schedule list, new/duplicate), `ScheduleEditor` (classes, meeting times, blocked times, weekly preview, save/stale), `AddClass` (course search to section), `CompareSchedules`. Rules in `lib/schedules.ts`. Each class card has a `PeriodFill` box: tick days (M T W R F S), pick a UF class period (or a run, "4 through 5") and it adds one meeting per day with the chart's start and end; the rows stay editable, so times can still be typed. The period chart (fall/spring 1-11, E1-E3; summer's nine 75-minute periods, chosen from the term code) is one constant in `lib/uf-periods.ts`, sourced from https://www.handbook.aa.ufl.edu/teaching. It only fills the same `start`/`end`/`day` fields, so the save API is unchanged. Check a section against the registrar before relying on it. | Braydin |
+| `components/calendar/` | `ScheduleView` (one semester at a time: a semester switch, the weekly pattern as a Calendar/List, online classes above it, exam dates listed below, an Instructors dialog with ratings, loading/empty/error), `WeekGrid`, `AgendaList`, `OnlineTiles`, `ExamList`, `ClassPeek`, `CalendarEvent`. There is no week-by-week navigation. Time and label helpers are in `lib/schedule.ts`. | Braydin (was Nav) |
 | `components/theme/` | `ThemeScript` (in the root layout's `<head>`, sets `.dark` before first paint) and `ThemeToggle`. With no saved choice the theme follows the OS setting. | Braydin (was Nav) |
 | `components/onboarding/` | The onboarding wizard, `SurveyForm` (the interest survey, shared by onboarding and `/settings/survey`), and `SurveyRetake`. Survey questions, interests and `validateSurvey()` live in `lib/survey.ts`. | Zain |
 | `lib/forms.ts` | The `FormState` contract every form returns. | Zain |
@@ -83,28 +83,28 @@ These are the patterns the shell, dialog, and calendar already follow. New scree
 | Pattern | Below `lg` | `lg` and up |
 | --- | --- | --- |
 | Navigation | Top bar with a menu button (the sidebar in a dialog panel) plus a 5-item bottom tab bar | Left sidebar |
-| Calendar | Agenda list only | Week grid, with a Week/List switch |
+| Calendar | Agenda list only | Weekly grid, with a Calendar/List switch |
 | Dialog buttons | Stacked, full width | Side by side, equal width |
 | Content | `px-4` | `px-8`, max width `6xl` |
 
 **Rules**
 
 - **Status is never color alone.** Pair color with text or a shape: `StatusBadge` labels, the calendar's "Lecture"/"Exam" tags, the "Today" tag, and the bar beside the active nav item.
-- **Every control has a name.** Icon-only buttons get an `aria-label` ("Open menu", "Next week"). When several buttons share visible text, add hidden context (`Remove<span className="sr-only"> COP3502</span>`).
+- **Every control has a name.** Icon-only buttons get an `aria-label` ("Open menu", "Change MAS 3114"). When several buttons share visible text, add hidden context (`Remove<span className="sr-only"> COP3502</span>`).
 - **One `<h1>` per page,** and no skipped levels. In the app the top bar renders it; pages start at `<h2>`.
 - **Long or visual content gets a text version.** Calendar events have a full `aria-label` ("COP3503 lecture, Monday 10:40 AM to 11:30 AM, CSE A101"); the grid is also offered as a list (#21: calendars always have a list alternative).
 - **Calendar events are tinted by type** (lecture/discussion blue, lab green via `--event-lab`, exam orange), and the type is always shown as text too. Class names must be written out in full, never built with template strings, or Tailwind won't generate them.
 - **Calendar cards** look the same in every view: course and type on the first line, time and room on the second, 12px apart (which puts the time at the bottom of a one-period grid block). The grid drops AM/PM because its hour labels show it; the lists keep it.
 - **Meeting times and rooms have no data source yet.** The SOC scraper does not collect them (they need a signed-in UF session), so they will likely be entered manually by the student. The mock rooms and times are made up. Missing values show as "Time TBA" / "Location TBA", never a guess.
 - **Never invent data.** TBA and online meetings are listed under "Not on the calendar", never placed at a made-up time. A failed request says so (`ErrorPanel`, "Data freshness is unavailable") instead of showing a guess.
-- **Announce changes.** Content that updates without a page load (the week range, mock results) sits in an `aria-live="polite"` region.
+- **Announce changes.** Content that updates without a page load (the semester shown, mock results) sits in an `aria-live="polite"` region.
 - **Contrast is at least 4.5:1** for text, including muted text on the canvas and on tinted calendar cards. Use the tokens (`text-muted-foreground`, `text-destructive`); they were tuned to pass axe in both themes.
-- **Scrollable areas are focusable** (`tabIndex={0}`, a `role="region"` with an `aria-label`, and a focus ring) so keyboard users can scroll them, like the week grid.
+- **Scrollable areas are focusable** (`tabIndex={0}`, a `role="region"` with an `aria-label`, and a focus ring) so keyboard users can scroll them, like the calendar grid.
 - **Loading states are announced.** `LoadingBlock` is a `role="status"` region with hidden "Loading…" text.
 - **Touch targets** are at least 40px tall (nav rows and tabs are 44px+). `app/globals.css` gives every `Button` and button-styled link 40px on touch screens, so compact sizes need no extra classes.
 - **Details shown on hover or focus** can be dismissed with Escape and stay open while the pointer is on them (the dashboard term bars).
 - **Focus is always visible** (`focus-visible:ring-3`), and dialogs use `finalFocus` when the action removes the button that opened them.
-- **Dates are formatted by hand or in `America/New_York`.** `Intl` output can differ between Node and the browser, which breaks hydration (see `formatWeekRange`).
+- **Dates are formatted by hand or in `America/New_York`.** `Intl` output can differ between Node and the browser, which breaks hydration (see `formatDay`).
 
 On `/sign-in` and `/sign-up`, the card title (Clerk's and ours) is the `<h1>`, so the `AuthShell` headline renders as a `<p>` there. On `/onboarding` the headline is the `<h1>`.
 
@@ -131,7 +131,7 @@ Calls never throw. Check `result.ok` before reading `data`.
 | File | What it does |
 | --- | --- |
 | `lib/api/types.ts` | Request, response, and error shapes, version 1. [api-contracts.md](api-contracts.md) documents each endpoint with examples. |
-| `lib/api/client.ts` | The functions screens call: `getProfile`/`saveProfile`, `getLatestSurvey`/`submitSurvey`, `getCoursework`/`saveCoursework`, `getSchedule(weekStart)`, `getDataFreshness()`, `deleteAccount()`, `getAudit()`/`getTracking()`, and `getCourses(filters)`/`getCourse(id)`. The audit and tracking shapes are provisional, taken from the engine plan on #8, until Shaun confirms them. The course shapes are ours (catalog tables, see `docs/database.md`). |
+| `lib/api/client.ts` | The functions screens call: `getProfile`/`saveProfile`, `getLatestSurvey`/`submitSurvey`, `getCoursework`/`saveCoursework`, `getSchedule(term?)`, `getDataFreshness()`, `deleteAccount()`, `getAudit()`/`getTracking()`, and `getCourses(filters)`/`getCourse(id)`. The audit and tracking shapes are provisional, taken from the engine plan on #8, until Shaun confirms them. The course shapes are ours (catalog tables, see `docs/database.md`). |
 | `lib/api/use-load.ts` | `useLoad(fetcher)` loads on mount and again when `fetcher` changes (a new search, a new id): returns `{ state, retry }` with `loading`/`ok`/`error`, and never shows the previous fetcher's result while the new one loads. Pair it with `LoadFailed`. |
 | `lib/profile-events.ts` | `announceProfile(profile)` after a profile save (or `null` after account deletion) so the top bar's `ProgramSummary` updates without a reload. |
 | `lib/api/use-api.ts` | `useApi()` for client components. Uses the mocks when `NEXT_PUBLIC_API_MOCKS=true`, except for paths listed in `NEXT_PUBLIC_API_LIVE`, which go to the real backend with the Clerk session token. |
@@ -217,7 +217,7 @@ Shapes and errors are in [api-contracts.md](api-contracts.md). A path in `NEXT_P
 | `/api/meta` | Footer freshness | Yes |
 | `/api/coursework`, `/api/import` | Import, Dashboard, Settings | Yes |
 | `/api/audit`, `/api/tracking` | Audit, Dashboard | Yes |
-| `/api/schedule` | Schedule week calendar (primary schedule) | Yes |
+| `/api/schedule` | Schedule page and the dashboard's Today (a semester's primary schedule) | Yes |
 | `/api/schedules` | Schedule builder (`/schedule/build`, `components/schedule-builder/`): save, copy, compare, primary, blocked times, and a registration check on a saved schedule. | Yes |
 | `/api/plan`, `/api/plans`, `/api/what-if` | Plan (`components/plan/`, owner Braydin) | Yes |
 | `/api/recommendations` | Recommendations (`components/recommendations/`): the list, dismissals and feedback events. Provenance is verified with `RECOMMENDATIONS_PROVENANCE_KEY`; the learned model is off. | Yes |

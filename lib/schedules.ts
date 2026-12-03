@@ -1,5 +1,5 @@
 import type { FieldErrors } from "@/lib/forms"
-import type { ClassDetailSave, MeetingEntry, SavedSchedule, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
+import type { ClassDetailSave, MeetingEntry, SavedSchedule, ScheduleExam, ScheduleMeeting, ScheduleSave, Weekday } from "@/lib/api/types"
 import type { BlockedTime as EngineBlocked, Meeting, Section } from "@/lib/engines/schedule/schemas"
 import { parseCourseId, type Term } from "@/lib/engines/schemas/common"
 import { isOnline, toMinutes } from "@/lib/schedule"
@@ -148,6 +148,35 @@ export function weeklyMeetings(s: Pick<SavedSchedule, "sections">): ScheduleMeet
         instructors: section.instructors,
     }))
   })
+}
+
+/** Oldest first; an exam without a date goes last. */
+export function byExamDate(a: ScheduleExam, b: ScheduleExam) {
+  const key = (e: ScheduleExam) => `${e.date ?? "9999"} ${e.time?.start ?? ""}`
+  return key(a).localeCompare(key(b))
+}
+
+/** A schedule's exams, in date order. */
+export function scheduleExams(s: Pick<SavedSchedule, "sections">): ScheduleExam[] {
+  return s.sections
+    .flatMap((section) =>
+      section.meetings
+        .filter((m) => m.kind === "exam")
+        .map((m, i) => ({
+          id: `${section.classNumber}-exam-${i}`,
+          courseCode: section.courseCode,
+          title: section.title,
+          section: section.section,
+          classNumber: section.classNumber,
+          kind: m.kind,
+          time: m.examDate && m.start && m.end ? { day: weekdayOf(m.examDate), start: m.start, end: m.end } : null,
+          location: m.location,
+          online: m.online,
+          instructors: section.instructors,
+          date: m.examDate,
+        }))
+    )
+    .sort(byExamDate)
 }
 
 export type ScheduleFacts = {

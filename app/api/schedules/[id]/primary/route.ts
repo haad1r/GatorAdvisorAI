@@ -9,7 +9,7 @@ type Context = RouteContext<"/api/schedules/[id]/primary">
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Makes this the term's primary schedule, the one the week calendar shows. Returns the term's list. */
+/** Makes this the term's primary schedule, the one the Schedule page shows. Returns the term's list. */
 export async function POST(_request: Request, ctx: Context) {
   const user = await requireUser()
   if ("response" in user) return user.response
