@@ -467,7 +467,11 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
   const last = request.targetMode === "earliest" ? regularTerms(now.targetTerm, 3)[2] : request.targetTerm
   const options = termsTo(last, request.summer, request.summerTerms).map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.targetTerm, delayed: 0 }
-    const moved = mockPlan({ ...request, locks: [...request.locks.filter((l) => l.courseCode !== courseCode), { courseCode, term }] })
+    const keeps = CORE.filter((c) => where.get(c.code) === term && (c.coreq === courseCode || CORE.find((x) => x.code === courseCode)?.coreq === c.code))
+      .map((c) => c.code)
+      .filter((c) => !request.locks.some((l) => l.courseCode === c))
+    const pins = [courseCode, ...keeps]
+    const moved = mockPlan({ ...request, locks: [...request.locks.filter((l) => !pins.includes(l.courseCode)), ...pins.map((c) => ({ courseCode: c, term }))] })
     const course = CORE.find((c) => c.code === courseCode)
     const late = course?.deadline && termIndex(term) > termIndex(course.deadline) ? course.deadline : null
     const conflict = moved.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(courseCode) && c.message.includes("requisites"))
@@ -481,7 +485,7 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
         : course && !(course.seasons ?? ALL).includes(seasonOf(term))
           ? "It isn't in that term's schedule."
           : `Your plan wouldn't fit by ${moved.targetTerm}.`
-    return { term, current: false, ok, reason: ok ? null : reason, graduation: ok ? moved.targetTerm : null, delayed }
+    return { term, current: false, ok, reason: ok ? null : reason, graduation: ok ? moved.targetTerm : null, delayed, ...(ok && keeps.length && { keeps }) }
   })
   return { options }
 }

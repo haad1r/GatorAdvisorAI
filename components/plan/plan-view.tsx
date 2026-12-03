@@ -324,10 +324,11 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           from={dialog.term}
           request={request}
           onClose={() => setDialog(null)}
-          onMove={(term) => {
+          onMove={(term, keeps) => {
             setDialog(null)
             const code = formatCourseCode(dialog.course.courseCode!)
-            change(withLock(request, dialog.course.courseCode!, term), `${code} moved to ${term}.`)
+            const next = keeps.reduce((r, kept) => withLock(r, kept, term), withLock(request, dialog.course.courseCode!, term))
+            change(next, `${code} moved to ${term}.`)
             if (dialog.course.registered) setRegistration(`${code} is now in ${term} in this plan. You're still registered for it in ${dialog.term}: change that in ONE.UF.`)
           }}
         />

@@ -110,7 +110,8 @@ export function MoveDialog({
   from: string
   request: PlanRequest
   onClose: () => void
-  onMove: (term: string) => void
+  /** `keeps`: courses already in that term that get pinned there with this one. */
+  onMove: (term: string, keeps: string[]) => void
 }) {
   const api = useApi()
   const code = formatCourseCode(course.courseCode!)
@@ -134,6 +135,7 @@ export function MoveDialog({
     if (!o.ok) return o.reason ?? "Doesn't fit."
     const parts = [o.graduation && o.graduation !== current ? `You'd graduate in ${o.graduation}` : "Graduation stays the same"]
     if (o.delayed) parts.push(`${o.delayed} other ${o.delayed === 1 ? "course moves" : "courses move"} later`)
+    if (o.keeps?.length) parts.push(`${o.keeps.map(formatCourseCode).join(" and ")} ${o.keeps.length === 1 ? "is" : "are"} pinned there too`)
     return `${parts.join("; ")}.`
   }
 
@@ -154,7 +156,7 @@ export function MoveDialog({
               <button
                 type="button"
                 disabled={o.current || !o.ok}
-                onClick={() => onMove(o.term)}
+                onClick={() => onMove(o.term, o.keeps ?? [])}
                 className={cn(
                   "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring",
                   o.ok && !o.current ? "hover:bg-muted" : "cursor-default",
