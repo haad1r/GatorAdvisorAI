@@ -40,54 +40,25 @@ export function formatTime(time: string) {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${suffix}`
 }
 
-/* Dates are handled as calendar days ("YYYY-MM-DD") at UTC noon, so no time zone can shift the day. */
-function fromIso(iso: string) {
-  return new Date(`${iso}T12:00:00Z`)
-}
-
-export function addDays(iso: string, days: number) {
-  const d = fromIso(iso)
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
 /** Today's date in Gainesville, "YYYY-MM-DD". */
 export function todayInGainesville(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now)
 }
 
-/** Monday on or before the given day. */
-export function mondayOf(iso: string) {
-  const day = fromIso(iso).getUTCDay() // 0 = Sunday
-  return addDays(iso, day === 0 ? -6 : 1 - day)
-}
+export type CalendarDay = { weekday: Weekday; name: string }
 
-export type CalendarDay = { weekday: Weekday; date: string; name: string; short: string }
-
-/** Mon–Fri of the week starting on `weekStart`. */
-export function daysToShow(weekStart: string): CalendarDay[] {
-  return WEEKDAYS.map((weekday, i) => {
-    const date = addDays(weekStart, i)
-    return {
-      weekday,
-      date,
-      name: DAY_NAMES[weekday],
-      short: `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`,
-    }
-  })
-}
+/** The columns of the weekly pattern: Mon–Fri, with no dates, since a schedule covers the whole semester. */
+export const WEEK: CalendarDay[] = WEEKDAYS.map((weekday) => ({ weekday, name: DAY_NAMES[weekday] }))
 
 /**
- * "Nov 9 – 13, 2026", "Nov 30 – Dec 4, 2026", or "Dec 28, 2026 – Jan 1, 2027".
- * Built by hand: Intl formatRange spacing differs between Node and browsers,
- * which breaks hydration.
+ * "2026-11-19" -> "Thu, Nov 19, 2026". Built by hand: Intl spacing differs
+ * between Node and browsers, which breaks hydration. UTC noon, so no time zone
+ * can shift the day.
  */
-export function formatWeekRange(weekStart: string) {
-  const [y1, m1, d1] = weekStart.split("-").map(Number)
-  const [y2, m2, d2] = addDays(weekStart, WEEKDAYS.length - 1).split("-").map(Number)
-  if (y1 !== y2) return `${MONTHS[m1 - 1]} ${d1}, ${y1} – ${MONTHS[m2 - 1]} ${d2}, ${y2}`
-  if (m1 !== m2) return `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}, ${y2}`
-  return `${MONTHS[m1 - 1]} ${d1} – ${d2}, ${y2}`
+export function formatDay(iso: string) {
+  const d = new Date(`${iso}T12:00:00Z`)
+  const weekday = Object.values(DAY_NAMES)[(d.getUTCDay() + 6) % 7].slice(0, 3)
+  return `${weekday}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
 }
 
 export function meetingsOn(day: Weekday, meetings: ScheduleMeeting[]) {

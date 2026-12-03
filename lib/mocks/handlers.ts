@@ -25,23 +25,19 @@ import { emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
   eligibilityFixture,
-  examFixture,
-  examWeekStart,
   freshnessFixture,
   importPreviewFixture,
   profileFixture,
   programsFixture,
   surveyFixture,
-  termFor,
-  weeklyMeetingsFixture,
 } from "./fixtures"
 import { auditFixture, trackingFixture } from "./audit-fixtures"
 import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
 import { minorsFixture, mockEstimate, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
-import { getCourse, searchCourses, sectionInstructors } from "./courses"
-import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, seedSchedules } from "./schedules"
+import { getCourse, searchCourses } from "./courses"
+import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, mockTermSchedule, seedSchedules } from "./schedules"
 import { classesFromSchedule, clearClass, listClasses, saveClass, type ClassStore } from "./class-details"
 
 type MockPlan = { id: string; name: string; primary: boolean; version: number; request: PlanRequest }
@@ -142,26 +138,10 @@ function savePlanMock(id: string | undefined, version: number, request: PlanRequ
   return { id: created.id }
 }
 
-const mockTermCode = (week: string) => {
-  const [year, month] = week.split("-").map(Number)
-  return `2${String(year % 100).padStart(2, "0")}${month <= 4 ? 1 : month <= 7 ? 5 : 8}`
-}
-
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
-  "GET /api/schedule": async (_body, query) => {
-    const week = query.get("week") ?? ""
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) {
-      return { ok: false, error: { code: "VALIDATION_ERROR", message: "week must be a YYYY-MM-DD Monday." } }
-    }
-    const base = week === examWeekStart ? [...weeklyMeetingsFixture, examFixture] : weeklyMeetingsFixture
-    // Fill in the real Fall 2026 instructors for each section (see fixtures.ts).
-    const meetings = await Promise.all(
-      base.map(async (m) => ({ ...m, instructors: await sectionInstructors(m.courseCode.toLowerCase(), "2268", m.section) }))
-    )
-    return ok({ termCode: mockTermCode(week), term: termFor(week), weekStart: week, meetings })
-  },
+  "GET /api/schedule": async (_body, query) => mockTermSchedule(await schedules(), query.get("term")),
 
   "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),
   "POST /api/schedules": async (body) => mockCreate(await schedules(), body as ScheduleCreate),

@@ -110,7 +110,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
           </div>
           <Link href="/schedule" className={cn(buttonVariants({ variant: "outline" }), "h-10")}>
             <CalendarDaysIcon aria-hidden="true" />
-            Week calendar
+            Semester schedule
           </Link>
         </div>
         <div className="flex flex-col gap-1.5 sm:max-w-xs">

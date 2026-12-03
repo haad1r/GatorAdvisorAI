@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import type { ScheduleMeeting } from "@/lib/api/types"
+import type { ScheduleMeeting, Weekday } from "@/lib/api/types"
 import { type CalendarDay, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
 import { CalendarEvent, OpenClass } from "./calendar-event"
 import { NowLine } from "./now-line"
@@ -9,7 +9,7 @@ import { NowLine } from "./now-line"
 const MIN_PX_PER_HOUR = 72
 
 /**
- * Desktop week grid. It fills the height it is given (pass one via
+ * Desktop grid of a typical week. It fills the height it is given (pass one via
  * className): hour rows stretch to fit, positions are percentages of the
  * day, and the grid scrolls internally with pinned day headers only when
  * the space is too short. Each day is a labelled section with its meetings
@@ -24,7 +24,8 @@ export function WeekGrid({
 }: {
   days: CalendarDay[]
   meetings: ScheduleMeeting[]
-  today: string
+  /** Today's weekday, when the semester shown is the current one. */
+  today?: Weekday | null
   className?: string
   onSelect?: (m: ScheduleMeeting) => void
 }) {
@@ -59,14 +60,13 @@ export function WeekGrid({
       >
         <div aria-hidden="true" className="sticky top-0 z-10 border-b border-border bg-card" />
         {days.map((day) => {
-          const isToday = !!today && day.date === today
+          const isToday = day.weekday === today
           return (
             <div
               key={day.weekday}
               className="sticky top-0 z-10 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-l border-border bg-card px-3 py-3"
             >
               <span className={cn("text-base font-semibold", isToday && "text-brand-orange-text")}>{day.name.slice(0, 3)}</span>
-              <span className={cn("text-base whitespace-nowrap", isToday ? "text-brand-orange-text" : "text-muted-foreground")}>{day.short}</span>
               {isToday && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Today</span>}
             </div>
           )
@@ -87,11 +87,11 @@ export function WeekGrid({
         {days.map((day) => {
           const dayMeetings = meetingsOn(day.weekday, meetings)
           const { lane, count } = layoutLanes(dayMeetings)
-          const isToday = !!today && day.date === today
+          const isToday = day.weekday === today
           return (
             <section
               key={day.weekday}
-              aria-label={`${day.name}, ${day.short}${isToday ? ", today" : ""}`}
+              aria-label={`${day.name}${isToday ? ", today" : ""}`}
               aria-current={isToday ? "date" : undefined}
               className={cn("relative border-l border-border", isToday && "bg-muted/50")}
               style={hourLines}

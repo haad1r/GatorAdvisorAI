@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test"
 
 test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
+  await page.emulateMedia({ colorScheme: "light" })
   await page.goto("/dashboard?mock=off")
 })
 
@@ -41,6 +43,18 @@ test("top recommendations show three with eligibility in words, and no plan says
   const plan = page.getByRole("region", { name: "Continue planning" })
   await expect(plan.getByText("No plan saved yet. Build one to see your terms through graduation.")).toBeVisible()
   await expect(plan.getByRole("link", { name: "Build your plan" })).toHaveAttribute("href", "/plan")
+})
+
+test("the term bars are solid, and a key and ticks name them without colour", async ({ page }) => {
+  const key = page.getByRole("list", { name: "Term bar key" })
+  for (const label of ["Done", "Now", "Not planned"]) await expect(key.getByText(label, { exact: true })).toBeVisible()
+  const terms = page.getByRole("list", { name: /Your terms/ })
+  await expect(terms.getByText("Now", { exact: true })).toBeVisible()
+  const colours = await page.evaluate(() => {
+    const bar = (term: string) => getComputedStyle(document.querySelector(`[aria-label^="${term}:"] > div`)!)
+    return { done: bar("Fall 2025").backgroundColor, now: bar("Fall 2026").backgroundColor, dashed: document.querySelectorAll('[aria-label^="Your terms"] .border-dashed').length }
+  })
+  expect(colours).toEqual({ done: "rgb(250, 70, 22)", now: "rgb(0, 33, 165)", dashed: 0 })
 })
 
 // WCAG 1.4.13: details shown on hover or focus can be dismissed and pointed at.

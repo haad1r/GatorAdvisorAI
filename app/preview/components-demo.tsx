@@ -9,6 +9,7 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { PageHeader, subtitleClass, titleClass } from "@/components/nav/page-header"
 import { CourseCard } from "@/components/courses/course-search"
+import { TermTimeline, type TermBar } from "@/components/dashboard/dashboard-view"
 import { PlanYears } from "@/components/plan/plan-years"
 import { RecommendationCard, RecommendationNotices } from "@/components/recommendations/recommendations-view"
 import { Button } from "@/components/ui/button"
@@ -21,6 +22,16 @@ import { recommendationsFixture } from "@/lib/mocks/recommendation-fixtures"
 /* #21's shared pieces, rendered by the real components with the mock data. Buttons call the mock API at most. */
 
 const noop = () => {}
+
+/* One of each kind of dashboard term bar. */
+const termBars: TermBar[] = [
+  { term: "Fall 2025", state: "done", credits: 15, plan: null },
+  { term: "Spring 2026", state: "done", credits: null, plan: null },
+  { term: "Fall 2026", state: "now", credits: 13, plan: null },
+  { term: "Spring 2027", state: "planned", credits: null, plan: { credits: 15, courses: ["COP 3530", "MAS 3114"] } },
+  { term: "Fall 2027", state: "planned", credits: null, plan: { credits: 12, courses: ["CDA 3101"] } },
+  { term: "Spring 2028", state: "planned", credits: null, plan: null },
+]
 
 const course: CourseSummary = {
   id: "cop3530",
@@ -161,8 +172,16 @@ export function ComponentsDemo() {
         <States name="Term column" emptyState={empty("No plan yet", "Choose when you want to graduate, then build your plan.")} />
       </Block>
 
+      <Block title="Term bars (dashboard)">
+        {/* Room above for the details that open on hover or focus. */}
+        <div className="pt-8">
+          <TermTimeline bars={termBars} />
+        </div>
+        <States name="Term bars" emptyState={empty("No terms to show", "Add your first term and expected graduation in Settings.")} />
+      </Block>
+
       <Block title="Calendar event states">
-        <States name="Calendar event" emptyState={empty("No classes this week", "Build a schedule and make it primary, and its classes show here.")} />
+        <States name="Calendar event" emptyState={empty("No classes in Spring 2027", "Build a schedule and make it primary, and its classes show here.")} />
       </Block>
 
       <Block title="Chat message (student, advisor, fallback, unknown, catalog quotes)">

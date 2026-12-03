@@ -1,7 +1,8 @@
 import { CalendarEvent } from "@/components/calendar/calendar-event"
+import { ExamList } from "@/components/calendar/exam-list"
 import { WeekGrid } from "@/components/calendar/week-grid"
-import type { ScheduleMeeting } from "@/lib/api/types"
-import { daysToShow } from "@/lib/schedule"
+import type { ScheduleExam, ScheduleMeeting } from "@/lib/api/types"
+import { WEEK } from "@/lib/schedule"
 
 const base = { title: "Example course", section: "0000", online: false, instructors: [] }
 
@@ -21,6 +22,13 @@ const CLASH: ScheduleMeeting[] = [
   { ...base, id: "c3", courseCode: "MAC2312", kind: "lecture", time: { day: "WED", start: "09:35", end: "10:25" }, location: "LIT 109" },
 ]
 
+/* A past exam, one on the sample "today", and one saved without a date or time. */
+const EXAMS: ScheduleExam[] = [
+  { ...base, id: "e1", courseCode: "PHY2048", kind: "exam", date: "2026-09-24", time: { day: "THU", start: "20:20", end: "22:10" }, location: "CAR 100" },
+  { ...base, id: "e2", courseCode: "MAC2312", kind: "exam", date: "2026-10-29", time: { day: "THU", start: "20:20", end: "22:10" }, location: "CAR 100" },
+  { ...base, id: "e3", courseCode: "CHM2045", kind: "exam", date: null, time: null, location: null },
+]
+
 export function CalendarDemo() {
   return (
     <section className="flex flex-col gap-3">
@@ -38,9 +46,11 @@ export function CalendarDemo() {
       <p className="text-sm text-muted-foreground">Overlapping meetings sit side by side:</p>
       <div role="region" aria-label="Overlapping meetings example" tabIndex={0} className="overflow-x-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring">
         <div className="min-w-[32rem]">
-          <WeekGrid days={daysToShow("2026-11-09")} meetings={CLASH} today="" className="h-[28rem]" />
+          <WeekGrid days={WEEK} meetings={CLASH} today="TUE" className="h-[28rem]" />
         </div>
       </div>
+      <p className="text-sm text-muted-foreground">Exams happen once, so they are listed by date under the weekly calendar:</p>
+      <ExamList exams={EXAMS} today="2026-10-29" />
     </section>
   )
 }

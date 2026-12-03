@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { cn } from "cn"
+import { CheckIcon } from "lucide-react"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { creditLines } from "@/components/audit/stats"
@@ -14,7 +15,8 @@ import { useLoad } from "@/lib/api/use-load"
 import { reviewCount } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
 import { termOrder } from "@/lib/onboarding"
-import { daysToShow, formatTime, meetingsOn, mondayOf, todayInGainesville } from "@/lib/schedule"
+import { formatTime, meetingsOn, todayInGainesville } from "@/lib/schedule"
+import { weekdayOf } from "@/lib/schedules"
 import { shortTerm, termForDate, termsBetween } from "@/lib/terms"
 
 /*
@@ -61,7 +63,7 @@ function SectionHead({ id, title, link }: { id: string; title: string; link?: { 
 
 /* ---------- path to graduation ---------- */
 
-type TermBar = {
+export type TermBar = {
   term: string
   state: "done" | "now" | "planned"
   credits: number | null
@@ -174,7 +176,7 @@ function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse 
   })
 }
 
-function TermTimeline({ bars }: { bars: TermBar[] }) {
+export function TermTimeline({ bars }: { bars: TermBar[] }) {
   /* Escape closes the open details until the pointer or focus moves to a term again (WCAG 1.4.13). */
   const [dismissed, setDismissed] = React.useState(false)
   React.useEffect(() => {
@@ -191,60 +193,100 @@ function TermTimeline({ bars }: { bars: TermBar[] }) {
 
   /* Bars share the width, so every term fits without sideways scrolling. Each one shows its details on hover, focus or tap. */
   return (
-    <ol aria-label={`Your terms, ${first} to ${last}`} className="flex min-w-0 items-end gap-1 sm:gap-2">
-      {bars.map((b, i) => {
-        const unknown = b.state === "done" && b.credits == null
-        const height = b.state === "planned" ? b.plan?.credits : unknown ? null : b.credits
-        const side = i < bars.length / 2 ? "left-0" : "right-0"
-        return (
-          <li
-            key={b.term}
-            onPointerEnter={() => setDismissed(false)}
-            onFocus={() => setDismissed(false)}
-            className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5"
-          >
-            <div
-              tabIndex={0}
-              role="img"
-              aria-label={termDescription(b)}
-              className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-36"
+    <div className="flex min-w-0 flex-col gap-3">
+      <ol aria-label={`Your terms, ${first} to ${last}`} className="flex min-w-0 items-end gap-1 sm:gap-2">
+        {bars.map((b, i) => {
+          const unknown = b.state === "done" && b.credits == null
+          const height = b.state === "planned" ? b.plan?.credits : unknown ? null : b.credits
+          const side = i < bars.length / 2 ? "left-0" : "right-0"
+          return (
+            <li
+              key={b.term}
+              onPointerEnter={() => setDismissed(false)}
+              onFocus={() => setDismissed(false)}
+              className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5"
             >
               <div
-                className={cn(
-                  "w-full rounded-md transition-[transform,filter] duration-200 ease-out group-hover:-translate-y-1 group-hover:brightness-110 group-focus-within:-translate-y-1 group-focus-within:brightness-110 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0",
-                  b.state === "done" && !unknown && "bg-track-done",
-                  b.state === "now" && "bg-primary",
-                  b.state === "planned" && (b.plan ? "border-2 border-dashed border-primary/60 bg-primary/15" : "h-full bg-track"),
-                  unknown && "flex h-full items-center justify-center border border-dashed border-input text-sm text-muted-foreground"
-                )}
-                style={height == null || (b.state === "planned" && !b.plan) ? undefined : { height: `${Math.max(4, (height / scale) * 100)}%` }}
+                tabIndex={0}
+                role="img"
+                aria-label={termDescription(b)}
+                className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-36"
               >
-                {unknown ? "?" : null}
+                <div
+                  className={cn(
+                    "w-full rounded-md transition-[transform,filter] duration-200 ease-out group-hover:-translate-y-1 group-hover:brightness-110 group-focus-within:-translate-y-1 group-focus-within:brightness-110 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0",
+                    b.state === "done" && !unknown && BAR.done,
+                    b.state === "now" && BAR.now,
+                    b.state === "planned" && (b.plan ? BAR.planned : cn("h-full", BAR.empty)),
+                    unknown && cn("flex h-full items-center justify-center text-sm font-semibold text-foreground", BAR.unknown)
+                  )}
+                  style={height == null || (b.state === "planned" && !b.plan) ? undefined : { height: `${Math.max(4, (height / scale) * 100)}%` }}
+                >
+                  {unknown ? "?" : null}
+                </div>
               </div>
-            </div>
-            <span
-              aria-hidden="true"
-              className={cn("text-center text-[10px] sm:text-xs", b.state === "now" ? "font-semibold text-foreground" : "text-muted-foreground")}
-            >
-              {b.state === "now" ? "Now" : shortTerm(b.term)}
+              <span
+                aria-hidden="true"
+                className={cn("flex flex-col items-center gap-0.5 text-[10px] sm:text-xs", b.state === "now" ? "font-semibold text-foreground" : "text-muted-foreground")}
+              >
+                {b.state === "now" ? "Now" : shortTerm(b.term)}
+                {/* Done and planned bars are the same orange, so finished terms are also ticked. */}
+                <span className="flex h-3 items-center">{b.state === "done" && !unknown && <CheckIcon className="size-3 stroke-3" />}</span>
+              </span>
+              <div
+                aria-hidden="true"
+                className={cn(
+                  /* The ::after strip bridges the gap, so the pointer can move onto the details. */
+                  "invisible absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition-[opacity,translate,visibility] duration-200 ease-out after:absolute after:inset-x-0 after:top-full after:h-2.5 motion-reduce:transition-none",
+                  !dismissed &&
+                    "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100",
+                  side
+                )}
+              >
+                <p className="font-semibold">{b.term}</p>
+                <p className="text-muted-foreground">{termDetail(b)}</p>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      <TermKey bars={bars} />
+    </div>
+  )
+}
+
+/* The current term is blue, every other term with credits orange. All solid. */
+const BAR = {
+  done: "bg-primary",
+  now: "bg-brand-blue",
+  planned: "bg-primary",
+  empty: "bg-track",
+  unknown: "border-2 border-primary",
+}
+
+/** Names the bars on screen, so none relies on colour alone: a word, a tick or a "?" goes with each. */
+function TermKey({ bars }: { bars: TermBar[] }) {
+  const keys = [
+    { label: "Done", swatch: BAR.done, tick: true, show: bars.some((b) => b.state === "done" && b.credits != null) },
+    { label: "Unknown", swatch: BAR.unknown, mark: "?", show: bars.some((b) => b.state === "done" && b.credits == null) },
+    { label: "Now", swatch: BAR.now, show: bars.some((b) => b.state === "now") },
+    { label: "Planned", swatch: BAR.planned, show: bars.some((b) => b.state === "planned" && b.plan) },
+    { label: "Not planned", swatch: BAR.empty, show: bars.some((b) => b.state === "planned" && !b.plan) },
+  ]
+  return (
+    <ul aria-label="Term bar key" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {keys
+        .filter((k) => k.show)
+        .map((k) => (
+          <li key={k.label} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={cn("flex size-3.5 items-center justify-center rounded-[3px] text-[9px] leading-none font-bold text-foreground", k.swatch)}>
+              {k.mark}
             </span>
-            <div
-              aria-hidden="true"
-              className={cn(
-                /* The ::after strip bridges the gap, so the pointer can move onto the details. */
-                "invisible absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition-[opacity,translate,visibility] duration-200 ease-out after:absolute after:inset-x-0 after:top-full after:h-2.5 motion-reduce:transition-none",
-                !dismissed &&
-                  "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100",
-                side
-              )}
-            >
-              <p className="font-semibold">{b.term}</p>
-              <p className="text-muted-foreground">{termDetail(b)}</p>
-            </div>
+            {k.label}
+            {k.tick && <CheckIcon aria-hidden="true" className="-ml-0.5 size-3 stroke-3" />}
           </li>
-        )
-      })}
-    </ol>
+        ))}
+    </ul>
   )
 }
 
@@ -358,16 +400,16 @@ function NextUpSection() {
 
 function TodaySection({ today }: { today: string }) {
   const api = useApi()
-  const weekStart = mondayOf(today)
-  const { state, retry } = useLoad(React.useCallback(() => api.getSchedule(weekStart), [api, weekStart]))
-  const weekday = daysToShow(weekStart).find((d) => d.date === today)?.weekday
+  const { state, retry } = useLoad(React.useCallback(() => api.getSchedule(), [api]))
 
   return (
     <section aria-labelledby="dash-today">
       <SectionHead id="dash-today" title="Today" link={{ href: "/schedule", label: "Full schedule" }} />
       {state.kind === "loading" && <LoadingBlock />}
       {state.kind === "error" && <LoadFailed error={state.error} onRetry={retry} />}
-      {state.kind === "ok" && <TodayList meetings={weekday ? meetingsOn(weekday, state.data.meetings) : []} />}
+      {state.kind === "ok" && (
+        <TodayList meetings={meetingsOn(weekdayOf(today), [...state.data.meetings, ...state.data.exams.filter((e) => e.date === today)])} />
+      )}
     </section>
   )
 }
@@ -383,6 +425,7 @@ function TodayList({ meetings }: { meetings: ReturnType<typeof meetingsOn> }) {
           <span className="text-sm text-muted-foreground">{formatTime(m.time!.start)}</span>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
             <span className="font-mono text-[15px] font-medium">{formatCourseCode(m.courseCode)}</span>
+            {m.kind === "exam" && <span className="text-sm font-semibold">Exam</span>}
             <span className="truncate text-muted-foreground">{m.location ?? (m.online ? "Online" : "Location TBA")}</span>
           </span>
         </li>

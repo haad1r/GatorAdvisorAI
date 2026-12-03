@@ -25,7 +25,7 @@ import type {
   PlanView,
   WhatIfRequest,
   WhatIfView,
-  WeekSchedule,
+  TermSchedule,
   Profile,
   ProgramList,
   SavedSchedule,
@@ -133,9 +133,8 @@ export function createApiClient(transport: Transport) {
      */
     deleteAccount: () => call<null>({ method: "DELETE", path: "/api/account" }),
 
-    /** weekStart is the Monday, "YYYY-MM-DD". */
-    getSchedule: (weekStart: string) =>
-      call<WeekSchedule>({ method: "GET", path: `/api/schedule?week=${encodeURIComponent(weekStart)}` }),
+    /** The primary schedule of one semester ("2271"); the current one when no code is given. */
+    getSchedule: (term?: string) => call<TermSchedule>({ method: "GET", path: `/api/schedule${toQuery({ term })}` }),
 
     /** Saved schedules for a term ("2271"); without one, the latest open term. */
     getSchedules: (term?: string) => call<ScheduleList>({ method: "GET", path: `/api/schedules${toQuery({ term })}` }),

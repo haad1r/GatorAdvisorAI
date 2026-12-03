@@ -20,16 +20,13 @@ import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, 
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { KIND_LABEL, WEEKDAYS, dayName, formatTimeRange, unscheduled, type CalendarDay } from "@/lib/schedule"
+import { KIND_LABEL, WEEK, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
 import type { PlannedCourse } from "./schedule-builder"
 import { BlockedTimes } from "./blocked-times"
 import { RegistrationCheck } from "./registration-check"
 import { SectionEditor } from "./section-editor"
-
-/* A typical week: no dates, since a schedule covers the whole term. */
-const WEEK: CalendarDay[] = WEEKDAYS.map((weekday) => ({ weekday, date: "", name: dayName(weekday), short: "" }))
 
 type SaveState = { kind: "idle" } | { kind: "saved" } | { kind: "stale"; error: ApiError } | { kind: "failed"; error: ApiError }
 
@@ -145,7 +142,7 @@ export function ScheduleEditor({
           {schedule.isPrimary ? (
             <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
               <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
-              Primary: shown on your week calendar
+              Primary: shown on your Schedule page
             </p>
           ) : (
             <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
@@ -267,9 +264,9 @@ export function ScheduleEditor({
         {meetings.some((m) => m.time) ? (
           <>
             <div className="lg:hidden">
-              <AgendaList days={WEEK} meetings={meetings} today="" onSelect={select} />
+              <AgendaList days={WEEK} meetings={meetings} onSelect={select} />
             </div>
-            <WeekGrid days={WEEK} meetings={meetings} today="" onSelect={select} className="hidden h-[34rem] lg:block" />
+            <WeekGrid days={WEEK} meetings={meetings} onSelect={select} className="hidden h-[34rem] lg:block" />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Add meeting times to see your week.</p>

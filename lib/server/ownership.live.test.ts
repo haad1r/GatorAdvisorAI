@@ -90,7 +90,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
       api.coursework.PUT(request("/api/coursework", "PUT", record(0))),
       api.audit.GET(),
       api.tracking.GET(),
-      api.schedule.GET(request("/api/schedule?week=2027-02-15")),
+      api.schedule.GET(request("/api/schedule?term=2271")),
       api.account.DELETE(),
       api.plan.GET(request("/api/plan")),
       api.events.POST(request("/api/recommendations/events", "POST", {})),
@@ -110,7 +110,7 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect(await (await api.coursework.GET()).json()).toMatchObject({ version: 0, rows: [] })
     expect((await api.audit.GET()).status).toBe(404)
     expect((await api.tracking.GET()).status).toBe(404)
-    expect((await (await api.schedule.GET(request("/api/schedule?week=2027-02-15"))).json()).meetings).toEqual([])
+    expect((await (await api.schedule.GET(request("/api/schedule?term=2271"))).json()).meetings).toEqual([])
   }, 60_000)
 
   it("keeps B's writes away from A, even when B names A", async () => {
@@ -201,8 +201,8 @@ describe.skipIf(!process.env.LIVE_DB)("ownership on the live database", () => {
     expect(after[0]).toMatchObject({ name: "Plan A", isPrimary: true, version: mine.version + 1, blocks: [{ label: "Work" }] })
     expect(after[0].sections[0].courseCode).toBe(offered.data!.course_id.toUpperCase())
     expect((await api.oneSchedule.PUT(request("/api/x", "PUT", save), thread(mine.id))).status).toBe(409)
-    const week = await (await api.schedule.GET(request("/api/schedule?week=2027-02-15"))).json()
-    expect(week.meetings).toHaveLength(1)
+    const spring = await (await api.schedule.GET(request("/api/schedule?term=2271"))).json()
+    expect(spring.meetings).toHaveLength(1)
   }, 60_000)
 
   it("keeps A's survey answers from B", async () => {
