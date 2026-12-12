@@ -30,7 +30,7 @@ export function UfCredits({ plan }: { plan: PlanView }) {
         {over > 0 && <span className="absolute -inset-y-1 w-0.5 bg-brand-orange-text" style={{ left: width(UF_CREDIT_GOAL) }} />}
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {PARTS.map((p) => (
+        {PARTS.filter((p) => uf[p.key] > 0).map((p) => (
           <li key={p.key} className="flex items-baseline gap-2">
             <span aria-hidden="true" className={cn("size-2.5 translate-y-0.5 rounded-full", p.swatch)} />
             <span className="tabular-nums font-semibold">{uf[p.key]}</span>

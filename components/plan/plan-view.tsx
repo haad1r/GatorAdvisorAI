@@ -60,6 +60,7 @@ export function PlanView() {
 
 
 export type SaveStatus = "saving" | "saved" | "failed"
+const EDITING_KEY = "plan-editing"
 type View = "schedule" | "breakdown"
 
 type Dialog =
@@ -85,6 +86,12 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [announce, setAnnounce] = React.useState("")
   const [dialog, setDialog] = React.useState<Dialog>(null)
   // Mounted only after the plan loads in the browser, so the address bar can be read here.
+  // Settings and the longer summary only show while editing; the choice is kept on this device.
+  const [editing, setEditingState] = React.useState(() => window.localStorage.getItem(EDITING_KEY) === "true")
+  const setEditing = React.useCallback((on: boolean) => {
+    setEditingState(on)
+    window.localStorage.setItem(EDITING_KEY, String(on))
+  }, [])
   const [view, setView] = React.useState<View>(() => (new URLSearchParams(window.location.search).get("view") === "breakdown" ? "breakdown" : "schedule"))
   const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number; registeredIn: string | null } | null>(null)
   // A registered course moved or swapped in the plan: the registration itself is changed in ONE.UF.
@@ -222,10 +229,10 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         {announce}
       </p>
 
-      <PlanTabs plans={plans} active={activeId} busy={tabBusy} actions={tabActions} />
+      <PlanTabs plans={plans} active={activeId} busy={tabBusy} actions={tabActions} editing={editing} onEditing={setEditing} />
 
       {plan ? (
-        <PlanSummary plan={plan} request={request} status={status} onChange={change} />
+        <PlanSummary plan={plan} request={request} status={status} onChange={change} editing={editing} />
       ) : (
         <LoadingBlock />
       )}
@@ -268,7 +275,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
           {view === "schedule" ? (
             <>
-              <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={change} />
+              {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={change} />}
               <section aria-labelledby="plan-terms" className={updating ? "opacity-60 transition-opacity motion-reduce:transition-none" : undefined} aria-busy={updating}>
                 <h2 id="plan-terms" className="sr-only">
                   Your terms
