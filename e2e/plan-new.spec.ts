@@ -2,9 +2,12 @@ import { expect, test, type Page } from "@playwright/test"
 
 /* The mock keeps plans in memory, so each test starts from /plan (which saves the first plan) and moves on without a reload. */
 test.beforeEach(async ({ page }) => {
+  // These tests change settings, which show while editing.
+  await page.addInitScript(() => localStorage.setItem("plan-editing", "true"))
   await page.goto("/plan?mock=off")
   await expect(page.getByText("Saved", { exact: true })).toBeVisible()
-  await page.getByRole("link", { name: "New plan" }).click()
+  await page.getByRole("button", { name: /^Plans and options/ }).click()
+  await page.getByRole("menuitem", { name: "New plan" }).click()
   await expect(page.getByRole("heading", { name: "Programs" })).toBeVisible()
 })
 
@@ -54,18 +57,20 @@ test("creating the plan opens it on its own tab with those choices", async ({ pa
   await page.getByLabel("Plan name").fill("Math minor plan")
   await page.getByRole("button", { name: "Create plan" }).filter({ visible: true }).click()
   await expect(page).toHaveURL(/\/plan$/)
-  const tabs = page.getByRole("tablist", { name: "Your plans" })
-  await expect(tabs.getByRole("tab", { name: "Math minor plan", selected: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Plans and options, open plan: Math minor plan" })).toBeVisible()
   await expect(page.getByText(/This plan covers/)).toContainText("Mathematics (minor)")
   await expect(page.getByRole("group", { name: "Summers" }).getByRole("button", { name: "Summer 2027" })).toHaveAttribute("aria-pressed", "true")
   await expect(page.locator("output").filter({ visible: true }).first()).toHaveText("16")
 })
 
-test("a plan can still be duplicated from its tab menu", async ({ page }) => {
+test("a plan can still be duplicated from its menu", async ({ page }) => {
   await page.getByRole("link", { name: "Back to your plans" }).click()
-  await page.getByRole("button", { name: /^Change the plan/ }).click()
+  await page.getByRole("button", { name: /^Plans and options/ }).click()
   await page.getByRole("menuitem", { name: "Duplicate this plan" }).click()
-  await expect(page.getByRole("tablist", { name: "Your plans" }).getByRole("tab")).toHaveCount(2)
+  const menu = page.getByRole("button", { name: /^Plans and options/ })
+  await expect(menu).toBeEnabled()
+  await menu.click()
+  await expect(page.getByRole("group", { name: "Your plans" }).getByRole("menuitem")).toHaveCount(2)
 })
 
 test("fits a phone screen", async ({ page }) => {
