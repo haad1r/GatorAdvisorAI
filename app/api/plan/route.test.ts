@@ -184,6 +184,14 @@ describe("plan routes", () => {
     expect((await send(generate.POST, { ...request, removed: ["nope"] })).status).toBe(400)
   })
 
+  it("shows a plan just saved, or loaded within a minute, without planning it again", async () => {
+    await send(plan.PUT, { version: 0, ...request, creditCap: 13 }, "PUT")
+    const res = await plan.GET(new Request("http://test/api/plan"))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as PlanResponse).plan).not.toBeNull()
+    expect(res.headers.get("Server-Timing")).not.toMatch(/(^|, )build;/)
+  })
+
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
     const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], avoid: ["CIS4930"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)

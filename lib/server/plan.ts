@@ -10,6 +10,7 @@ import { listDetails } from "@/lib/server/class-details"
 import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
+import { createCache } from "@/lib/server/rate-limit"
 import { termName } from "@/lib/server/audit-view"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
@@ -725,6 +726,9 @@ function sameChoices(a: PlanRequest, b: PlanRequest, feasible: boolean) {
  * The plan to show: one saved plan built from its choices. `fresh` is a plan
  * just built from the same choices (by a save), so it isn't built again.
  */
+// A saved plan rebuilt for the same record shows the same thing, so reloads within a minute skip the planner. Per server instance.
+const builds = createCache<Built>(60_000, 500)
+
 export async function planResponse(
   userId: string,
   planId?: string,
@@ -737,8 +741,10 @@ export async function planResponse(
 
   const { row, courses, request } = saved
   const reuse = fresh && sameChoices(fresh.request, request, fresh.built.view.status === "feasible")
-  const built = reuse ? fresh.built : buildPlan(student.record, request, { leftOut: student.leftOut })
+  const key = `${userId}|${row.id}|${row.version}|${student.record.recordVersion}|${JSON.stringify(request)}`
+  const built = reuse ? fresh.built : (builds.get(key) ?? buildPlan(student.record, request, { leftOut: student.leftOut }))
   if ("response" in built) return built
+  builds.set(key, built)
   const current = planned(built.view)
   const shown = new Set(current.map((c) => `${c.term}|${c.code}`))
   // A saved lock the planner couldn't place is listed in the plan's blockers, not as a change.
