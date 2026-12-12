@@ -11,7 +11,7 @@ import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
 import { termName } from "@/lib/server/audit-view"
-import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
+import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MAX_HOLD, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
 import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
@@ -19,7 +19,7 @@ import type { Plan, PlanDraft } from "@/lib/engines/schemas/plan"
 import { draftOf } from "@/lib/engines/validate"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import { CourseHistory } from "@/lib/engines/history"
-import type { PlanHistoryTerm, PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
+import type { PlanHistoryTerm, PlanMoveOption, PlanRequest, PlanResponse, PlanSwapOption, PlanView } from "@/lib/api/types"
 import type { LeftOut } from "@/lib/server/academic-record"
 
 /* A saved plan is the student's choices (load, graduation, summers, locks, swaps) plus the courses they produced. */
@@ -42,8 +42,36 @@ export function readRequest(body: unknown): { request: PlanRequest } | { respons
       programs: [...new Set(b.programs ?? [])],
       ...(b.programIds && { programIds: [...b.programIds] }),
       ...(b.summerTerms && { summerTerms: [...new Set(b.summerTerms)] }),
+      ...(Array.isArray(b.hold) && { hold: readHold(b.hold) }),
     },
   }
+}
+
+const COURSE = /^[A-Z]{3}\d{4}[A-Z]?$/
+const TERM_NAME = /^(Spring|Summer|Fall) \d{4}$/
+
+/** Held classes are a convenience, not a choice: anything malformed is dropped rather than refusing the save. */
+function readHold(hold: unknown[]): NonNullable<PlanRequest["hold"]> {
+  const seen = new Set<string>()
+  const out: NonNullable<PlanRequest["hold"]> = []
+  for (const h of hold.slice(0, MAX_HOLD)) {
+    const { courseCode, term } = (h ?? {}) as { courseCode?: unknown; term?: unknown }
+    if (typeof courseCode !== "string" || typeof term !== "string" || !COURSE.test(courseCode) || !TERM_NAME.test(term) || seen.has(courseCode)) continue
+    seen.add(courseCode)
+    out.push({ courseCode, term })
+  }
+  return out
+}
+
+/** The held classes that still apply: real courses, in a term the plan covers, not removed or placed by the student. */
+function holdFor(record: AcademicRecord, request: PlanRequest): NonNullable<PlanRequest["hold"]> {
+  const { catalog } = getEngine()
+  const now = termIndex(termName(record.currentTerm))
+  const chosen = (request.targetMode ?? "chosen") === "chosen"
+  const placed = new Set([...request.locks.map((l) => l.courseCode), ...(request.removed ?? [])])
+  return (request.hold ?? []).filter(
+    (h) => catalog.courses[h.courseCode.toLowerCase()] && !placed.has(h.courseCode) && termIndex(h.term) > now && (!chosen || termIndex(h.term) <= termIndex(request.targetTerm))
+  )
 }
 
 const held = (record: AcademicRecord) => new Set([...record.attempts.map((a) => a.courseId), ...record.examCredits.flatMap((e) => e.courseIds)])
@@ -52,7 +80,7 @@ export const shapeOf = (request: PlanRequest, programIds?: string[]): Shape => (
   load: request.creditCap,
   summer: request.summer,
   ...(request.summerTerms && { summerTerms: request.summerTerms }),
-  locks: request.locks.map((l) => ({ course: l.courseCode, term: parseTermName(l.term) })),
+  locks: [...request.locks, ...(request.hold ?? [])].map((l) => ({ course: l.courseCode, term: parseTermName(l.term) })),
   prefer: request.prefer ?? [],
   ...(programIds && { programIds }),
 })
@@ -420,6 +448,8 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
 function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
+  const hold = holdFor(record, request)
+  request = { ...request, hold }
   const engine = getEngine()
   // A plan that adds a second major or minor is built on a copy of the record with it declared.
   // A plan set up with its own programs uses those, even without the declared major.
@@ -445,7 +475,8 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
       held: held(record),
       standing: result.standing,
       shared: shared && { credits: shared.credits, requirement: shared.requirement, needsApproval: shared.needsApproval },
-      pinned,
+      // Held classes are where the plan already had them: show them as the planner's, not the student's.
+      pinned: new Set([...pinned, ...hold.map((h) => toCourseId(h.courseCode))]),
       registered,
       heldNotes: takenFor.map((h) => `${formatCode(h.courseCode)} counts as your "${h.requirement}". Confirm it with your department.`),
       chosenFor: new Map(request.locks.filter((l) => l.forHours).map((l) => [toCourseId(l.courseCode), l.forHours!])),
@@ -475,26 +506,37 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
 
 const termOf = (view: PlanView) => new Map(view.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
 
-/** The validator's messages for one move, shortened: the course's own prerequisites first, then the rest, then what depends on it. */
-function moveIssues(messages: string[], id: string): string[] {
-  const own: string[] = []
+/**
+ * The validator's messages for one move or swap, shortened: the moved courses'
+ * own prerequisites first, then the rest, then what depends on them. With one
+ * course moving its prerequisites are "Its"; in a swap each is named.
+ */
+function moveIssues(messages: string[], ids: string[]): string[] {
+  const own = new Map<string, { name: string; needs: string[] }>()
   const later = new Set<string>()
   const rest: string[] = []
   for (const message of messages) {
     const requisite = /^(.+?) in \w+ \d{4}: Prerequisite not met: (.*?)\.?$/.exec(message)
     if (requisite) {
-      if (requisite[1].replace(/\s+/g, "").toLowerCase() === id) own.push(...requisite[2].replace(/ \(min [A-Z][+-]?\)/g, "").split("; "))
-      else later.add(requisite[1])
+      const id = requisite[1].replace(/\s+/g, "").toLowerCase()
+      if (ids.includes(id)) {
+        const entry = own.get(id) ?? { name: requisite[1], needs: [] }
+        entry.needs.push(...requisite[2].replace(/ \(min [A-Z][+-]?\)/g, "").split("; "))
+        own.set(id, entry)
+      } else later.add(requisite[1])
       continue
     }
     const cap = /has (\d+) credits, over the (\d+)-credit cap/.exec(message)
     rest.push(cap ? `${cap[1]} credits there, over your ${cap[2]}-credit limit.` : message)
   }
-  const needs = [...new Set(own)]
+  const list = (needs: string[]) => {
+    const unique = [...new Set(needs)]
+    return `${unique.slice(0, 3).join(", ")}${unique.length > 3 ? ` and ${unique.length - 3} more` : ""}`
+  }
   return [
-    ...(needs.length ? [`Its prerequisites won't be done by then: ${needs.slice(0, 3).join(", ")}${needs.length > 3 ? ` and ${needs.length - 3} more` : ""}.`] : []),
-    ...rest,
-    ...(later.size ? [`${later.size} later ${later.size === 1 ? "course needs it first and would" : "courses need it first and would"} move later.`] : []),
+    ...[...own.values()].map((o) => `${ids.length === 1 ? "Its" : `${o.name}'s`} prerequisites won't be done by then: ${list(o.needs)}.`),
+    ...[...new Set(rest)],
+    ...(later.size ? [`${later.size} later ${later.size === 1 ? "course needs" : "courses need"} ${ids.length === 1 ? "it" : "them"} first and would move later.`] : []),
   ]
 }
 
@@ -505,29 +547,20 @@ function takenWith(catalog: Catalog, id: string, others: string[]) {
 }
 
 /**
- * Where a course could go instead, for the Move dialog: for each term, the plan
- * with the course pinned there, whether it works, and what it pushes later.
- * Moving a lab into its class's term (or the class into its lab's) pins both,
- * or the planner would be free to move the other one out again.
+ * Where one course could go, for move mode: each term it could join, and each
+ * planned class it could trade places with. Each is checked by changing the
+ * plan as it stands and validating that draft once, not by planning again, so
+ * this is quick. Everything can be chosen; a choice that would break something
+ * lists what. `locks` is exactly what to pin for it: labs travel with their class.
  */
-/**
- * Where one course could go, term by term. Each term is checked by moving the
- * course in the plan as it stands and validating that draft once, not by
- * planning again, so this is quick. Every term can be chosen; one that would
- * break something lists what. The save that follows plans again around the move.
- */
-export function moveOptions(record: AcademicRecord, request: PlanRequest, courseCode: string, leftOut: LeftOut[] = []): { options: PlanMoveOption[] } | { response: Response } {
+export function moveOptions(record: AcademicRecord, request: PlanRequest, courseCode: string, leftOut: LeftOut[] = []): { options: PlanMoveOption[]; swaps: PlanSwapOption[] } | { response: Response } {
   const now = buildPlan(record, request, { leftOut })
   if ("response" in now) return now
   const engine = getEngine()
   const before = termOf(now.view)
   const from = before.get(courseCode)
   if (!from) return { response: fail("VALIDATION_ERROR", `${courseCode} isn't in your plan.`) }
-  const mode = request.targetMode ?? "chosen"
-  const last = mode === "earliest" ? regularTerms(now.view.targetTerm, 3)[2] : request.targetTerm
-  const terms = regularTerms(termName(nextRegularTerm(record.currentTerm)), 24)
-    .flatMap((t) => (request.summer && t.startsWith("Fall") ? [`Summer ${t.split(" ")[1]}`, t] : [t]))
-    .filter((t) => termIndex(t) <= termIndex(last))
+  const terms = now.view.terms.map((t) => t.term)
   const id = courseCode.toLowerCase()
   const draft = draftOf(now.plan)
   const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
@@ -536,18 +569,35 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   // Errors, and the credit limit; notes about rules the engine can't read yet are on the course wherever it goes.
   const counted = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || /credit cap/.test(i.message))
   const had = new Set(counted(draft).map((i) => plain(i.message)))
+  const codesIn = (term: string) => [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
+  // A course and the ones taken with it in its own term move together.
+  const group = (course: string, term: string) => [course, ...takenWith(engine.catalog, course, codesIn(term))]
+  const mine = group(id, from)
+
+  /** The plan with these courses in these terms, adding a term the plan doesn't have yet. */
+  const moved = (to: Map<string, string>) => {
+    const out = draft.terms.map((t) => ({ ...t, courses: t.courses.filter((c) => !to.has(c)) }))
+    for (const [course, term] of to) {
+      const target = parseTermName(term)
+      let slot = out.find((t) => compareTerms(t.term, target) === 0)
+      if (!slot) {
+        const at = out.findIndex((t) => compareTerms(t.term, target) > 0)
+        slot = { term: target, courses: [] }
+        out.splice(at === -1 ? out.length : at, 0, slot)
+      }
+      slot.courses = [...slot.courses, course]
+    }
+    return { ...draft, terms: out }
+  }
+  const issuesOf = (to: Map<string, string>, ids: string[]) =>
+    moveIssues([...new Set(counted(moved(to)).filter((i) => !had.has(plain(i.message))).map((i) => i.message))], ids)
+  const locksOf = (to: Map<string, string>) => [...to].map(([course, term]) => ({ courseCode: course.toUpperCase(), term }))
 
   const options = terms.map((term): PlanMoveOption => {
-    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0, issues: [] }
-    const target = parseTermName(term)
-    const moved = draft.terms.map((t) => ({ ...t, courses: t.courses.filter((c) => c !== id) }))
-    const at = moved.findIndex((t) => compareTerms(t.term, target) >= 0)
-    if (at === -1 || compareTerms(moved[at].term, target) !== 0) moved.splice(at === -1 ? moved.length : at, 0, { term: target, courses: [] })
-    const slot = moved.find((t) => compareTerms(t.term, target) === 0)!
-    slot.courses = [...slot.courses, id]
-    const issues = moveIssues([...new Set(counted({ ...draft, terms: moved }).filter((i) => !had.has(plain(i.message))).map((i) => i.message))], id)
-    const there = [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
-    const keeps = takenWith(engine.catalog, id, there).map((c) => c.toUpperCase())
+    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0, issues: [], locks: [] }
+    const keeps = takenWith(engine.catalog, id, codesIn(term))
+    const to = new Map([...mine, ...keeps].map((c) => [c, term]))
+    const issues = issuesOf(to, [id])
     return {
       term,
       current: false,
@@ -556,10 +606,20 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
       graduation: null,
       delayed: 0,
       issues,
-      ...(keeps.length && { keeps }),
+      locks: locksOf(to),
+      ...(keeps.length && { keeps: keeps.map((c) => c.toUpperCase()) }),
     }
   })
-  return { options }
+
+  const swaps = [...before].flatMap(([code, term]): PlanSwapOption[] => {
+    const other = code.toLowerCase()
+    if (term === from || mine.includes(other)) return []
+    const theirs = group(other, term)
+    const to = new Map([...mine.map((c) => [c, term] as const), ...theirs.map((c) => [c, from] as const)])
+    const issues = issuesOf(to, [id, other])
+    return [{ courseCode: code, term, ok: issues.length === 0, issues, locks: locksOf(to) }]
+  })
+  return { options, swaps }
 }
 
 type SavedRow = {
@@ -696,13 +756,16 @@ async function loadSaved(userId: string, planId?: string, known?: Student): Prom
     programs: row.extra_programs ?? [],
     ...(row.program_ids && { programIds: row.program_ids }),
     ...(row.summer_terms && { summerTerms: row.summer_terms }),
+    // Everything else stays where it was saved until the student changes a setting or asks to fix the plan.
+    hold: courses.filter((c) => !c.locked && termIndex(c.term) > now).map((c) => ({ courseCode: c.course_code, term: c.term })),
   }
   return { student, rows: read.rows, saved: { row, courses, request }, defaults, termOptions }
 }
 
 /**
  * Whether two requests build the same plan. "earliest" works its own term out,
- * so its saved term (the one it found) doesn't matter while the plan fits.
+ * so its saved term (the one it found) doesn't matter while the plan fits. The
+ * held classes read back are where the plan put them, so they don't either.
  */
 function sameChoices(a: PlanRequest, b: PlanRequest, feasible: boolean) {
   const key = (r: PlanRequest) =>

@@ -273,6 +273,26 @@ describe("plan routes", () => {
     expect(view.scenarioPlan.shared).toMatchObject({ requirement: "Interdisciplinary Electives", needsApproval: true })
   })
 
+  it("keeps every other class where it was when one moves with the rest held", async () => {
+    const base = { ...request, targetMode: "earliest" as const }
+    const before = (await (await send(generate.POST, base)).json()) as PlanView
+    const placed = before.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [{ courseCode: c.courseCode, term: t.term }] : [])))
+    const moving = placed.find((c) => c.courseCode === "ENC3246") ?? placed.at(-1)!
+    const others = placed.filter((c) => c !== moving)
+    const to = before.terms.at(-1)!.term === moving.term ? before.terms.at(-2)!.term : before.terms.at(-1)!.term
+    const after = (await (await send(generate.POST, { ...base, locks: [{ courseCode: moving.courseCode, term: to }], hold: others })).json()) as PlanView
+    const where = new Map(after.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
+    expect(where.get(moving.courseCode)).toBe(to)
+    for (const c of others) expect(where.get(c.courseCode), c.courseCode).toBe(c.term)
+    // Held classes look like the planner's, not pinned by the student.
+    expect(after.terms.flatMap((t) => t.courses).filter((c) => c.locked).map((c) => c.courseCode)).toEqual([moving.courseCode])
+  })
+
+  it("drops held classes that don't apply instead of refusing the plan", async () => {
+    const res = await send(generate.POST, { ...request, hold: [{ courseCode: "ZZZ9999", term: "Fall 2027" }, { courseCode: "bad", term: "x" }, { courseCode: "COP3530", term: "Fall 2020" }] })
+    expect(res.status).toBe(200)
+  })
+
   it("lists where a course can move, quickly, with what each term would break", async () => {
     const res = await send(move.POST, { ...request, targetMode: "earliest", courseCode: "COP3530" })
     expect(res.status).toBe(200)

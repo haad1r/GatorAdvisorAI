@@ -30,7 +30,7 @@ test("recommendations fit a phone screen", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test("add to plan saves the course in that term, and the plan shows it locked there", async ({ page }) => {
+test("add to plan saves the course in that term, and the plan shows it there as your pick", async ({ page }) => {
   await page.getByRole("button", { name: "Add to plan STA 3032 for Spring 2027" }).click()
   await expect(page.getByText("Added to your plan for Spring 2027.")).toBeVisible()
   await expect(page.getByRole("button", { name: "In your plan STA 3032 for Spring 2027" })).toBeDisabled()
@@ -38,5 +38,5 @@ test("add to plan saves the course in that term, and the plan shows it locked th
   await page.getByRole("link", { name: "Open plan" }).click()
   const spring = page.locator("li", { has: page.getByRole("heading", { level: 4, name: "Spring 2027" }) })
   await expect(spring.getByRole("link", { name: "STA 3032" })).toBeVisible()
-  await expect(spring.getByRole("img", { name: "You added this" })).toBeVisible()
+  await expect(spring.getByText("Your pick")).toBeVisible()
 })

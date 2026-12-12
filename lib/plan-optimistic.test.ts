@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { mockPlan, planDefaults } from "@/lib/mocks/plan-fixtures"
-import { dropCard, moveCards } from "./plan-optimistic"
+import { dropCard, holdOf, moveAll, moveCards } from "./plan-optimistic"
 
 const plan = mockPlan(planDefaults)
 const [first, second] = plan.terms
@@ -31,5 +31,24 @@ describe("dropCard", () => {
     expect(dropped.terms[0].courses.some((c) => c.courseCode === code)).toBe(false)
     expect(dropped.terms[0].credits).toBe(first.credits - credits)
     expect(dropped.terms[1]).toBe(second)
+  })
+})
+
+describe("holdOf", () => {
+  it("lists every planned class where it is, except the ones changing and the student's own", () => {
+    const request = { ...planDefaults, locks: [{ courseCode: code, term: first.term }] }
+    const hold = holdOf(plan, request, [second.courses.find((c) => c.courseCode)!.courseCode!])
+    expect(hold.some((h) => h.courseCode === code)).toBe(false)
+    expect(hold.length).toBe(plan.terms.flatMap((t) => t.courses.filter((c) => c.courseCode)).length - 2)
+    expect(hold.every((h) => plan.terms.find((t) => t.term === h.term)!.courses.some((c) => c.courseCode === h.courseCode))).toBe(true)
+  })
+})
+
+describe("moveAll", () => {
+  it("trades two classes between their terms", () => {
+    const other = second.courses.find((c) => c.courseCode)!.courseCode!
+    const swapped = moveAll(plan, [{ courseCode: code, term: second.term }, { courseCode: other, term: first.term }])
+    expect(swapped.terms[0].courses.some((c) => c.courseCode === other)).toBe(true)
+    expect(swapped.terms[1].courses.some((c) => c.courseCode === code)).toBe(true)
   })
 })

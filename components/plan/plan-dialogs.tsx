@@ -2,18 +2,15 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertTriangleIcon, CheckIcon, XIcon } from "lucide-react"
-import { cn } from "cn"
+import { AlertTriangleIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ErrorPanel } from "@/components/feedback/error-panel"
-import { LoadingBlock } from "@/components/feedback/loading-block"
 import { CourseSearchBox } from "@/components/courses/course-search-box"
-import { KEY_PREREQUISITE } from "@/components/plan/plan-years"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, CourseSummary, PlanCourse, PlanMoveOption, PlanRequest, PlanView, PlanWhy } from "@/lib/api/types"
+import type { ApiError, CourseSummary, PlanCourse, PlanRequest, PlanView, PlanWhy } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 
@@ -98,92 +95,28 @@ export function AddCourseDialog({
   )
 }
 
-/** Every term the course could go to, with why a term won't work and what a move would push back. */
-export function MoveDialog({
-  course,
-  from,
-  request,
-  onClose,
-  onMove,
-}: {
-  course: PlanCourse
-  from: string
-  request: PlanRequest
-  onClose: () => void
-  /** `keeps`: courses already in that term that get pinned there with this one. */
-  onMove: (term: string, keeps: string[]) => void
-}) {
-  const api = useApi()
-  const code = formatCourseCode(course.courseCode!)
-  const [options, setOptions] = React.useState<PlanMoveOption[] | null>(null)
-  const [error, setError] = React.useState<ApiError | null>(null)
-
-  React.useEffect(() => {
-    let live = true
-    api.planMoveOptions(request, course.courseCode!).then((r) => {
-      if (!live) return
-      if (r.ok) setOptions(r.data.options)
-      else setError(r.error)
-    })
-    return () => {
-      live = false
-    }
-  }, [api, request, course.courseCode])
-
+/** A move or swap that breaks something: say what, in a few words, and let the student do it anyway. */
+export function MoveConfirmDialog({ title, issues, verb, onClose, onConfirm }: { title: string; issues: string[]; verb: string; onClose: () => void; onConfirm: () => void }) {
   return (
-    <PlanDialog title={`Move ${code}`} description={`It's in ${from} now. Any term can be picked; a term that would cause problems lists them.`} onClose={onClose}>
-      {course.unlocks >= KEY_PREREQUISITE && (
-        <p className="flex gap-2 rounded-lg bg-attention px-3 py-2 text-sm text-attention-foreground">
-          <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {course.unlocks} later courses in your plan need {code} first. Moving it later pushes them back too.
-        </p>
-      )}
-      {error && <ErrorPanel {...toErrorPanel(error)} />}
-      {!options && !error && <LoadingBlock />}
-      {options && (
-        <ul className="flex flex-col gap-1" aria-label={`Terms for ${code}`}>
-          {options.map((o) => {
-            const issues = o.issues ?? (o.reason ? [o.reason] : [])
-            return (
-              <li key={o.term}>
-                <button
-                  type="button"
-                  disabled={o.current}
-                  onClick={() => onMove(o.term, o.keeps ?? [])}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                    o.current ? "cursor-default bg-muted" : "hover:bg-muted"
-                  )}
-                >
-                  {o.current || issues.length === 0 ? (
-                    <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", o.current ? "text-muted-foreground" : "text-event-lab")} />
-                  ) : (
-                    <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-orange-text" />
-                  )}
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="font-medium">
-                      {o.term}
-                      {o.current && <span className="font-normal text-muted-foreground"> (where it is now)</span>}
-                    </span>
-                    {!o.current && issues.length === 0 && <span className="text-sm text-muted-foreground">No problems found.</span>}
-                    {!o.current &&
-                      issues.map((issue) => (
-                        <span key={issue} className="text-sm text-brand-orange-text">
-                          {issue}
-                        </span>
-                      ))}
-                    {!o.current && o.keeps?.length ? (
-                      <span className="text-sm text-muted-foreground">
-                        {o.keeps.map(formatCourseCode).join(" and ")} {o.keeps.length === 1 ? "stays" : "stay"} with it there.
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+    <PlanDialog title={title} onClose={onClose}>
+      <ul className="flex flex-col gap-2 text-sm">
+        {issues.slice(0, 3).map((issue) => (
+          <li key={issue} className="flex gap-2 text-brand-orange-text">
+            <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {issue}
+          </li>
+        ))}
+        {issues.length > 3 && <li className="pl-6 text-muted-foreground">And {issues.length - 3} more.</li>}
+      </ul>
+      <p className="text-sm text-muted-foreground">You can do it anyway. Fix plan sorts it out later.</p>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="outline" className="h-10" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button className="h-10" onClick={onConfirm}>
+          {verb} anyway
+        </Button>
+      </div>
     </PlanDialog>
   )
 }
@@ -196,7 +129,7 @@ export function SwapDialog({ course, onClose, onSwap }: { course: PlanCourse; on
   const shown = course.options.filter((o) => !q || o.courseCode.toLowerCase().includes(q) || (o.title ?? "").toLowerCase().replace(/\s+/g, "").includes(q))
 
   return (
-    <PlanDialog title={`Swap ${code}`} description={`These fill the same requirement${course.fills.length ? ` (${course.fills.join(", ")})` : ""}.`} onClose={onClose}>
+    <PlanDialog title={`Replace ${code}`} description={`These fill the same requirement${course.fills.length ? ` (${course.fills.join(", ")})` : ""}.`} onClose={onClose}>
       {course.options.length > 8 && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="plan-swap-filter">Filter</Label>

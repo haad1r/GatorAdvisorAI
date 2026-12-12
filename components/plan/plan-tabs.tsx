@@ -51,9 +51,11 @@ export function PlanTabs({
     <div className="flex flex-wrap items-center gap-2">
       <Menu>
         <MenuTrigger
-          render={<Button variant="ghost" className="-ml-2 h-10 max-w-full gap-2 px-2 text-base font-semibold" disabled={busy} aria-label={`Plans and options, open plan: ${current?.name ?? "My plan"}`} />}
+          render={<Button variant="ghost" className="-ml-2 h-10 max-w-full gap-2 px-2 text-base font-semibold" disabled={busy} />}
         >
           {current?.primary && <StarIcon aria-hidden="true" className="size-4 fill-current text-primary" />}
+          {/* Named by its visible text, so speech control can say what's on screen. */}
+          <span className="sr-only">Plans and options, open plan: </span>
           <span className="truncate">{current?.name ?? "My plan"}</span>
           {current?.credits != null && (
             <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">

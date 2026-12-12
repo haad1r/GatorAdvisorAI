@@ -178,6 +178,11 @@ export type PlanRequest = {
   programIds?: string[]
   /** The summers to plan ("Summer 2027"). Without it, `summer` means every summer. */
   summerTerms?: string[]
+  /**
+   * The rest of the plan as it is, kept in place while the student moves, swaps,
+   * adds or removes a class. Leave it out to plan again from scratch (settings, Fix plan).
+   */
+  hold?: { courseCode: string; term: string }[]
 }
 
 /**
@@ -377,6 +382,23 @@ export type PlanMoveOption = {
   keeps?: string[]
   /** What the move would break, as the plan stands (prerequisites, credit cap, offerings, Critical Tracking). The term can still be chosen. */
   issues: string[]
+  /** What to pin for this move: the course, and anything taken with it (a lab), in this term. */
+  locks: { courseCode: string; term: string }[]
+}
+
+/** Everywhere one planned class could go, for move mode. */
+export type PlanMoveChoices = { options: PlanMoveOption[]; swaps: PlanSwapOption[] }
+
+/** Trading places with another planned class, for move mode. */
+export type PlanSwapOption = {
+  courseCode: string
+  /** Where the other class is now. */
+  term: string
+  /** Nothing new breaks: shown as a suggested spot. */
+  ok: boolean
+  issues: string[]
+  /** What to pin: each class (and anything taken with it) in the other's term. */
+  locks: { courseCode: string; term: string }[]
 }
 
 export type PlanResponse = {

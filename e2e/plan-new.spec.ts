@@ -57,7 +57,7 @@ test("creating the plan opens it on its own tab with those choices", async ({ pa
   await page.getByLabel("Plan name").fill("Math minor plan")
   await page.getByRole("button", { name: "Create plan" }).filter({ visible: true }).click()
   await expect(page).toHaveURL(/\/plan$/)
-  await expect(page.getByRole("button", { name: "Plans and options, open plan: Math minor plan" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Plans and options, open plan: Math minor plan( \d+ credits)?$/ })).toBeVisible()
   await expect(page.getByText(/This plan covers/)).toContainText("Mathematics (minor)")
   await expect(page.getByRole("group", { name: "Summers" }).getByRole("button", { name: "Summer 2027" })).toHaveAttribute("aria-pressed", "true")
   await expect(page.locator("output").filter({ visible: true }).first()).toHaveText("16")

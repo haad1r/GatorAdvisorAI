@@ -18,7 +18,7 @@ import type {
   DataFreshness,
   ImportDocument,
   ImportPreview,
-  PlanMoveOption,
+  PlanMoveChoices,
   PlanEstimate,
   PlanRequest,
   PlanResponse,
@@ -93,9 +93,9 @@ export function createApiClient(transport: Transport) {
     deletePlan: (id: string) => call<PlanResponse>({ method: "DELETE", path: `/api/plans/${encodeURIComponent(id)}` }),
     /** Adds a course to the saved plan in that term, only if the planner can place it there. */
     addToPlan: (courseCode: string, term: string) => call<PlanResponse>({ method: "POST", path: "/api/plan/add", body: { courseCode, term } }),
-    /** Where a planned course could move, term by term, and what each move changes. Saves nothing. */
+    /** Where a planned course could go: each term, and each class it could trade places with, with what each breaks. Saves nothing. */
     planMoveOptions: (request: PlanRequest, courseCode: string) =>
-      call<{ options: PlanMoveOption[] }>({ method: "POST", path: "/api/plan/move", body: { ...request, courseCode } }),
+      call<PlanMoveChoices>({ method: "POST", path: "/api/plan/move", body: { ...request, courseCode } }),
     whatIf: (request: WhatIfRequest) => call<WhatIfView>({ method: "POST", path: "/api/what-if", body: request }),
 
     getRecommendations: () => call<RecommendationList>({ method: "GET", path: "/api/recommendations" }),
