@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // Each case plans a whole degree against the real catalog, several times over; under a busy parallel run that can pass 5 s.
 vi.setConfig({ testTimeout: 30_000 })
 import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
-import type { PlanRequest, PlanResponse, PlanView, WhatIfView } from "@/lib/api/types"
+import type { PlanMoveOption, PlanRequest, PlanResponse, PlanView, WhatIfView } from "@/lib/api/types"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
 const database = vi.hoisted(() => ({ respond: (() => ({ data: null })) as (q: Query) => Result, queries: [] as Query[] }))
@@ -187,6 +187,11 @@ describe("plan routes", () => {
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
     const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], avoid: ["CIS4930"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)
+    // The plan the save built is the one sent back: built once, the record read once.
+    const timing = res.headers.get("Server-Timing")!
+    expect(timing).toMatch(/(^|, )build;dur=[\d.]+(,|$)/)
+    expect(timing).toMatch(/(^|, )record;dur=[\d.]+(,|$)/)
+    expect(((await res.json()) as PlanResponse).plan).not.toBeNull()
     expect(argsOf(wrote("insert", "plans")!, "insert")![0]).toMatchObject({
       user_id: "user_a",
       target_graduation: "Spring 2030",
@@ -268,15 +273,21 @@ describe("plan routes", () => {
     expect(view.scenarioPlan.shared).toMatchObject({ requirement: "Interdisciplinary Electives", needsApproval: true })
   })
 
-  it("lists where a course can move, with why a term is refused and what a move delays", async () => {
+  it("lists where a course can move, quickly, with what each term would break", async () => {
     const res = await send(move.POST, { ...request, targetMode: "earliest", courseCode: "COP3530" })
     expect(res.status).toBe(200)
-    const { options } = (await res.json()) as { options: { term: string; current: boolean; ok: boolean; reason: string | null; graduation: string | null; delayed: number }[] }
+    const { options } = (await res.json()) as { options: PlanMoveOption[] }
     expect(options.filter((o) => o.current)).toHaveLength(1)
+    // Too early: allowed, with what it breaks.
     const spring27 = options.find((o) => o.term === "Spring 2027")!
     expect(spring27.ok).toBe(false)
-    expect(spring27.reason).toMatch(/prerequisites/)
-    expect(options.some((o) => !o.current && o.ok && o.graduation)).toBe(true)
+    expect(spring27.issues.join(" ")).toMatch(/prerequisite/i)
+    // Later: the courses that need it would move later on save.
+    expect(options.find((o) => o.term === "Spring 2029")!.issues).toEqual(["3 later courses need it first and would move later."])
+    // One full build for the plan as it stands; each term is only validated.
+    const timing = res.headers.get("Server-Timing")!
+    expect(timing).toMatch(/build;dur=[\d.]+(,|$)/)
+    expect(timing).toMatch(/validate;dur=[\d.]+;desc="\d+ runs"/)
     expect(database.queries.some((q) => argsOf(q, "insert") || argsOf(q, "upsert") || argsOf(q, "update"))).toBe(false)
     expect((await send(move.POST, { ...request, courseCode: "nope" })).status).toBe(400)
     expect((await send(move.POST, { ...request, courseCode: "ABC1234" })).status).toBe(400)

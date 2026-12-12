@@ -1,5 +1,6 @@
 import "server-only"
 import { db } from "@/lib/server/db"
+import { timed, timedSync } from "@/lib/server/timing"
 import { getEngine } from "@/lib/server/engine"
 import { studentRecord } from "@/lib/server/academic"
 import { dbError } from "@/lib/server/route"
@@ -14,7 +15,8 @@ import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termI
 import { hasErrors } from "@/lib/forms"
 import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
-import type { Plan } from "@/lib/engines/schemas/plan"
+import type { Plan, PlanDraft } from "@/lib/engines/schemas/plan"
+import { draftOf } from "@/lib/engines/validate"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import { CourseHistory } from "@/lib/engines/history"
 import type { PlanHistoryTerm, PlanMoveOption, PlanRequest, PlanResponse, PlanView } from "@/lib/api/types"
@@ -412,6 +414,10 @@ export function withoutRemoved(plan: Plan, removed: string[], keep: Set<string> 
 
 /** The balanced plan for these choices. With programIds, plans those programs instead (a what-if). */
 export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs = {}): { plan: Plan; view: PlanView } | { response: Response } {
+  return timedSync("build", () => build(record, request, inputs))
+}
+
+function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
   const engine = getEngine()
@@ -469,11 +475,27 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
 
 const termOf = (view: PlanView) => new Map(view.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
 
-function moveReason(message: string) {
-  const requisites = /requisites won't be met then: (.*)$/.exec(message)
-  if (requisites) return `Its prerequisites won't be done by then. ${requisites[1]}`
-  if (message.includes("published schedule")) return "It isn't in that term's schedule."
-  return message
+/** The validator's messages for one move, shortened: the course's own prerequisites first, then the rest, then what depends on it. */
+function moveIssues(messages: string[], id: string): string[] {
+  const own: string[] = []
+  const later = new Set<string>()
+  const rest: string[] = []
+  for (const message of messages) {
+    const requisite = /^(.+?) in \w+ \d{4}: Prerequisite not met: (.*?)\.?$/.exec(message)
+    if (requisite) {
+      if (requisite[1].replace(/\s+/g, "").toLowerCase() === id) own.push(...requisite[2].replace(/ \(min [A-Z][+-]?\)/g, "").split("; "))
+      else later.add(requisite[1])
+      continue
+    }
+    const cap = /has (\d+) credits, over the (\d+)-credit cap/.exec(message)
+    rest.push(cap ? `${cap[1]} credits there, over your ${cap[2]}-credit limit.` : message)
+  }
+  const needs = [...new Set(own)]
+  return [
+    ...(needs.length ? [`Its prerequisites won't be done by then: ${needs.slice(0, 3).join(", ")}${needs.length > 3 ? ` and ${needs.length - 3} more` : ""}.`] : []),
+    ...rest,
+    ...(later.size ? [`${later.size} later ${later.size === 1 ? "course needs it first and would" : "courses need it first and would"} move later.`] : []),
+  ]
 }
 
 /** Courses taken alongside this one: its corequisites, and the courses (a lab) that name it as theirs. */
@@ -488,6 +510,12 @@ function takenWith(catalog: Catalog, id: string, others: string[]) {
  * Moving a lab into its class's term (or the class into its lab's) pins both,
  * or the planner would be free to move the other one out again.
  */
+/**
+ * Where one course could go, term by term. Each term is checked by moving the
+ * course in the plan as it stands and validating that draft once, not by
+ * planning again, so this is quick. Every term can be chosen; one that would
+ * break something lists what. The save that follows plans again around the move.
+ */
 export function moveOptions(record: AcademicRecord, request: PlanRequest, courseCode: string, leftOut: LeftOut[] = []): { options: PlanMoveOption[] } | { response: Response } {
   const now = buildPlan(record, request, { leftOut })
   if ("response" in now) return now
@@ -497,49 +525,38 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   if (!from) return { response: fail("VALIDATION_ERROR", `${courseCode} isn't in your plan.`) }
   const mode = request.targetMode ?? "chosen"
   const last = mode === "earliest" ? regularTerms(now.view.targetTerm, 3)[2] : request.targetTerm
-  const balancer = createBalancer(engine, record)
   const terms = regularTerms(termName(nextRegularTerm(record.currentTerm)), 24)
     .flatMap((t) => (request.summer && t.startsWith("Fall") ? [`Summer ${t.split(" ")[1]}`, t] : [t]))
     .filter((t) => termIndex(t) <= termIndex(last))
+  const id = courseCode.toLowerCase()
+  const draft = draftOf(now.plan)
+  const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
+  // A course's own notes name its term, so compare them without it: the same note in a new term isn't new.
+  const plain = (message: string) => message.replace(/ in (Spring|Summer|Fall) \d{4}: /, ": ")
+  // Errors, and the credit limit; notes about rules the engine can't read yet are on the course wherever it goes.
+  const counted = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || /credit cap/.test(i.message))
+  const had = new Set(counted(draft).map((i) => plain(i.message)))
+
   const options = terms.map((term): PlanMoveOption => {
-    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0 }
-    const id = courseCode.toLowerCase()
+    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0, issues: [] }
+    const target = parseTermName(term)
+    const moved = draft.terms.map((t) => ({ ...t, courses: t.courses.filter((c) => c !== id) }))
+    const at = moved.findIndex((t) => compareTerms(t.term, target) >= 0)
+    if (at === -1 || compareTerms(moved[at].term, target) !== 0) moved.splice(at === -1 ? moved.length : at, 0, { term: target, courses: [] })
+    const slot = moved.find((t) => compareTerms(t.term, target) === 0)!
+    slot.courses = [...slot.courses, id]
+    const issues = moveIssues([...new Set(counted({ ...draft, terms: moved }).filter((i) => !had.has(plain(i.message))).map((i) => i.message))], id)
     const there = [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
-    const joins = takenWith(engine.catalog, id, there).map((c) => c.toUpperCase())
-    const attempt = (keeps: string[]) => {
-      const pinned = [courseCode, ...keeps]
-      const locks = [...request.locks.filter((l) => !pinned.includes(l.courseCode)), ...pinned.map((c) => ({ courseCode: c, term }))]
-      const { result } = computePlan(record, { ...request, locks }, balancer, { leftOut, smooth: false })
-      // A plan that already doesn't fit can still bring the two together, as long as that breaks nothing more.
-      const had = new Set(now.plan.blockers.map((b) => b.message))
-      const ok = result.plan.status === "feasible" || (joins.length > 0 && now.plan.status !== "feasible" && result.plan.blockers.every((b) => had.has(b.message)))
-      return { result, ok, keeps }
-    }
-    const unpinned = joins.filter((c) => !request.locks.some((l) => l.courseCode === c))
-    let tried = attempt(unpinned)
-    if (!tried.ok && unpinned.length) tried = attempt([])
-    const { result, ok, keeps } = tried
-    const conflict = result.plan.blockers.find((b) => b.code === "locked_conflict" && (b.courseIds ?? []).includes(id))
-    const late = result.plan.blockers.find((b) => b.code === "deadline_unreachable" && (b.courseIds ?? []).includes(id))
-    const by = late && /needed by (\w+ \d{4})/.exec(late.message)?.[1]
-    const after = new Map(
-      result.plan.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseId ? [[c.courseId.toUpperCase(), termName(t.term)] as const] : [])))
-    )
-    const delayed = [...before].filter(([c, t]) => c !== courseCode && after.has(c) && termIndex(after.get(c)!) > termIndex(t)).length
+    const keeps = takenWith(engine.catalog, id, there).map((c) => c.toUpperCase())
     return {
       term,
       current: false,
-      ok,
-      reason: ok
-        ? null
-        : conflict
-          ? moveReason(conflict.message)
-          : late
-            ? `Critical Tracking needs it done by ${by ?? "an earlier term"}.`
-            : `Your plan wouldn't fit by ${termName(result.plan.targetTerm)}.`,
-      graduation: ok ? termName(result.plan.targetTerm) : null,
-      delayed,
-      ...(ok && keeps.length && { keeps }),
+      ok: issues.length === 0,
+      reason: issues[0] ?? null,
+      graduation: null,
+      delayed: 0,
+      issues,
+      ...(keeps.length && { keeps }),
     }
   })
   return { options }
@@ -629,10 +646,23 @@ async function attachClassDetails(userId: string, view: PlanView) {
   }
 }
 
-export async function planResponse(userId: string, planId?: string): Promise<{ data: PlanResponse } | { response: Response }> {
-  const student = await studentRecord(userId)
+type Student = { record: AcademicRecord; leftOut: LeftOut[] }
+type Built = { plan: Plan; view: PlanView }
+/** A plan just saved, with what was built for it, so the response needn't build it again. */
+export type Saved = { planId: string; student: Student; built: Built; request: PlanRequest }
+type Loaded = {
+  student: Student
+  rows: SavedRow[]
+  saved: { row: SavedRow; courses: CourseRow[]; request: PlanRequest } | null
+  defaults: PlanRequest
+  termOptions: string[]
+}
+
+/** The student's record and one saved plan's choices, read back as a request. Builds nothing. */
+async function loadSaved(userId: string, planId?: string, known?: Student): Promise<Loaded | { response: Response }> {
+  const student = known ?? (await timed("record", () => studentRecord(userId)))
   if ("response" in student) return student
-  const read = await savedPlan(userId, planId)
+  const read = await timed("plan-read", () => savedPlan(userId, planId))
   if ("error" in read) return { response: dbError(read.error, "We couldn't load your plan.") }
   if ("missing" in read) return { response: fail("NOT_FOUND", "That plan doesn't exist anymore.") }
   const defaults: PlanRequest = {
@@ -645,7 +675,7 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     removed: [],
   }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
-  if (!read.saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions } }
+  if (!read.saved) return { student, rows: read.rows, saved: null, defaults, termOptions }
 
   const { row, courses } = read.saved
   // Locks for terms that have passed since saving no longer apply.
@@ -667,7 +697,47 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     ...(row.program_ids && { programIds: row.program_ids }),
     ...(row.summer_terms && { summerTerms: row.summer_terms }),
   }
-  const built = buildPlan(student.record, request, { leftOut: student.leftOut })
+  return { student, rows: read.rows, saved: { row, courses, request }, defaults, termOptions }
+}
+
+/**
+ * Whether two requests build the same plan. "earliest" works its own term out,
+ * so its saved term (the one it found) doesn't matter while the plan fits.
+ */
+function sameChoices(a: PlanRequest, b: PlanRequest, feasible: boolean) {
+  const key = (r: PlanRequest) =>
+    JSON.stringify({
+      term: (r.targetMode ?? "chosen") === "earliest" && feasible ? null : r.targetTerm,
+      mode: r.targetMode ?? "chosen",
+      cap: r.creditCap,
+      summer: !!r.summer,
+      locks: r.locks.map((l) => `${l.term}|${l.courseCode}|${l.forHours ?? ""}`).sort(),
+      prefer: r.prefer ?? [],
+      removed: [...(r.removed ?? [])].sort(),
+      programs: r.programIds ? [] : (r.programs ?? []),
+      ids: r.programIds ?? null,
+      summers: r.summerTerms ?? null,
+    })
+  return key(a) === key(b)
+}
+
+/**
+ * The plan to show: one saved plan built from its choices. `fresh` is a plan
+ * just built from the same choices (by a save), so it isn't built again.
+ */
+export async function planResponse(
+  userId: string,
+  planId?: string,
+  fresh?: Omit<Saved, "planId">
+): Promise<{ data: PlanResponse } | { response: Response }> {
+  const loaded = await loadSaved(userId, planId, fresh?.student)
+  if ("response" in loaded) return loaded
+  const { student, saved, defaults, termOptions } = loaded
+  if (!saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions } }
+
+  const { row, courses, request } = saved
+  const reuse = fresh && sameChoices(fresh.request, request, fresh.built.view.status === "feasible")
+  const built = reuse ? fresh.built : buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built
   const current = planned(built.view)
   const shown = new Set(current.map((c) => `${c.term}|${c.code}`))
@@ -676,7 +746,7 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
   const stale =
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
-  await attachClassDetails(userId, built.view)
+  await timed("details", () => attachClassDetails(userId, built.view))
   // Keep the tab's total in step with what the plan shows now.
   const total = built.view.credits.uf.total
   if (row.total_credits !== undefined && row.total_credits !== total) {
@@ -684,7 +754,13 @@ export async function planResponse(userId: string, planId?: string): Promise<{ d
     if (!kept.error) row.total_credits = total
   }
   return {
-    data: { plans: tabsOf(read.rows), saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale }, plan: built.view, defaults, termOptions },
+    data: {
+      plans: tabsOf(loaded.rows),
+      saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale },
+      plan: built.view,
+      defaults,
+      termOptions,
+    },
   }
 }
 
@@ -695,10 +771,10 @@ const STALE = () => fail("STALE_WRITE", "Your plan was changed somewhere else. R
  * their other choices. The planner builds the plan again with it locked there, and
  * it's saved only if the course lands in that term; otherwise nothing changes.
  */
-export async function addToPlan(userId: string, courseCode: string, term: string): Promise<Response | null> {
-  const current = await planResponse(userId)
+export async function addToPlan(userId: string, courseCode: string, term: string): Promise<Saved | Response> {
+  const current = await loadSaved(userId)
   if ("response" in current) return current.response
-  const { saved, defaults } = current.data
+  const { saved, defaults, student } = current
   const base = saved?.request ?? defaults
   const request: PlanRequest = {
     ...base,
@@ -708,8 +784,6 @@ export async function addToPlan(userId: string, courseCode: string, term: string
   const errors = validatePlanRequest(request)
   if (hasErrors(errors)) return fail("VALIDATION_ERROR", errors.locks?.[0] ?? "That can't be added to your plan.", errors)
 
-  const student = await studentRecord(userId)
-  if ("response" in student) return student.response
   const built = buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built.response
   const placed = built.view.terms.find((t) => t.term === term)?.courses.some((c) => c.courseCode === courseCode)
@@ -720,8 +794,7 @@ export async function addToPlan(userId: string, courseCode: string, term: string
     const why = broken.length ? broken : (built.view.unplaced.find((u) => u.label.replace(/\s+/g, "") === courseCode)?.reasons ?? built.view.blockers)
     return fail("VALIDATION_ERROR", `${courseCode} can't go in your plan for ${term}${why.length ? `: ${why.join(" ")}` : "."}`)
   }
-  const savedTo = await savePlan(userId, saved?.version ?? 0, request, { planId: saved?.id })
-  return savedTo instanceof Response ? savedTo : null
+  return savePlan(userId, saved?.row.version ?? 0, request, { planId: saved?.row.id, prepared: { student, built } })
 }
 
 /**
@@ -733,13 +806,13 @@ export async function savePlan(
   userId: string,
   version: number,
   request: PlanRequest,
-  { planId, create }: { planId?: string; create?: { name: string } } = {}
-): Promise<{ planId: string } | Response> {
-  const student = await studentRecord(userId)
+  { planId, create, prepared }: { planId?: string; create?: { name: string }; prepared?: { student: Student; built: Built } } = {}
+): Promise<Saved | Response> {
+  const student = prepared?.student ?? (await timed("record", () => studentRecord(userId)))
   if ("response" in student) return student.response
-  const built = buildPlan(student.record, request, { leftOut: student.leftOut })
+  const built = prepared?.built ?? buildPlan(student.record, request, { leftOut: student.leftOut })
   if ("response" in built) return built.response
-  const read = create ? await savedPlan(userId) : await savedPlan(userId, planId)
+  const read = await timed("plan-read", () => (create ? savedPlan(userId) : savedPlan(userId, planId)))
   if ("error" in read) return dbError(read.error, "We couldn't save your plan.")
   if ("missing" in read) return fail("NOT_FOUND", "That plan doesn't exist anymore.")
   if (create && read.rows.length >= MAX_PLANS) return fail("VALIDATION_ERROR", `You can keep up to ${MAX_PLANS} plans. Delete one first.`)
@@ -800,7 +873,7 @@ export async function savePlan(
     const removed = await db().from("plan_courses").delete().eq("user_id", userId).in("id", old)
     if (removed.error) return dbError(removed.error, "We couldn't finish saving your plan. Try saving again.")
   }
-  return { planId: savedId }
+  return { planId: savedId, student, built, request }
 }
 
 /**
@@ -810,14 +883,14 @@ export async function savePlan(
 export async function createPlan(
   userId: string,
   { name, copyFrom, addProgram, request: chosen }: { name?: string; copyFrom?: string; addProgram?: string; request?: PlanRequest }
-): Promise<{ planId: string } | Response> {
+): Promise<Saved | Response> {
   // Set up from "New plan": the student's own choices, saved as they are. They aren't merged with a copy, so naming a source too is refused rather than ignored.
   if (chosen && (copyFrom || addProgram))
     return fail("VALIDATION_ERROR", "Send either the plan's choices or a plan to copy, not both.", { request: ["Send either the plan's choices or a plan to copy, not both."] })
   if (chosen) return savePlan(userId, 0, chosen, { create: { name: name?.trim().slice(0, 60) || "New plan" } })
-  const source = await planResponse(userId, copyFrom)
+  const source = await loadSaved(userId, copyFrom)
   if ("response" in source) return source.response
-  const base = source.data.saved?.request ?? source.data.defaults
+  const base = source.saved?.request ?? source.defaults
   const { catalog } = getEngine()
   if (addProgram && !Object.hasOwn(catalog.programs, addProgram)) return fail("VALIDATION_ERROR", "Choose a program to add.", { programs: ["Choose a program to add."] })
   const add = addProgram ? [addProgram] : []
@@ -825,8 +898,7 @@ export async function createPlan(
     ? { ...base, programIds: [...new Set([...base.programIds, ...add])] }
     : { ...base, programs: [...new Set([...(base.programs ?? []), ...add])] }
   const short = (id: string) => catalog.programs[id].name.split(" — ")[0]
-  const student = await studentRecord(userId)
-  const major = "response" in student ? null : student.record.programs[0]?.programId
+  const major = source.student.record.programs[0]?.programId
   const label = name?.trim().slice(0, 60) || (addProgram ? `${major && catalog.programs[major] ? short(major) : "Plan"} + ${short(addProgram)}` : "New plan")
   return savePlan(userId, 0, request, { create: { name: label } })
 }

@@ -9,9 +9,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
 import { ClassCard } from "@/components/classes/class-card"
 import { CourseFlag } from "@/components/classes/course-flag"
 import { Tooltip } from "@/components/ui/tooltip"
-import type { PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
+import type { PlanCheckItem, PlanCourse, PlanHistoryTerm, PlanTerm, PlanView } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
-import { termProblems } from "@/lib/plan-checks"
+import { courseProblems, termProblems } from "@/lib/plan-checks"
 
 export type CourseActions = {
   /** forHours: a course chosen for credits described in words, which takes their place. */
@@ -181,7 +181,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
         ) : (
           <ul className="flex flex-col">
             {term.courses.map((c, i) => (
-              <CourseLine key={`${c.courseCode ?? c.label}-${i}`} course={c} term={term.term} plannedTerm={term} actions={actions} />
+              <CourseLine key={`${c.courseCode ?? c.label}-${i}`} course={c} term={term.term} plannedTerm={term} problems={problems} actions={actions} />
             ))}
           </ul>
         )}
@@ -206,7 +206,7 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
   )
 }
 
-function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCourse; term: string; plannedTerm: PlanTerm; actions?: CourseActions }) {
+function CourseLine({ course: c, term, plannedTerm, problems = [], actions }: { course: PlanCourse; term: string; plannedTerm: PlanTerm; problems?: PlanCheckItem[]; actions?: CourseActions }) {
   if (!c.courseCode) {
     const name = c.requirement ?? c.label
     return (
@@ -237,6 +237,8 @@ function CourseLine({ course: c, term, plannedTerm, actions }: { course: PlanCou
 
   const code = formatCourseCode(c.courseCode)
   const flags: { icon: typeof FlagIcon; text: string; alert?: boolean }[] = []
+  const wrong = courseProblems(problems, c.courseCode)
+  if (wrong.length) flags.push({ icon: AlertTriangleIcon, text: wrong.join(" "), alert: true })
   if (c.deadline) flags.push({ icon: FlagIcon, text: `Critical Tracking: finish by ${c.deadline}`, alert: true })
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })

@@ -64,6 +64,7 @@ describe("moving a physics lab into the summer its class is in", { timeout: 60_0
     expect(option(pinned, "PHY2048L", "Summer 2028")).toMatchObject({ ok: true, reason: null })
     expect(where(move(pinned, "PHY2048L", "Summer 2028"))("PHY2048L")).toBe("Summer 2028")
     // A term without the class is still refused.
-    expect(option(pinned, "PHY2048L", "Summer 2027")).toMatchObject({ ok: false })
+    // Apart from its class, nothing is pinned with it.
+    expect(option(pinned, "PHY2048L", "Summer 2027").keeps).toBeUndefined()
   })
 })

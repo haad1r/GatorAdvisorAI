@@ -369,12 +369,14 @@ export type PlanMoveOption = {
   ok: boolean
   /** Why it can't go there. */
   reason: string | null
-  /** Graduation with the course there; null when it doesn't fit. */
+  /** Graduation with the course there: the current term's only; null for others, which the save works out. */
   graduation: string | null
-  /** Other courses that would move to a later term. */
+  /** Other courses that would move to a later term (0: worked out by the save). */
   delayed: number
   /** Courses already in that term that are taken with this one (a lab and its class): pin them there with the move, so they stay. */
   keeps?: string[]
+  /** What the move would break, as the plan stands (prerequisites, credit cap, offerings, Critical Tracking). The term can still be chosen. */
+  issues: string[]
 }
 
 export type PlanResponse = {

@@ -20,10 +20,11 @@ import { AddCourseDialog, CourseDetailsDialog, MoveDialog, SwapDialog } from "@/
 import { ProgramFit } from "@/components/plan/program-fit"
 import { PlanTabs, type TabActions } from "@/components/plan/plan-tabs"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, PlanCourse, PlanRequest, PlanResponse } from "@/lib/api/types"
+import type { ApiError, PlanCourse, PlanRequest, PlanResponse, PlanView as PlanData } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
+import { dropCard, moveCards } from "@/lib/plan-optimistic"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
 const SAVE_DELAY_MS = 400
@@ -80,6 +81,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [tabBusy, setTabBusy] = React.useState(false)
   const [request, setRequest] = React.useState<PlanRequest>(initial.saved?.request ?? initial.defaults)
   const [plan, setPlan] = React.useState(initial.plan)
+  // The last plan the server sent. Changes show at once and go back to this if the save fails.
+  const confirmed = React.useRef(initial.plan)
+  const preview = (edit: (p: PlanData) => PlanData) => setPlan((now) => now && edit(now))
   const [status, setStatus] = React.useState<SaveStatus>(initial.saved && !initial.saved.stale ? "saved" : "saving")
   const [error, setError] = React.useState<ApiError | null>(null)
   const [announce, setAnnounce] = React.useState("")
@@ -108,6 +112,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         if (!result.ok) {
           setError(result.error)
           setStatus("failed")
+          setPlan(confirmed.current)
           return
         }
         version.current = result.data.saved?.version ?? version.current
@@ -117,6 +122,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         setLastSaved(next)
         if (queued.current) continue
         setError(null)
+        confirmed.current = result.data.plan
         setPlan(result.data.plan)
         setStatus("saved")
       }
@@ -185,6 +191,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       const removed = added ? (request.removed ?? []) : [...new Set([...(request.removed ?? []), code])]
       const needs = course.unlocks ? ` ${course.unlocks} later ${course.unlocks === 1 ? "course needs" : "courses need"} it first.` : ""
       change({ ...request, locks, prefer, removed }, `${formatCourseCode(code)} removed.${needs}`)
+      preview((p) => dropCard(p, code))
       if (!added) setJustRemoved({ code, unlocks: course.unlocks, registeredIn: course.registered ? term : null })
     },
   }
@@ -329,6 +336,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
             const code = formatCourseCode(dialog.course.courseCode!)
             const next = keeps.reduce((r, kept) => withLock(r, kept, term), withLock(request, dialog.course.courseCode!, term))
             change(next, `${code} moved to ${term}.`)
+            preview((p) => moveCards(p, [dialog.course.courseCode!, ...keeps], term))
             if (dialog.course.registered) setRegistration(`${code} is now in ${term} in this plan. You're still registered for it in ${dialog.term}: change that in ONE.UF.`)
           }}
         />
@@ -362,7 +370,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           onSaved={(detail) => {
             const code = dialog.course.courseCode!
             setDialog(null)
-            setPlan((now) => now && { ...now, terms: now.terms.map((t) => (t.code === dialog.term.code ? { ...t, courses: t.courses.map((c) => (c.courseCode === code ? { ...c, details: detail } : c)) } : t)) })
+            const withDetail = (p: PlanData) => ({ ...p, terms: p.terms.map((t) => (t.code === dialog.term.code ? { ...t, courses: t.courses.map((c) => (c.courseCode === code ? { ...c, details: detail } : c)) } : t)) })
+            preview(withDetail)
+            if (confirmed.current) confirmed.current = withDetail(confirmed.current)
             setAnnounce(detail ? `${formatCourseCode(code)} saved.` : `${formatCourseCode(code)} cleared.`)
           }}
         />

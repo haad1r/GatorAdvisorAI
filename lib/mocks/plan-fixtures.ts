@@ -179,7 +179,7 @@ type Attempt = {
   terms: PlanTerm[]
   unplaced: MockCourse[]
   hoursLeft: number
-  conflicts: { code: string; message: string }[]
+  conflicts: { code: string; message: string; term?: string }[]
   missed: MockCourse[]
 }
 
@@ -234,8 +234,8 @@ function attempt(request: PlanRequest, target: string, fallSpring: number, summe
     if (!termList.includes(l.term)) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, outside this plan's terms.` }]
     // Prerequisites outside this list are already taken (COP 3503C).
     const missing = (c.pre ?? []).filter((p) => courses.some((x) => x.code === p) && !before(p, l.term))
-    if (missing.length) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, but its requisites won't be met then: Prerequisite not met: ${missing.map(label).join("; ")}.` }]
-    if (!(c.seasons ?? ALL).includes(seasonOf(l.term))) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, but isn't in that term's published schedule.` }]
+    if (missing.length) return [{ code: c.code, term: l.term, message: `${label(c.code)} is pinned to ${l.term}, but its requisites won't be met then: Prerequisite not met: ${missing.map(label).join("; ")}.` }]
+    if (!(c.seasons ?? ALL).includes(seasonOf(l.term))) return [{ code: c.code, message: `${label(c.code)} is pinned to ${l.term}, but isn't in that term's published schedule.`, term: l.term }]
     return []
   })
   const missed = courses.filter((c) => c.deadline && (!placed.has(c.code) || termIndex(placed.get(c.code)!) > termIndex(c.deadline)))
@@ -375,7 +375,7 @@ function mockBreakdown(request: PlanRequest, a: Attempt, extra: MockCourse[]): P
 
 function view(request: PlanRequest, a: Attempt, target: string, soonest: string | null, extra: MockCourse[], suggestions: PlanView["suggestions"]): PlanView {
   const checks: PlanCheckItem[] = [
-    ...a.conflicts.map((c): PlanCheckItem => ({ code: "locked_conflict", severity: "error", message: c.message, term: null, courseCodes: [c.code] })),
+    ...a.conflicts.map((c): PlanCheckItem => ({ code: "locked_conflict", severity: "error", message: c.message, term: c.term ?? null, courseCodes: [c.code] })),
     ...a.missed.map((c): PlanCheckItem => ({ code: "deadline_unreachable", severity: "error", message: `${label(c.code)} is needed by ${c.deadline} for Critical Tracking, and the plan can't fit it in time.`, term: null, courseCodes: [c.code] })),
     ...a.unplaced.map((c): PlanCheckItem => ({ code: "credit_cap", severity: "error", message: `${label(c.code)} has no room left under the credit caps by ${target}.`, term: null, courseCodes: [c.code] })),
     ...(a.hoursLeft ? [{ code: "credit_cap", severity: "error" as const, message: `No room left for ${a.hoursLeft} credits of "${HOURS.label}" by ${target}.`, term: null, courseCodes: [] }] : []),
@@ -466,7 +466,7 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
   const from = where.get(courseCode)
   const last = request.targetMode === "earliest" ? regularTerms(now.targetTerm, 3)[2] : request.targetTerm
   const options = termsTo(last, request.summer, request.summerTerms).map((term): PlanMoveOption => {
-    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.targetTerm, delayed: 0 }
+    if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.targetTerm, delayed: 0, issues: [] }
     const keeps = CORE.filter((c) => where.get(c.code) === term && (c.coreq === courseCode || CORE.find((x) => x.code === courseCode)?.coreq === c.code))
       .map((c) => c.code)
       .filter((c) => !request.locks.some((l) => l.courseCode === c))
@@ -476,8 +476,6 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
     const late = course?.deadline && termIndex(term) > termIndex(course.deadline) ? course.deadline : null
     const conflict = moved.checks.find((c) => c.code === "locked_conflict" && c.courseCodes.includes(courseCode) && c.message.includes("requisites"))
     const ok = moved.status === "feasible"
-    const after = new Map(moved.terms.flatMap((t) => t.courses.flatMap((c) => (c.courseCode ? [[c.courseCode, t.term] as const] : []))))
-    const delayed = [...where].filter(([c, t]) => c !== courseCode && after.has(c) && termIndex(after.get(c)!) > termIndex(t)).length
     const reason = conflict
       ? `Its prerequisites won't be done by then. ${conflict.message.split("then: ")[1]}`
       : late
@@ -485,7 +483,9 @@ export function mockMoveOptions(request: PlanRequest, courseCode: string): { opt
         : course && !(course.seasons ?? ALL).includes(seasonOf(term))
           ? "It isn't in that term's schedule."
           : `Your plan wouldn't fit by ${moved.targetTerm}.`
-    return { term, current: false, ok, reason: ok ? null : reason, graduation: ok ? moved.targetTerm : null, delayed, ...(ok && keeps.length && { keeps }) }
+    // As the server: every term can be chosen; one that breaks something says what.
+    const issues = ok ? [] : [reason]
+    return { term, current: false, ok, reason: issues[0] ?? null, graduation: null, delayed: 0, issues, ...(keeps.length && { keeps }) }
   })
   return { options }
 }

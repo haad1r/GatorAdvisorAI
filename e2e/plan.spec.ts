@@ -60,12 +60,13 @@ test("a summer you pick stays light, about 6 credits, and the others stay off", 
   await expect(term(page, "Summer 2028")).toHaveCount(0)
 })
 
-test("moving a course says which terms work and what a move pushes back", async ({ page }) => {
+test("moving a course lists what each term would break, and any term can still be picked", async ({ page }) => {
   await courseMenu(page, "COP 3530", "Move to another term…", "Fall 2027")
   const dialog = page.getByRole("dialog", { name: "Move COP 3530" })
   await expect(dialog.getByText(/later courses in your plan need COP 3530 first/)).toBeVisible()
-  await expect(dialog.getByRole("button", { name: /^Spring 2027 Its prerequisites won't be done by then/ })).toBeDisabled()
-  await expect(dialog.getByRole("button", { name: /Fall 2028 Critical Tracking needs it done by Spring 2028/ })).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: /^Spring 2027 Its prerequisites won't be done by then/ })).toBeEnabled()
+  await expect(dialog.getByRole("button", { name: /Fall 2028 Critical Tracking needs it done by Spring 2028/ })).toBeEnabled()
+  await expect(dialog.getByRole("button", { name: /where it is now/ })).toBeDisabled()
   await dialog.getByRole("button", { name: /^Spring 2028 / }).click()
   await expect(dialog).toBeHidden()
   await expect(saved(page)).toBeVisible()
@@ -75,6 +76,33 @@ test("moving a course says which terms work and what a move pushes back", async 
   await courseMenu(page, "COP 3530", "Let the planner place it")
   await expect(saved(page)).toBeVisible()
   await expect(page.getByRole("img", { name: "You placed this here" })).toHaveCount(0)
+})
+
+test("a moved course shows in its new term while the plan saves, and goes back if the save fails", async ({ page }) => {
+  const scenario = (name: string) => page.evaluate((n) => localStorage.setItem("api-mock-scenario", n), name)
+  const moveTo = async (to: string) => {
+    await courseMenu(page, "COP 3530", "Move to another term…", "Fall 2027")
+    const dialog = page.getByRole("dialog", { name: "Move COP 3530" })
+    await expect(dialog.getByRole("button", { name: new RegExp(`^${to} `) })).toBeVisible()
+    return dialog.getByRole("button", { name: new RegExp(`^${to} `) })
+  }
+
+  const spring = await moveTo("Spring 2028")
+  await scenario("slow")
+  await spring.click()
+  await open(page, "Spring 2028")
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "COP 3530" })).toBeVisible()
+  await expect(saved(page)).toBeHidden()
+  await expect(saved(page)).toBeVisible({ timeout: 10_000 })
+
+  await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
+  const fall = await moveTo("Fall 2028")
+  await scenario("server")
+  await fall.click()
+  await expect(page.getByRole("button", { name: "Try saving again" })).toBeVisible()
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "COP 3530" })).toBeVisible()
+  await expect(term(page, "Fall 2028").getByRole("link", { name: "COP 3530" })).toHaveCount(0)
+  await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
 })
 
 test("a course with a choice can be swapped for another that fills the same requirement", async ({ page }) => {
