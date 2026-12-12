@@ -143,7 +143,7 @@ export function PlanSummary({
           )}
         </div>
       )}
-      <UfCredits plan={plan} />
+      <UfCredits plan={plan} editing={editing} />
     </section>
   )
 }

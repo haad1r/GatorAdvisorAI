@@ -9,7 +9,7 @@ const PARTS = [
 ] as const
 
 /** UF credits against the goal: a big number, a bar with a tick at 120, and what it's made of. */
-export function UfCredits({ plan }: { plan: PlanView }) {
+export function UfCredits({ plan, editing = true }: { plan: PlanView; editing?: boolean }) {
   const { uf } = plan.credits
   const over = uf.total - UF_CREDIT_GOAL
   const scale = Math.max(uf.total, UF_CREDIT_GOAL)
@@ -19,9 +19,11 @@ export function UfCredits({ plan }: { plan: PlanView }) {
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-6xl leading-none font-semibold tracking-[-0.04em] tabular-nums">{uf.total}</span>
         <span className="text-[15px] text-muted-foreground">UF credits</span>
-        <span className={cn("ml-auto text-sm", over > 0 ? "font-semibold text-brand-orange-text" : "text-muted-foreground")}>
-          {over > 0 ? `${over} over ${UF_CREDIT_GOAL}` : over === 0 ? `Right at ${UF_CREDIT_GOAL}` : `${-over} under ${UF_CREDIT_GOAL}`}
-        </span>
+        {editing && (
+          <span className={cn("ml-auto text-sm", over > 0 ? "font-semibold text-brand-orange-text" : "text-muted-foreground")}>
+            {over > 0 ? `${over} over ${UF_CREDIT_GOAL}` : over === 0 ? `Right at ${UF_CREDIT_GOAL}` : `${-over} under ${UF_CREDIT_GOAL}`}
+          </span>
+        )}
       </p>
       <div aria-hidden="true" className="relative">
         <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-track">

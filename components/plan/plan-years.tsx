@@ -44,7 +44,7 @@ type Slot = { kind: "history"; term: PlanHistoryTerm } | { kind: "plan"; term: P
  * taken (with grades), the current one, then the plan. Fall, spring and summer
  * side by side; one column on phones.
  */
-export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseActions }) {
+export function PlanYears({ plan, actions, editing = true }: { plan: PlanView; actions?: CourseActions; editing?: boolean }) {
   const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...plan.terms.map((term): Slot => ({ kind: "plan", term }))]
   const withSummer = slots.some((s) => s.term.term.startsWith("Summer"))
   const columns = withSummer ? SEASONS : SEASONS.slice(0, 2)
@@ -59,7 +59,7 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
 
   return (
     <div className="flex flex-col gap-6">
-      {plan.earlier && (
+      {editing && plan.earlier && (
         <p className="text-sm text-muted-foreground">
           {plan.earlier.credits} transfer and exam credits from {plan.earlier.courses} {plan.earlier.courses === 1 ? "course" : "courses"}.
         </p>

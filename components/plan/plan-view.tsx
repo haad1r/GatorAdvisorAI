@@ -280,7 +280,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
                 <h2 id="plan-terms" className="sr-only">
                   Your terms
                 </h2>
-                <PlanYears plan={plan} actions={actions} />
+                <PlanYears plan={plan} actions={actions} editing={editing} />
               </section>
               <PlanChecks plan={plan} problemsOnly />
             </>

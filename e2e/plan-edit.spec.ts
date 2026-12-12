@@ -9,11 +9,17 @@ test("settings and the longer summary stay hidden until Edit plan, and the choic
   await expect(page.getByRole("button", { name: "More credits per term" })).toHaveCount(0)
   await expect(page.getByText(/more fall or spring term/)).toHaveCount(0)
   await expect(page.getByRole("region", { name: "UF credits" })).toBeVisible()
+  const toGoal = page.getByText(/^(\d+ (under|over) 120|Right at 120)$/)
+  const earlier = page.getByText(/transfer and exam credits from/)
+  await expect(toGoal).toHaveCount(0)
+  await expect(earlier).toHaveCount(0)
 
   await page.getByRole("button", { name: /^Plans and options/ }).click()
   await page.getByRole("menuitem", { name: "Edit plan" }).click()
   await expect(page.getByRole("button", { name: "More credits per term" })).toBeVisible()
   await expect(page.getByText(/more fall or spring term/)).toBeVisible()
+  await expect(toGoal).toBeVisible()
+  await expect(earlier).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole("button", { name: "More credits per term" })).toBeVisible()
