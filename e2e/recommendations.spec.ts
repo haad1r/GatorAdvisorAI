@@ -6,6 +6,9 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("shows reasons and links to the survey when none was taken", async ({ page }) => {
+  const about = page.getByRole("button", { name: "About this list" })
+  await expect(about).toHaveAttribute("aria-expanded", "false")
+  await about.click()
   await expect(page.getByRole("link", { name: "Take the interest survey" })).toHaveAttribute("href", "/settings/survey")
   await expect(page.getByText("Counts toward your major")).toBeVisible()
 })
@@ -24,6 +27,18 @@ test("failed feedback is shown and can be retried", async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByRole("button", { name: "Like COP 3530", exact: true })).toHaveAttribute("aria-pressed", "true")
+})
+
+test("liked courses stay liked and are listed together", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Liked 0" })).toBeVisible()
+  await page.getByRole("button", { name: "Like COP 3530", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Liked 1" })).toBeVisible()
+  await page.getByRole("button", { name: "Liked 1" }).click()
+  const dialog = page.getByRole("dialog", { name: "Liked courses" })
+  await expect(dialog.getByRole("link", { name: "COP 3530" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Add to plan COP 3530 for Spring 2027" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
 })
 
 test("recommendations fit a phone screen", async ({ page }) => {

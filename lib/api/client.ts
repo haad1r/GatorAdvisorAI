@@ -7,6 +7,7 @@ import type {
   ApiResult,
   ChatMessage,
   Conversation,
+  LikedCourse,
   RecommendationEventBatch,
   RecommendationList,
   Coursework,
@@ -102,9 +103,13 @@ export function createApiClient(transport: Transport) {
     recordRecommendationEvents: (batch: RecommendationEventBatch) =>
       call<null>({ method: "POST", path: "/api/recommendations/events", body: batch }),
     getDismissedCourses: () => call<{ courseCodes: string[] }>({ method: "GET", path: "/api/recommendations/dismissed" }),
+    getLikedCourses: () => call<{ courses: LikedCourse[] }>({ method: "GET", path: "/api/recommendations/liked" }),
 
     getConversations: () => call<Conversation[]>({ method: "GET", path: "/api/conversations" }),
     startConversation: (title?: string) => call<Conversation>({ method: "POST", path: "/api/conversations", body: { title } }),
+    renameConversation: (conversationId: string, title: string) =>
+      call<Conversation>({ method: "PATCH", path: `/api/conversations/${encodeURIComponent(conversationId)}`, body: { title } }),
+    deleteConversation: (conversationId: string) => call<null>({ method: "DELETE", path: `/api/conversations/${encodeURIComponent(conversationId)}` }),
     getMessages: (conversationId: string) =>
       call<ChatMessage[]>({ method: "GET", path: `/api/conversations/${encodeURIComponent(conversationId)}/messages` }),
     sendMessage: (conversationId: string, content: string) =>

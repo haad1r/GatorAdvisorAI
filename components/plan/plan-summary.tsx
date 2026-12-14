@@ -21,11 +21,14 @@ export function PlanSummary({
   request,
   status,
   onChange,
+  editing = true,
 }: {
   plan: PlanView
   request: PlanRequest
   status: SaveStatus
   onChange: (next: PlanRequest, message: string) => void
+  /** Off: only the answer, any problem, and the UF credits. */
+  editing?: boolean
 }) {
   const fits = plan.status === "feasible"
   const regular = plan.terms.filter((t) => !t.summer && t.credits > 0)
@@ -58,7 +61,7 @@ export function PlanSummary({
         </p>
       </div>
 
-      {request.programIds ? (
+      {!editing ? null : request.programIds ? (
         <p className="max-w-[70ch] text-sm">
           This plan covers{" "}
           {plan.programs.map((p, i) => (
@@ -99,7 +102,7 @@ export function PlanSummary({
       )}
 
       {fits ? (
-        <p className="max-w-[62ch] text-base text-pretty text-muted-foreground sm:text-lg">
+        editing && <p className="max-w-[62ch] text-base text-pretty text-muted-foreground sm:text-lg">
           {plural(regular.length, "more fall or spring term")} at about {average} credits each
           {summers.length > 0 && <>, plus {plural(summers.length, "light summer")}</>}.{" "}
           {plan.room > 0 ? (
@@ -140,7 +143,7 @@ export function PlanSummary({
           )}
         </div>
       )}
-      <UfCredits plan={plan} />
+      <UfCredits plan={plan} editing={editing} />
     </section>
   )
 }
