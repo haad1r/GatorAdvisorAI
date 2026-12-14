@@ -1,4 +1,5 @@
 import "server-only"
+import { timedSync } from "@/lib/server/timing"
 import type { AcademicEngine } from "@/lib/engines"
 import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engines/schemas/common"
 import type { Plan } from "@/lib/engines/schemas/plan"
@@ -322,5 +323,5 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     return { plan: attempt, earliest: soonest, suggestions: suggest(shape, goal, soonest), standing: fixed }
   }
 
-  return { plan, earliest }
+  return { plan: (...args: Parameters<typeof plan>) => timedSync("planner", () => plan(...args)), earliest }
 }

@@ -2,6 +2,7 @@ import { COURSE_CODE } from "@/lib/coursework"
 import { addToPlan, planResponse } from "@/lib/server/plan"
 import { fail, ok } from "@/lib/server/responses"
 import { readJson, requireUser } from "@/lib/server/route"
+import { withTiming } from "@/lib/server/timing"
 
 export const runtime = "nodejs"
 
@@ -15,8 +16,11 @@ export async function POST(request: Request) {
   const courseCode = typeof body?.courseCode === "string" ? body.courseCode.toUpperCase().replace(/\s+/g, "") : ""
   const term = typeof body?.term === "string" ? body.term : ""
   if (!COURSE_CODE.test(courseCode) || !TERM.test(term)) return fail("VALIDATION_ERROR", "Send a course code like COP3530 and a term like Spring 2027.")
-  const failed = await addToPlan(user.userId, courseCode, term)
-  if (failed) return failed
-  const result = await planResponse(user.userId)
-  return "response" in result ? result.response : ok(result.data)
+  return withTiming(async () => {
+    const saved = await addToPlan(user.userId, courseCode, term)
+    if (saved instanceof Response) return saved
+    // The main plan, as before; it's the one addToPlan saved to.
+    const result = await planResponse(user.userId, undefined, saved)
+    return "response" in result ? result.response : ok(result.data)
+  })
 }

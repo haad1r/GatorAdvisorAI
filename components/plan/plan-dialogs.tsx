@@ -130,17 +130,8 @@ export function MoveDialog({
     }
   }, [api, request, course.courseCode])
 
-  const current = options?.find((o) => o.current)?.graduation ?? null
-  const effect = (o: PlanMoveOption) => {
-    if (!o.ok) return o.reason ?? "Doesn't fit."
-    const parts = [o.graduation && o.graduation !== current ? `You'd graduate in ${o.graduation}` : "Graduation stays the same"]
-    if (o.delayed) parts.push(`${o.delayed} other ${o.delayed === 1 ? "course moves" : "courses move"} later`)
-    if (o.keeps?.length) parts.push(`${o.keeps.map(formatCourseCode).join(" and ")} ${o.keeps.length === 1 ? "is" : "are"} pinned there too`)
-    return `${parts.join("; ")}.`
-  }
-
   return (
-    <PlanDialog title={`Move ${code}`} description={`It's in ${from} now. Pick another term; terms that won't work say why.`} onClose={onClose}>
+    <PlanDialog title={`Move ${code}`} description={`It's in ${from} now. Any term can be picked; a term that would cause problems lists them.`} onClose={onClose}>
       {course.unlocks >= KEY_PREREQUISITE && (
         <p className="flex gap-2 rounded-lg bg-attention px-3 py-2 text-sm text-attention-foreground">
           <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -151,33 +142,46 @@ export function MoveDialog({
       {!options && !error && <LoadingBlock />}
       {options && (
         <ul className="flex flex-col gap-1" aria-label={`Terms for ${code}`}>
-          {options.map((o) => (
-            <li key={o.term}>
-              <button
-                type="button"
-                disabled={o.current || !o.ok}
-                onClick={() => onMove(o.term, o.keeps ?? [])}
-                className={cn(
-                  "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                  o.ok && !o.current ? "hover:bg-muted" : "cursor-default",
-                  o.current && "bg-muted"
-                )}
-              >
-                {o.ok ? (
-                  <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", o.current ? "text-muted-foreground" : "text-event-lab")} />
-                ) : (
-                  <XIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                )}
-                <span className="flex flex-col">
-                  <span className={cn("font-medium", !o.ok && "text-muted-foreground")}>
-                    {o.term}
-                    {o.current && <span className="font-normal text-muted-foreground"> (where it is now)</span>}
+          {options.map((o) => {
+            const issues = o.issues ?? (o.reason ? [o.reason] : [])
+            return (
+              <li key={o.term}>
+                <button
+                  type="button"
+                  disabled={o.current}
+                  onClick={() => onMove(o.term, o.keeps ?? [])}
+                  className={cn(
+                    "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                    o.current ? "cursor-default bg-muted" : "hover:bg-muted"
+                  )}
+                >
+                  {o.current || issues.length === 0 ? (
+                    <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", o.current ? "text-muted-foreground" : "text-event-lab")} />
+                  ) : (
+                    <AlertTriangleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-orange-text" />
+                  )}
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-medium">
+                      {o.term}
+                      {o.current && <span className="font-normal text-muted-foreground"> (where it is now)</span>}
+                    </span>
+                    {!o.current && issues.length === 0 && <span className="text-sm text-muted-foreground">No problems found.</span>}
+                    {!o.current &&
+                      issues.map((issue) => (
+                        <span key={issue} className="text-sm text-brand-orange-text">
+                          {issue}
+                        </span>
+                      ))}
+                    {!o.current && o.keeps?.length ? (
+                      <span className="text-sm text-muted-foreground">
+                        {o.keeps.map(formatCourseCode).join(" and ")} {o.keeps.length === 1 ? "stays" : "stay"} with it there.
+                      </span>
+                    ) : null}
                   </span>
-                  {!o.current && <span className={cn("text-sm", o.ok && o.delayed ? "text-brand-orange-text" : "text-muted-foreground")}>{effect(o)}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </PlanDialog>

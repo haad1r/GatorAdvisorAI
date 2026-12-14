@@ -63,7 +63,24 @@ describe("moving a physics lab into the summer its class is in", { timeout: 60_0
 
     expect(option(pinned, "PHY2048L", "Summer 2028")).toMatchObject({ ok: true, reason: null })
     expect(where(move(pinned, "PHY2048L", "Summer 2028"))("PHY2048L")).toBe("Summer 2028")
-    // A term without the class is still refused.
-    expect(option(pinned, "PHY2048L", "Summer 2027")).toMatchObject({ ok: false })
+    // A term without the class is allowed too: the lab already sits apart from it, and UF's corequisite
+    // is "PHY 2048 or the equivalent", which the engine can't call unmet. Nothing is pinned with it there.
+    expect(option(pinned, "PHY2048L", "Summer 2027")).toMatchObject({ ok: true })
+    expect(option(pinned, "PHY2048L", "Summer 2027").keeps).toBeUndefined()
+  })
+})
+
+// moveIssues reads the validator's wording; if that changes, these sentences stop being made.
+describe("what a move would break", { timeout: 60_000 }, () => {
+  it("shortens the validator's messages", () => {
+    const { option } = planner("ugagl-mcb_bs")
+    const terms = ["Spring 2027", "Fall 2027", "Spring 2028", "Fall 2028", "Spring 2029", "Fall 2029"]
+    const issues = ["MAC2312", "CHM2046", "CHM2210", "PHY2048"].flatMap((code) => terms.flatMap((term) => option(request, code, term)?.issues ?? []))
+    // A corequisite with no "or the equivalent" is refused.
+    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/Corequisite not met: MAC 2312/)]))
+    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/^Its prerequisites won't be done by then: /)]))
+    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/later (course needs|courses need) it first/)]))
+    expect(issues).toEqual(expect.arrayContaining([expect.stringMatching(/^\d+ credits there, over your 15-credit limit\.$/)]))
+    expect(issues.filter((i) => i.includes("Prerequisite not met") || i.includes("-credit cap"))).toEqual([])
   })
 })

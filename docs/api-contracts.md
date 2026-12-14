@@ -17,6 +17,8 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 | 409 | STALE_WRITE | Someone saved in between; reload |
 | 500 | SERVER | Our failure; nothing is half-reported as done |
 
+- **Server-Timing.** `GET`/`PUT /api/plan`, `POST /api/plans`, `/api/plan/add`, `/api/plan/move` and `/api/plan/estimate` send a `Server-Timing` header: `record` (reading the student's record), `plan-read`, `build`, `planner` and `validate` (with `desc="N runs"` when a step ran more than once), `details`, and `total`. It's for measuring speed in the browser's network panel; nothing reads it.
+
 ## Server functions for the AI team
 
 - `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
@@ -970,17 +972,17 @@ Errors: 401, 400 (bad code, or not in the plan), 404, 500.
 ```json
 {
   "options": [
-    { "term": "Spring 2027", "current": false, "ok": false, "reason": "Its prerequisites won't be done by then. Prerequisite not met: COP 3503C; COT 3100.", "graduation": null, "delayed": 0 },
-    { "term": "Fall 2027", "current": true, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 0 },
-    { "term": "Spring 2028", "current": false, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 7 },
-    { "term": "Fall 2028", "current": false, "ok": false, "reason": "Critical Tracking needs it done by Spring 2028.", "graduation": null, "delayed": 0 }
+    { "term": "Spring 2027", "current": false, "ok": false, "reason": "Its prerequisites won't be done by then: COP 3503C, COT 3100.", "issues": ["Its prerequisites won't be done by then: COP 3503C, COT 3100."], "graduation": null, "delayed": 0 },
+    { "term": "Fall 2027", "current": true, "ok": true, "reason": null, "issues": [], "graduation": "Spring 2029", "delayed": 0 },
+    { "term": "Spring 2028", "current": false, "ok": true, "reason": null, "issues": [], "graduation": null, "delayed": 0 },
+    { "term": "Fall 2028", "current": false, "ok": false, "reason": "3 later courses need it first and would move later.", "issues": ["3 later courses need it first and would move later."], "graduation": null, "delayed": 0 }
   ]
 }
 ```
 
-`delayed` counts other courses that would move to a later term. Moving is a lock in that term, saved with PUT.
+Each term is checked by moving the course in the plan as it stands and validating that once (`engine.validatePlan`), not by planning again, so this answers in one plan build plus one quick check per term. Every term can be picked. `issues` lists what the move would newly break there (prerequisites not done, over the credit limit, later courses that need it first, Critical Tracking); problems the plan already had aren't repeated. `ok` is `issues` being empty, and `reason` is the first issue, for older clients. `graduation` and `delayed` are only known after the save plans again around the move, so they're `null` and `0` for every term but the current one. Moving is a lock in that term, saved with PUT; the saved plan shows anything still broken on the course's card.
 
-`keeps` (only when present) lists courses already in that term that are taken with this one (a lab and its class). The move locks them there too, so the planner can't move them out again. A plan that already doesn't fit still allows a move that brings the two together and adds no new problem.
+`keeps` (only when present) lists courses already in that term that are taken with this one (a lab and its class). The move locks them there too, so the planner can't move them out again.
 
 ### POST /api/plan/add
 
