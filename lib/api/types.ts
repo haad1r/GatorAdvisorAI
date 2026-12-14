@@ -432,6 +432,8 @@ export type PlanResponse = {
   defaults: PlanRequest
   /** Fall and spring terms that can still be planned, soonest first. */
   termOptions: string[]
+  /** The first term a plan can hold, summer included: the summers offered start here. */
+  firstTerm: string
 }
 
 export type ProgramOutlook = {

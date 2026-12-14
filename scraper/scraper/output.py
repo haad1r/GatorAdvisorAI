@@ -281,6 +281,24 @@ def write_policies(out_dir: Path, pages: list[tuple], catalog_year: str, manifes
     })
 
 
+CALENDAR_HEADER = ["term_code", "term", "session", "kind", "label", "starts", "ends"]
+
+
+def write_calendar(out_dir: Path, year, page, manifest: dict) -> None:
+    """data/calendar/dates.csv and manifest.json. year: calendar.AcademicYear."""
+    rows = [[r.term_code, r.term, r.session, r.kind, r.label, r.starts, r.ends] for r in year.rows]
+    count = write_csv(out_dir / "dates.csv", CALENDAR_HEADER, rows)
+    write_json(out_dir / "manifest.json", {
+        "source": page.url,
+        "academic_year": f"{year.year}-{year.year + 1}",
+        "official_pages": year.sources,
+        "checked_by_source": year.checked,
+        "fetched_at": page.fetched_at.isoformat(),
+        "files": {"dates.csv": count},
+        **manifest,
+    })
+
+
 # ============================================================================
 # Programs
 # ============================================================================

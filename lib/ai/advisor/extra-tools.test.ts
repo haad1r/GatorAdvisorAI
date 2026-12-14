@@ -12,6 +12,15 @@ const { allowedCalls, routeQuestion, MAX_TOOL_CALLS } = await import("./tools")
 
 beforeEach(() => vi.resetAllMocks())
 
+describe("key dates", () => {
+  it("answer calendar questions without arguments", () => {
+    expect(routeQuestion("When is the last day to drop a class?")).toContainEqual({ name: "get_key_dates" })
+    expect(routeQuestion("When does the spring semester start?")).toContainEqual({ name: "get_key_dates" })
+    expect(routeQuestion("Can I take COP3530?")).not.toContainEqual({ name: "get_key_dates" })
+    expect(allowedCalls([{ name: "get_key_dates", args: { userId: "someone" } }])).toEqual([])
+  })
+})
+
 describe("additional advisor tools", () => {
   it("rejects forged owners, write arguments and oversized queries", () => {
     expect(allowedCalls([

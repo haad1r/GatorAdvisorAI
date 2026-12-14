@@ -32,6 +32,14 @@ export function withSummer(request: PlanRequest, term: string): PlanRequest {
   return { ...request, summer: true, summerTerms: [...(request.summer ? (request.summerTerms ?? []) : []), term] }
 }
 
+/** The request without this summer, once its last class has left it, so the planner doesn't fill it again. */
+export function withoutSummer(request: PlanRequest, plan: PlanView, term: string): PlanRequest {
+  if (!term.startsWith("Summer") || !request.summer || !request.summerTerms?.includes(term)) return request
+  if (plan.terms.some((t) => t.term === term && t.courses.length > 0)) return request
+  const summerTerms = request.summerTerms.filter((t) => t !== term)
+  return { ...request, summer: summerTerms.length > 0, summerTerms }
+}
+
 /** The plan without one course, shown while its removal saves. */
 export function dropCard(plan: PlanView, code: string): PlanView {
   return {

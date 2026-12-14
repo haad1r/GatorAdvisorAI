@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { createAcademicEngine } from "../engines"
 import { loadCatalog } from "../engines/catalog/load"
-import { currentTermFor, parseTerm, prepareRecord, toAcademicRecord, type RecordInput } from "./academic-record"
+import { currentTermFor, prepareRecord, toAcademicRecord, type RecordInput } from "./academic-record"
 
 const base: RecordInput = {
   userId: "user_test123",
@@ -67,31 +67,35 @@ describe("toAcademicRecord", () => {
 })
 
 describe("currentTermFor", () => {
-  const fall25 = parseTerm("Fall 2025")
+  const term = (season: "spring" | "summer" | "fall", year: number) => ({ season, year })
+  // Noon, so the day is the same in Gainesville whatever the machine's zone.
+  const at = (y: number, m: number, d: number) => new Date(y, m, d, 12)
+  const dates = [
+    { term: "Fall 2026", session: "", kind: "classes", label: "Fall classes", starts: "2026-08-20", ends: "2026-12-02" },
+    { term: "Spring 2027", session: "", kind: "classes", label: "Spring classes", starts: "2027-01-11", ends: "2027-04-21" },
+    { term: "Summer 2027", session: "A", kind: "classes", label: "Summer A classes", starts: "2027-05-10", ends: "2027-06-17" },
+    { term: "Summer 2027", session: "B", kind: "classes", label: "Summer B classes", starts: "2027-06-28", ends: "2027-08-06" },
+  ]
 
-  it("uses the in-progress term when there is one", () => {
-    expect(currentTermFor([{ status: "in_progress", term: parseTerm("Spring 2027") }], new Date(2026, 9, 1))).toEqual({ season: "spring", year: 2027 })
+  it("moves on only when the next term's classes begin", () => {
+    expect(currentTermFor(at(2026, 11, 14), dates)).toEqual(term("fall", 2026))
+    expect(currentTermFor(at(2027, 0, 5), dates)).toEqual(term("fall", 2026))
+    expect(currentTermFor(at(2027, 0, 11), dates)).toEqual(term("spring", 2027))
+    expect(currentTermFor(at(2027, 4, 9), dates)).toEqual(term("spring", 2027))
+    expect(currentTermFor(at(2027, 4, 10), dates)).toEqual(term("summer", 2027))
   })
 
-  it("uses the calendar term otherwise", () => {
-    expect(currentTermFor([], new Date(2026, 1, 1))).toEqual({ season: "spring", year: 2026 })
-    expect(currentTermFor([], new Date(2026, 5, 1))).toEqual({ season: "summer", year: 2026 })
-    expect(currentTermFor([], new Date(2026, 10, 1))).toEqual({ season: "fall", year: 2026 })
+  it("goes by the month outside the dates on file", () => {
+    expect(currentTermFor(at(2026, 1, 1), [])).toEqual(term("spring", 2026))
+    expect(currentTermFor(at(2026, 5, 1), [])).toEqual(term("summer", 2026))
+    expect(currentTermFor(at(2026, 10, 1), [])).toEqual(term("fall", 2026))
+    expect(currentTermFor(at(2026, 7, 10), dates)).toEqual(term("summer", 2026))
+    expect(currentTermFor(at(2027, 8, 1), dates)).toEqual(term("fall", 2027))
   })
 
-  it("keeps a fully graded term current until the calendar leaves it, so the next term can still be planned", () => {
-    expect(currentTermFor([{ status: "completed", grade: "A", term: fall25 }], new Date(2025, 11, 20))).toEqual(fall25)
-    expect(currentTermFor([{ status: "completed", grade: "A", term: fall25 }], new Date(2026, 0, 10))).toEqual({ season: "spring", year: 2026 })
-  })
-
-  it("picks the earliest enrolled term, and a W doesn't end it", () => {
-    const fall26 = parseTerm("Fall 2026")
-    const rows = [
-      { status: "in_progress", term: parseTerm("Spring 2027") },
-      { status: "in_progress", term: fall26 },
-      { status: "completed", grade: "W", term: fall26 },
-    ]
-    expect(currentTermFor(rows, new Date(2026, 9, 1))).toEqual(fall26)
+  it("reads the scraped calendar by default", () => {
+    expect(currentTermFor(at(2027, 0, 8))).toEqual(term("fall", 2026))
+    expect(currentTermFor(at(2027, 0, 12))).toEqual(term("spring", 2027))
   })
 })
 
@@ -180,14 +184,17 @@ describe("rows the engine's record can't hold (#40)", () => {
     expect(leftOut).toEqual([])
   })
 
-  it("keeps a fully graded term current until it ends, then counts every grade", () => {
+  it("keeps a fully graded term current until spring classes begin, then counts every grade", () => {
     const attempts = [uf("a1", "MAC2311", "Fall 2026", "completed", "B"), uf("a2", "PHY2048", "Fall 2026", "completed", "A")]
     const graded = prepareRecord({ ...base, attempts, now: new Date(2026, 11, 14) })
     expect(graded.record.currentTerm).toEqual({ season: "fall", year: 2026 })
     expect(graded.record.attempts.map((a) => a.status)).toEqual(["in_progress", "in_progress"])
     expect(graded.early).toEqual({ a1: "B", a2: "A" })
 
-    const ended = prepareRecord({ ...base, attempts, now: new Date(2027, 0, 10) })
+    const before = prepareRecord({ ...base, attempts, now: new Date(2027, 0, 8, 12) })
+    expect(before.record.currentTerm).toEqual({ season: "fall", year: 2026 })
+
+    const ended = prepareRecord({ ...base, attempts, now: new Date(2027, 0, 11, 12) })
     expect(ended.record.currentTerm).toEqual({ season: "spring", year: 2027 })
     expect(ended.record.attempts.map((a) => [a.attemptId, a.status, a.grade])).toEqual([
       ["a1", "completed", "B"],

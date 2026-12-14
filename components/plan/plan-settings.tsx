@@ -18,11 +18,13 @@ export function PlanSettings({
   request,
   plan,
   termOptions,
+  firstTerm,
   onChange,
 }: {
   request: PlanRequest
   plan: PlanView | null
   termOptions: string[]
+  firstTerm: string
   onChange: (next: PlanRequest, message: string) => void
 }) {
   const load = request.creditCap
@@ -30,7 +32,7 @@ export function PlanSettings({
   const terms = termOptions.includes(request.targetTerm) ? termOptions : [...termOptions, request.targetTerm].sort((a, b) => termIndex(a) - termIndex(b))
   const setLoad = (n: number) => onChange({ ...request, creditCap: n }, `Up to ${n} credits a term.`)
   // The summers up to graduation; for "as soon as possible", up to the term the plan worked out.
-  const summers = summersBetween(termOptions[0] ?? request.targetTerm, earliest ? (plan?.targetTerm ?? request.targetTerm) : request.targetTerm)
+  const summers = summersBetween(firstTerm, earliest ? (plan?.targetTerm ?? request.targetTerm) : request.targetTerm)
   // A plan saved before summers could be picked one by one had them all on.
   const chosen = request.summerTerms ?? (request.summer ? summers : [])
 

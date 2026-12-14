@@ -1,0 +1,14 @@
+{
+  "source": "https://vincevatter.com/misc/ufcalendar/dates.js",
+  "academic_year": "2026-2027",
+  "official_pages": [
+    "https://catalog.ufl.edu/UGRD/dates-deadlines/2026-2027/",
+    "https://catalog.ufl.edu/UGRD/dates-deadlines/2027-2028/"
+  ],
+  "checked_by_source": "2026-09-25",
+  "fetched_at": "2026-12-14T08:13:19.330111+00:00",
+  "files": {
+    "dates.csv": 60
+  },
+  "network_requests": 2
+}

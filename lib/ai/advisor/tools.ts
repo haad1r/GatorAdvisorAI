@@ -3,12 +3,13 @@ import { z } from "zod"
 import { extraTool, type ExtraToolCall } from "./extra-tools"
 import { toDisplayCode } from "@/lib/engines"
 import { studentRecord } from "@/lib/server/academic"
-import { toDegreeAudit, toTrackingView } from "@/lib/server/audit-view"
+import { termName, toDegreeAudit, toTrackingView } from "@/lib/server/audit-view"
 import { courseEligibility } from "@/lib/server/eligibility"
 import { getEngine } from "@/lib/server/engine"
 import { buildPlan, planResponse } from "@/lib/server/plan"
 import type { SourceReference } from "@/lib/api/types"
-import { auditFacts, redactAcademic, eligibilityFacts, planFacts, trackingFacts, type Draft } from "./facts"
+import { keyDates, OFFICIAL_DATES_URL, termDatesFetchedAt } from "@/lib/server/term-dates"
+import { auditFacts, calendarFacts, redactAcademic, eligibilityFacts, planFacts, trackingFacts, type Draft } from "./facts"
 
 /*
  * The allow-list. Every tool is read-only and runs for the signed-in student:
@@ -22,7 +23,7 @@ const Course = z.strictObject({ courseCode: z.string().trim().regex(/^[A-Za-z]{3
 
 export type ToolCall =
   | ExtraToolCall
-  | { name: "get_degree_audit" | "get_critical_tracking" | "get_plan" }
+  | { name: "get_degree_audit" | "get_critical_tracking" | "get_plan" | "get_key_dates" }
   | { name: "check_course_eligibility"; courseCode: string }
 
 export const MAX_TOOL_CALLS = 4
@@ -35,6 +36,12 @@ export const TOOL_DECLARATIONS = [
   { type: "function" as const, name: "get_degree_audit", description: "The signed-in student's degree audit: requirements met, in progress, not met or unknown, and credits.", parameters: NO_ARGS },
   { type: "function" as const, name: "get_critical_tracking", description: "The student's Critical Tracking milestones and next deadline.", parameters: NO_ARGS },
   { type: "function" as const, name: "get_plan", description: "The student's semester-by-semester draft plan. Read only: it changes nothing.", parameters: NO_ARGS },
+  {
+    type: "function" as const,
+    name: "get_key_dates",
+    description: "UF's official academic calendar for this term and the next: when classes start and end, drop/add, the withdrawal deadline, finals, breaks, holidays, commencement.",
+    parameters: NO_ARGS,
+  },
   {
     type: "function" as const,
     name: "check_course_eligibility",
@@ -57,7 +64,7 @@ export function allowedCalls(calls: { name: string; args: unknown }[]): ToolCall
       if (!parsed.success) continue
       const courseCode = parsed.data.courseCode.replace(" ", "").toUpperCase()
       out.set(`${name}:${courseCode}`, { name, courseCode })
-    } else if ((name === "get_degree_audit" || name === "get_critical_tracking" || name === "get_plan") && None.safeParse(args).success) {
+    } else if ((name === "get_degree_audit" || name === "get_critical_tracking" || name === "get_plan" || name === "get_key_dates") && None.safeParse(args).success) {
       out.set(name, { name })
     }
   }
@@ -81,6 +88,8 @@ export function routeQuestion(question: string): ToolCall[] {
   add(/\b(recommend\w*|suggest\w*)\b/i, "get_recommendations")
   add(/\b(schedules?|timetable)\b/i, "get_schedules")
   add(/\b(plan|next (semester|term|fall|spring)|take next)\b/i, "get_plan")
+  add(/\b(drop\/?add|drop deadline|withdraw\w*|final exams?|finals week|spring break|thanksgiving|holidays?|commencement|academic calendar|key dates|last day)\b/i, "get_key_dates")
+  add(/\bwhen\b.*\b(semester|term|fall|spring|summer|classes)\b.*\b(start|begin|end|over)s?\b/i, "get_key_dates")
   add(/\b(audit|requirements?|credits?|left|remaining|degree|gen ?ed|major|progress|graduat\w*)\b/i, "get_degree_audit")
   return allowedCalls(calls)
 }
@@ -112,6 +121,11 @@ export async function runTools(userId: string, calls: ToolCall[]): Promise<{ fac
         const result = await extraTool(userId, call)
         facts.push(...result.facts.map((fact) => ({ ...fact, text: redactAcademic(fact.text) })))
         if (result.recordVersion !== null) recordVersion = result.recordVersion
+        continue
+      }
+      if (call.name === "get_key_dates") {
+        const { today, current, dates } = keyDates(new Date())
+        facts.push(...calendarFacts({ today, current: termName(current), dates }, { label: "UF dates and deadlines", url: OFFICIAL_DATES_URL, fetchedAt: termDatesFetchedAt() }))
         continue
       }
       if (call.name === "check_course_eligibility") {

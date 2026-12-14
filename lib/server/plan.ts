@@ -9,7 +9,7 @@ import { parseTermName, toPlanView } from "@/lib/server/plan-view"
 import { listDetails } from "@/lib/server/class-details"
 import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
-import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
+import { createBalancer, firstPlanTerm, following, type Shape } from "@/lib/server/plan-balance"
 import { createCache } from "@/lib/server/rate-limit"
 import { termName } from "@/lib/server/audit-view"
 import { allTermsBetween, codeOfTerm } from "@/lib/terms"
@@ -567,8 +567,9 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   const from = before.get(courseCode)
   if (!from) return { response: fail("VALIDATION_ERROR", `${courseCode} isn't in your plan.`) }
   const planned = now.view.terms.map((t) => t.term)
-  // Every summer within the plan too, even one it doesn't use: moving a class there adds that summer.
-  const terms = planned.length ? allTermsBetween(planned[0], planned[planned.length - 1]).filter((t) => planned.includes(t) || t.startsWith("Summer")) : planned
+  // Every summer from the first plannable term on, even one the plan doesn't use: moving a class there adds that summer.
+  const first = termName(firstPlanTerm(record.currentTerm))
+  const terms = planned.length ? allTermsBetween(first, planned[planned.length - 1]).filter((t) => planned.includes(t) || t.startsWith("Summer")) : planned
   const id = courseCode.toLowerCase()
   const draft = draftOf(now.plan)
   const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
@@ -728,6 +729,7 @@ type Loaded = {
   saved: { row: SavedRow; courses: CourseRow[]; request: PlanRequest } | null
   defaults: PlanRequest
   termOptions: string[]
+  firstTerm: string
 }
 
 /** The student's record and one saved plan's choices, read back as a request. Builds nothing. */
@@ -747,7 +749,8 @@ async function loadSaved(userId: string, planId?: string, known?: Student): Prom
     removed: [],
   }
   const termOptions = regularTerms(termName(nextRegularTerm(student.record.currentTerm)), 16)
-  if (!read.saved) return { student, rows: read.rows, saved: null, defaults, termOptions }
+  const firstTerm = termName(firstPlanTerm(student.record.currentTerm))
+  if (!read.saved) return { student, rows: read.rows, saved: null, defaults, termOptions, firstTerm }
 
   const { row, courses } = read.saved
   // Locks for terms that have passed since saving no longer apply.
@@ -771,7 +774,7 @@ async function loadSaved(userId: string, planId?: string, known?: Student): Prom
     // Everything else stays where it was saved until the student changes a setting or asks to fix the plan.
     hold: courses.filter((c) => !c.locked && termIndex(c.term) > now).map((c) => ({ courseCode: c.course_code, term: c.term })),
   }
-  return { student, rows: read.rows, saved: { row, courses, request }, defaults, termOptions }
+  return { student, rows: read.rows, saved: { row, courses, request }, defaults, termOptions, firstTerm }
 }
 
 /**
@@ -810,8 +813,8 @@ export async function planResponse(
 ): Promise<{ data: PlanResponse } | { response: Response }> {
   const loaded = await loadSaved(userId, planId, fresh?.student)
   if ("response" in loaded) return loaded
-  const { student, saved, defaults, termOptions } = loaded
-  if (!saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions } }
+  const { student, saved, defaults, termOptions, firstTerm } = loaded
+  if (!saved) return { data: { plans: [], saved: null, plan: null, defaults, termOptions, firstTerm } }
 
   const { row, courses, request } = saved
   const reuse = fresh && sameChoices(fresh.request, request, fresh.built.view.status === "feasible")
@@ -840,6 +843,7 @@ export async function planResponse(
       plan: built.view,
       defaults,
       termOptions,
+      firstTerm,
     },
   }
 }

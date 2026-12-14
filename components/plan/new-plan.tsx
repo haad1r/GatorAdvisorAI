@@ -77,7 +77,7 @@ function Form({ setup }: { setup: Setup }) {
   const router = useRouter()
   const { base, programs: catalog, major } = setup
   const byId = React.useMemo(() => new Map(catalog.map((p) => [p.id, p])), [catalog])
-  const start = base.termOptions[0]
+  const start = base.firstTerm
 
   const [chosen, setChosen] = React.useState<string[]>(major ? [major] : [])
   const [load, setLoad] = React.useState(base.defaults.creditCap)

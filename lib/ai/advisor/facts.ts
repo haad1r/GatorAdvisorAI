@@ -110,3 +110,26 @@ export function planFacts(plan: PlanView, saved: boolean): Draft[] {
     { status: "info", text: `The plan does not cover: ${plan.notIncluded.join(" ")}` },
   ])
 }
+
+const longDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" })
+const spoken = (iso: string) => longDay.format(new Date(`${iso}T12:00:00Z`))
+
+type Dated = { term: string; session: string; label: string; starts: string; ends: string | null }
+
+/** UF's official dates for this term and the next, one fact each, upcoming ones marked. */
+export function calendarFacts(
+  { today, current, dates }: { today: string; current: string; dates: Dated[] },
+  source: SourceReference
+): Draft[] {
+  if (!dates.length) return [{ status: "unknown", text: "Unknown: UF's dates for this term aren't on file. Check the UF catalog's dates and deadlines page." }]
+  const sources = [source]
+  return cap([
+    { status: "info", text: `The current term is ${current}, by UF's academic calendar.`, sources },
+    ...dates.map((d): Draft => {
+      const when = d.ends ? `${spoken(d.starts)} to ${spoken(d.ends)}` : spoken(d.starts)
+      const prefix = /^(Fall|Spring|Summer)(?: [ABC](?:\/[ABC])*)?: /.exec(d.label)
+      const what = prefix ? `${d.term}${d.session ? ` ${d.session}` : ""}: ${d.label.slice(prefix[0].length)}` : `${d.label} (${d.term})`
+      return { status: (d.ends ?? d.starts) >= today ? "upcoming" : "info", text: `${what}, ${when}.`, sources }
+    }),
+  ])
+}

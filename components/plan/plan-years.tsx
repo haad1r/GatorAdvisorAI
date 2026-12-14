@@ -84,7 +84,8 @@ export function PlanYears({ plan, actions, editing = true, moving }: { plan: Pla
     years.get(y.key)!.slots.push(s)
   }
   const first = plan.terms.find((t) => t.credits > 0)?.term
-  const upcoming = plan.terms[0]?.term
+  // A chosen summer with nothing in it yet doesn't take Upcoming from the fall after it.
+  const upcoming = (plan.terms.find((t) => t.courses.length > 0) ?? plan.terms[0])?.term
 
   return (
     <div className="flex flex-col gap-6">

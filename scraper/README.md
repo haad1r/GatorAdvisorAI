@@ -12,6 +12,7 @@ a semester's schedule) or when you change the parser.
 | Exam credit (AP, IB, AICE, CLEP, DSST, UEXCEL, CAPE, DLPT) | `examcredit` | `data/exam_credit/` |
 | Majors, minors, certificates (catalog.ufl.edu program pages) | `programs` | `data/programs/` |
 | Seven academic-regulation pages (`config.POLICY_PAGES`) | `policies` | `data/policies/` |
+| One academic year of UF dates (`config.CALENDAR_URL`) | `calendar` | `data/calendar/` |
 
 ## Setup
 
@@ -36,6 +37,7 @@ python -m scraper.run examcredit   # 3. awards (uses catalog credits)
 python -m scraper.run programs     # 4. requirements, plans, QA (needs catalog; uses soc)
 python -m scraper.run report       # 5. data/programs/review_queue.md
 python -m scraper.run policies     # any time: regulation passages the advisor quotes
+python -m scraper.run calendar     # any time: term dates (current term, advisor key dates)
 ```
 
 `catalog` validation also reads `data/soc/courses.csv` (when it exists) to
@@ -73,6 +75,7 @@ Every request goes through `scraper/fetch.py`:
 | soc | 1 day (ended terms never expire) | 1 day |
 | examcredit | 30 days | 30 days |
 | policies | 7 days | 7 days |
+| calendar | 7 days | 7 days |
 
 All of these live in `scraper/scraper/config.py`, along with `CATALOG_YEAR`
 (bump it when UF rolls the catalog over) and `SOC_FIRST_TERM`.
@@ -118,6 +121,20 @@ and the run's network request count. Course ids are lowercase with no space
     split between blocks (`part` of `parts`). The advisor quotes these, so
     after refreshing them rebuild `data/advisor/policy-vectors-v1.json`
     (see `docs/advisor/setup.md`).
+- `data/calendar/`
+  - `dates.csv`: one dated row per class session, exam week, reading day,
+    holiday or deadline: `term_code, term, session, kind, label, starts, ends`
+    (ISO dates; `ends` empty for one day). `kind` is `classes`, `exams`,
+    `reading`, `holiday`, `drop_add`, `withdraw_deadline`, `registration`,
+    `commencement`, `grades_posted` or `other`. The app takes the current term
+    from the `classes` rows and the advisor reads the rest.
+  - The source is `dates.js` from Vince Vatter's UF calendar page
+    (vincevatter.com/misc/ufcalendar), a copy of the catalog's
+    dates-and-deadlines pages, used while catalog.ufl.edu was down. Those catalog
+    pages (listed in `manifest.json`) stay the source of truth: check the
+    dates against them, and point `config.CALENDAR_URL` at the next year (or a
+    catalog parser) when 2027-2028 is needed. It holds one year; past it the
+    app falls back to the month.
 - `data/programs/`
   - `programs.csv`: one row per program, with `status` (`published` or
     `needs_review`), `confidence`, and the page `fingerprint`.

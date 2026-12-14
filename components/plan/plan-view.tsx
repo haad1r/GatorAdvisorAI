@@ -25,7 +25,7 @@ import type { ApiError, PlanCourse, PlanHistoryTerm, PlanMoveChoices, PlanReques
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
-import { dropCard, holdOf, moveAll, withSummer } from "@/lib/plan-optimistic"
+import { dropCard, holdOf, moveAll, withSummer, withoutSummer } from "@/lib/plan-optimistic"
 import { fixRequest } from "@/lib/plan-fix"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
@@ -194,7 +194,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   /** Pin these classes where they go, keep the rest in place, and show it at once. */
   function place(locks: Lock[], message: string, course: PlanCourse, from: string) {
     const before = request
-    const next = locks.reduce((r, l) => withSummer(withLock(r, l.courseCode, l.term), l.term), request)
+    const placed = locks.reduce((r, l) => withSummer(withLock(r, l.courseCode, l.term), l.term), request)
+    const next = plan ? withoutSummer(placed, moveAll(plan, locks), from) : placed
     keep(next, locks.map((l) => l.courseCode), message)
     preview((p) => moveAll(p, locks))
     setMoving(null)
@@ -284,7 +285,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       const added = course.locked && course.requirement === "Your pick"
       const removed = added ? (request.removed ?? []) : [...new Set([...(request.removed ?? []), code])]
       const needs = course.unlocks ? ` ${course.unlocks} later ${course.unlocks === 1 ? "course needs" : "courses need"} it first.` : ""
-      keep({ ...request, locks, prefer, removed }, [code], `${formatCourseCode(code)} removed.${needs}`)
+      const next = plan ? withoutSummer({ ...request, locks, prefer, removed }, dropCard(plan, code), term) : { ...request, locks, prefer, removed }
+      keep(next, [code], `${formatCourseCode(code)} removed.${needs}`)
       preview((p) => dropCard(p, code))
       if (!added) setJustRemoved({ code, unlocks: course.unlocks, registeredIn: course.registered ? term : null })
     },
@@ -386,7 +388,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
           {view === "schedule" ? (
             <>
-              {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={replan} />}
+              {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} firstTerm={initial.firstTerm} onChange={replan} />}
               {moving && (
                 <div className="sticky top-[4.5rem] z-30 -mb-4 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-md lg:top-2">
                   <p className="flex-1">

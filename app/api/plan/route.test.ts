@@ -78,6 +78,7 @@ describe("plan routes", () => {
     expect(body).toMatchObject({ saved: null, plan: null, defaults: request })
     expect(body.termOptions[0]).toBe("Spring 2027")
     expect(body.termOptions).toContain("Spring 2030")
+    expect(body.firstTerm).toBe("Spring 2027")
   })
 
   it("builds a plan from the record, with what it leaves out", async () => {
