@@ -4,6 +4,26 @@
     "qmb3250": {
       "reason": "Checked 2026-11-30 against https://catalog.ufl.edu/UGRD/courses/information_systems/ (cached): 'STA 2023 . Open only to students who need this course for their major or who have permission from the WCBA.' The parser read 'Open only to students who need this course for their' as a major's name, which no program has, so every student got unknown (issue #20 open question). Rewritten with the majors whose requirement rows include QMB 3250 in data/programs/requirements.csv (major section; Geomatics lists it only as an approved elective, which is not 'need'): Accounting BSAC, Business Administration BABA and BSBA (UF Online), Finance, Information Systems, Management and Marketing BSBA. Any other student still needs WCBA permission, which stays unknown.",
       "prereq": "STA 2023 and (ACT_BSAC or BAG_BABA or BAG_BSBA or FIN_BSBA or IST_BSBA or MGT_BSBA or MKG_BSBA or permission from the WCBA)."
+    },
+    "mas3114": {
+      "reason": "Checked 2026-12-14 against data/catalog/requisites.csv (catalog.ufl.edu was down): UF's text 'experience with a scientific programming language', which the parser can't read, so every student got unknown. The team counts any coding class as that experience; rewritten with UF's programming courses (catalog titles naming programming, Python, C, Java or R).",
+      "prereq": "(MAC 2312, MAC 2512 or MAC 3473 with a minimum grade of C) and (AST 2730, COP 2271, COP 2273, COP 2274, COP 2800, COP 3275, COP 3502C, COP 3503C, COP 3504C, COP 3530, EEL 3834 or STA 3100)."
+    },
+    "mad4401": {
+      "reason": "Checked 2026-12-14 against data/catalog/requisites.csv (catalog.ufl.edu was down): UF's text 'experience with a scientific programming language', which the parser can't read, so every student got unknown. The team counts any coding class as that experience; rewritten with UF's programming courses (catalog titles naming programming, Python, C, Java or R).",
+      "prereq": "(MAS 3114 or MAS 4105 with a minimum grade of C) and (AST 2730, COP 2271, COP 2273, COP 2274, COP 2800, COP 3275, COP 3502C, COP 3503C, COP 3504C, COP 3530, EEL 3834 or STA 3100)."
+    },
+    "cop3504c": {
+      "reason": "Checked 2026-12-14 against data/catalog/requisites.csv (catalog.ufl.edu was down): UF's text 'programming experience', which the parser can't read, so every student got unknown. The team counts any coding class as that experience; rewritten with UF's programming courses (catalog titles naming programming, Python, C, Java or R).",
+      "prereq": "(MAC 2311 or MAC 3472) and (AST 2730, COP 2271, COP 2273, COP 2274, COP 2800, COP 3275, COP 3502C, COP 3503C, COP 3530, EEL 3834 or STA 3100)."
+    },
+    "eel3701c": {
+      "reason": "Checked 2026-12-14 against data/catalog/requisites.csv (catalog.ufl.edu was down): UF's text 'Knowledge of a programming language.', which the parser can't read, so every student got unknown. The team counts any coding class as that experience; rewritten with UF's programming courses (catalog titles naming programming, Python, C, Java or R).",
+      "prereq": "AST 2730, COP 2271, COP 2273, COP 2274, COP 2800, COP 3275, COP 3502C, COP 3503C, COP 3504C, COP 3530, EEL 3834 or STA 3100."
+    },
+    "cai4104": {
+      "reason": "Checked 2026-12-14 against data/catalog/requisites.csv: UF's text 'COP 3530 . Experience with Python is a plus but not required.' The parser kept the optional Python sentence as an unreadable requirement, so every student got unknown. Only COP 3530 is required.",
+      "prereq": "COP 3530."
     }
   },
   "exclude": {}

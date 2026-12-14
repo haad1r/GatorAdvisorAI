@@ -37,9 +37,9 @@
   "eligibility": [
     {"course": "COP 3530", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
     {"course": "CDA 3101", "term": {"season": "spring", "year": 2027}, "status": "eligible_pending", "taken": "none", "offering": "confirmed"},
-    {"course": "MAS 3114", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "confirmed"},
+    {"course": "MAS 3114", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "confirmed"},
     {"course": "MAS 4105", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"},
-    {"course": "COP 3504C", "term": {"season": "spring", "year": 2027}, "status": "unknown", "taken": "none", "offering": "not_scheduled"},
+    {"course": "COP 3504C", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "none", "offering": "not_scheduled"},
     {"course": "MAC 2312", "term": {"season": "spring", "year": 2027}, "status": "eligible", "taken": "passed", "offering": "confirmed"},
     {"course": "CEN 3031", "term": {"season": "spring", "year": 2027}, "status": "not_eligible", "taken": "none", "offering": "confirmed"}
   ],
