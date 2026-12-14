@@ -15,7 +15,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await expect(page.getByText("No schedules for Spring 2027 yet")).toBeVisible()
   await page.getByRole("button", { name: "New schedule" }).click()
   await expect(page.getByLabel("Schedule name")).toHaveValue("Schedule 1")
-  await expect(page.getByText("Primary: shown on your Schedule page")).toBeVisible()
+  await expect(page.getByText("Primary", { exact: true })).toBeVisible()
 
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()

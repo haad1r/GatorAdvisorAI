@@ -142,7 +142,7 @@ export function ScheduleEditor({
           {schedule.isPrimary ? (
             <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
               <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
-              Primary: shown on your Schedule page
+              Primary
             </p>
           ) : (
             <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
