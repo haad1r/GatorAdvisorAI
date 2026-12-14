@@ -160,10 +160,9 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
 
     // The real schedule engine on the saved schedule and the student's record. No times entered, so it can't pass.
     const check = page.getByRole("region", { name: "Registration check" })
-    await check.getByRole("button", { name: "Check this schedule" }).click()
-    await expect(check.getByText(/Some things couldn't be checked|Problems found/)).toBeVisible()
-    await expect(check.getByText("Overlaps can't be ruled out: some meeting times are missing.")).toBeVisible()
-    await expect(check.getByRole("row", { name: /COP 3503C/ })).toBeVisible()
+    await check.getByRole("switch", { name: "Registration check" }).click()
+    await expect(check.getByText("Meeting time missing")).toBeVisible()
+    await expect(check.getByText("COP 3503C", { exact: true })).toBeVisible()
     await shot("07-schedule-check")
   })
 
