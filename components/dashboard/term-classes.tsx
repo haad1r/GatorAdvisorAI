@@ -49,7 +49,7 @@ export function TermClasses({ bar, plan, onClose }: { bar: TermBar; plan: PlanRe
         detail: planned?.code ? c.details : undefined,
       }))
   const credits = history?.credits ?? planned?.credits ?? bar.credits ?? bar.plan?.credits ?? 0
-  const accent = bar.state === "now" ? "bg-brand-blue" : "bg-primary"
+  const accent = bar.state === "now" ? "bg-brand-blue" : bar.state === "done" ? "bg-input" : "bg-primary"
   const headingId = React.useId()
 
   return (

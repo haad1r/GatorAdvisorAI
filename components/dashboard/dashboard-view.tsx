@@ -295,13 +295,13 @@ export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBa
   )
 }
 
-/* The current term is blue, every other term with credits orange. All solid. */
+/* Done terms are grey, the current term blue, planned terms orange. All solid. */
 const BAR = {
-  done: "bg-primary",
+  done: "bg-input",
   now: "bg-brand-blue",
   planned: "bg-primary",
   empty: "bg-track",
-  unknown: "border-2 border-primary",
+  unknown: "border-2 border-input",
 }
 
 /** Names the bars on screen, so none relies on colour alone: a word, a tick or a "?" goes with each. */

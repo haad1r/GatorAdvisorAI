@@ -16,14 +16,14 @@
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, past and planned term bars, highlights |
+| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, planned term bars, highlights |
 | `--brand-orange-text` | `#C2370F` | `#FF8A63` | Orange text and links (meets 4.5:1) |
 | `--brand-blue` | `#0021A5` | `#8EA7FF` | Page titles, headings, "in progress" tint, the current term's bar |
 | `--foreground` / `--background` | `#0E1525` / `#FFFFFF` | `#ECEDF0` / `#16171B` | Body text and surfaces |
 | `--canvas` | `#F3F4F7` | `#0D0E11` | Page background behind cards |
 | `--muted-foreground` | `#596173` | `#A2A6B0` | Secondary text (6.2:1 light, 7.3:1 dark) |
 | `--border` | `#E6E9EF` | `#2A2D34` | Dividers and card outlines (decorative) |
-| `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines (3:1 on the page) |
+| `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines, finished terms' bars on the dashboard (3:1 on the page) |
 | `--attention` | `#FCF3E1` | `#2A2112` | "Couldn't check" panels and at-risk badges |
 | `--event-lab` | `#16794A` | `#4BD293` | Met tint, lab meetings |
 | `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Progress bar track and fill; the empty slot of an unplanned term |
@@ -93,7 +93,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
 
 - Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
-- One bar per term, all solid: now in blue, past and planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it, in a strip kept clear so the hover details (which sit above the whole chart) never cover a number. Hover or focus shows the details; a click or tap opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Each class has a thin rail in its bar's colour instead of a box.
+- One bar per term, all solid: done in grey (`--input`), now in blue, planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it, in a strip kept clear so the hover details (which sit above the whole chart) never cover a number. Hover or focus shows the details; a click or tap opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Each class has a thin rail in its bar's colour instead of a box.
 - Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
 
 ### Degree audit
