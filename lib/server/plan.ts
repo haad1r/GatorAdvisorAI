@@ -574,9 +574,10 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
   // A course's own notes name its term, so compare them without it: the same note in a new term isn't new.
   const plain = (message: string) => message.replace(/ in (Spring|Summer|Fall) \d{4}: /, ": ")
-  // Errors, and the credit limit; notes about rules the engine can't read yet are on the course wherever it goes.
-  const counted = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || /credit cap/.test(i.message))
-  const had = new Set(counted(draft).map((i) => plain(i.message)))
+  // Errors, and an offering that can't be confirmed there; only errors block the move.
+  // Notes about rules the engine can't read yet are on the course wherever it goes.
+  const found = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || i.code === "offering_unconfirmed" || /credit cap/.test(i.message))
+  const had = new Set(found(draft).map((i) => plain(i.message)))
   const codesIn = (term: string) => [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
   // A course and the ones taken with it in its own term move together.
   const group = (course: string, term: string) => [course, ...takenWith(engine.catalog, course, codesIn(term))]
@@ -597,19 +598,22 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
     }
     return { ...draft, terms: out }
   }
-  const issuesOf = (to: Map<string, string>, ids: string[]) =>
-    moveIssues([...new Set(counted(moved(to)).filter((i) => !had.has(plain(i.message))).map((i) => i.message))], ids)
+  const issuesOf = (to: Map<string, string>, ids: string[]) => {
+    const added = found(moved(to)).filter((i) => !had.has(plain(i.message)))
+    added.sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"))
+    return { ok: added.every((i) => i.severity !== "error"), issues: moveIssues([...new Set(added.map((i) => i.message))], ids) }
+  }
   const locksOf = (to: Map<string, string>) => [...to].map(([course, term]) => ({ courseCode: course.toUpperCase(), term }))
 
   const options = terms.map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0, issues: [], locks: [] }
     const keeps = takenWith(engine.catalog, id, codesIn(term))
     const to = new Map([...mine, ...keeps].map((c) => [c, term]))
-    const issues = issuesOf(to, [id])
+    const { ok, issues } = issuesOf(to, [id])
     return {
       term,
       current: false,
-      ok: issues.length === 0,
+      ok,
       reason: issues[0] ?? null,
       graduation: null,
       delayed: 0,
@@ -624,8 +628,7 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
     if (term === from || mine.includes(other)) return []
     const theirs = group(other, term)
     const to = new Map([...mine.map((c) => [c, term] as const), ...theirs.map((c) => [c, from] as const)])
-    const issues = issuesOf(to, [id, other])
-    return [{ courseCode: code, term, ok: issues.length === 0, issues, locks: locksOf(to) }]
+    return [{ courseCode: code, term, ...issuesOf(to, [id, other]), locks: locksOf(to) }]
   })
   return { options, swaps }
 }
