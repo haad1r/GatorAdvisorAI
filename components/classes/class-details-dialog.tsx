@@ -33,6 +33,8 @@ import { isOnline } from "@/lib/schedule"
 import { MAX_INSTRUCTOR, validateClassDetail } from "@/lib/schedules"
 import { ClassFacts, type ClassInfo } from "./class-card"
 import { MeetingFields } from "./meeting-fields"
+import { ColorPicker } from "./color-picker"
+import type { CourseColor } from "@/lib/course-colors"
 import { SectionLookup } from "./section-lookup"
 
 /* The meeting fields and their errors are named "class.meetings.0.start"; the API names them "meetings.0.start". */
@@ -50,6 +52,8 @@ type Props = {
   /** Terms already over have no sections to pick from: the teacher is typed instead. */
   published?: boolean
   grade?: GradeField
+  /** The course's colour on the schedule, picked while editing; saves on its own. */
+  color?: { value: CourseColor | null; onSaved: (colors: Record<string, CourseColor>) => void }
 }
 
 const GRADE_CHOICES = [{ value: "", label: "No grade yet" }, ...GRADES.map((g) => ({ value: g, label: g }))]
@@ -69,6 +73,7 @@ export function ClassDetailsDialog({
   save,
   published = true,
   grade,
+  color,
 }: Props & {
   /** The saved details, or null once cleared. */
   onSaved?: (detail: ClassDetail | null) => void
@@ -92,7 +97,7 @@ export function ClassDetailsDialog({
           <p className="text-sm text-muted-foreground">{term.name}</p>
         </DialogHeader>
         {editing ? (
-          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} />
+          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} color={color} />
         ) : (
           <>
             <div className="flex flex-col gap-3 text-sm">
@@ -132,6 +137,7 @@ function ClassForm({
   onSaved,
   save,
   published = true,
+  color,
 }: Props & { onSaved?: (detail: ClassDetail | null) => void; save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>> }) {
   const api = useApi()
   const [classNumber, setClassNumber] = React.useState(detail?.classNumber ?? null)
@@ -183,6 +189,7 @@ function ClassForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-6">
+      {color && <ColorPicker courseCode={courseCode} value={color.value} onSaved={color.onSaved} />}
       {!save && !published && (
         <section className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">

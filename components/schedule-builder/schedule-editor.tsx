@@ -21,6 +21,7 @@ import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
 import { KIND_LABEL, WEEK, checkMarks, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
+import { withColors, type CourseColor } from "@/lib/course-colors"
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
 import type { PlannedCourse } from "./schedule-builder"
@@ -43,6 +44,8 @@ export function ScheduleEditor({
   onDelete,
   onMakePrimary,
   onReload,
+  colors,
+  onColors,
 }: {
   schedule: SavedSchedule
   term: ScheduleTerm
@@ -51,6 +54,9 @@ export function ScheduleEditor({
   /** What's been entered about this term's classes. */
   details: ClassDetail[]
   onDetails: () => void
+  /** Course colours by course code; a pick saves at once, apart from the schedule. */
+  colors: Record<string, CourseColor>
+  onColors: (colors: Record<string, CourseColor>) => void
   /** Another action (create, delete, primary) is running. */
   busy: boolean
   onSaved: (s: SavedSchedule) => void
@@ -125,7 +131,7 @@ export function ScheduleEditor({
     for (const [f, l] of [["label", "label"], ["day", "day"], ["start", "start"], ["end", "end"]]) labels[`blocks.${i}.${f}`] = `Blocked time ${i + 1} ${l}`
   })
 
-  const meetings = weeklyMeetings(draft)
+  const meetings = withColors(weeklyMeetings(draft), colors)
   /* Only while the check is of what's on screen: an edit or a newer save clears the marks. */
   const marks = checkMarks(meetings, check?.version === schedule.version && !dirty ? check : null, draft.blocks)
   const peeked = draft.sections.find((s) => s.classNumber === peek)
@@ -241,6 +247,8 @@ export function ScheduleEditor({
                   openedAt={opened?.classNumber === s.classNumber ? opened.at : 0}
                   onChange={(m) => setSection(i, m)}
                   onRemove={() => remove(i)}
+                  color={colors[s.courseCode] ?? null}
+                  onColors={onColors}
                 />
               </li>
             ))}

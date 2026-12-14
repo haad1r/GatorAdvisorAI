@@ -79,6 +79,7 @@ export function ClassPeek({
             }
       }
       onClose={onClose}
+      color={{ value: meeting.color ?? null, onSaved }}
       onSaved={
         section
           ? undefined

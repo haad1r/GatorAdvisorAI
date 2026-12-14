@@ -1,8 +1,9 @@
 import { cn } from "cn"
 import type { MeetingKind, ScheduleMeeting } from "@/lib/api/types"
+import { COLOR_BLOCK } from "@/lib/course-colors"
 import { type Severity, KIND_LABEL, dayName, formatTimeRange, isOffGrid, meetingLabel } from "@/lib/schedule"
 
-/* Kind is always shown as text; color only reinforces it. */
+/* Kind is always shown as text; color only reinforces it. A picked course colour replaces it, except on exams. */
 const KIND_STYLE: Record<MeetingKind, string> = {
   lecture: "bg-brand-blue/10",
   discussion: "bg-brand-blue/5",
@@ -41,7 +42,7 @@ export function CalendarEvent({
         compact ? "py-1" : "py-3",
         /* Size containment needs a set height, so only fixed-height grid blocks get it. */
         fixedHeight ? "[container-type:size]" : "@container",
-        KIND_STYLE[meeting.kind],
+        meeting.color && meeting.kind !== "exam" ? COLOR_BLOCK[meeting.color] : KIND_STYLE[meeting.kind],
         flag === "error" && "ring-2 ring-destructive ring-inset",
         flag === "unknown" && "ring-2 ring-brand-orange ring-inset",
         className

@@ -1,4 +1,5 @@
 import type {
+  CourseColorSave,
   ClassDetail,
   ClassDetailSave,
   GradeSave,
@@ -40,6 +41,7 @@ import { validatePlanRequest } from "@/lib/plan"
 import { getCourse, searchCourses, teacherSuggestions } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, mockTermSchedule, seedSchedules } from "./schedules"
 import { classesFromSchedule, clearClass, listClasses, saveClass, type ClassStore } from "./class-details"
+import { withColors, type CourseColor } from "@/lib/course-colors"
 
 type MockPlan = { id: string; name: string; primary: boolean; version: number; request: PlanRequest }
 
@@ -57,6 +59,8 @@ type Store = {
   classes: ClassStore
   /** Grades picked for this term's classes, keyed "Fall 2026|PHY2048". */
   grades: Map<string, string | null>
+  /** Course colours by course code. */
+  colors: Record<string, CourseColor>
 }
 
 let store: Store = freshStore()
@@ -73,6 +77,7 @@ function freshStore(): Store {
     schedules: null,
     classes: new Map<string, ClassDetail>(),
     grades: new Map<string, string | null>(),
+    colors: {} as Record<string, CourseColor>,
   })
 }
 
@@ -154,7 +159,17 @@ function savePlanMock(id: string | undefined, version: number, request: PlanRequ
 export const routes: Record<string, Handler> = {
   "GET /api/meta/freshness": () => ok(freshnessFixture),
 
-  "GET /api/schedule": async (_body, query) => mockTermSchedule(await schedules(), query.get("term")),
+  "GET /api/schedule": async (_body, query) => {
+    const r = mockTermSchedule(await schedules(), query.get("term"))
+    return r.ok ? { ok: true, data: { ...r.data, meetings: withColors(r.data.meetings, store.colors) } } : r
+  },
+  "GET /api/course-colors": () => ok({ colors: store.colors }),
+  "PUT /api/course-colors": (body) => {
+    const { courseCode, color } = body as CourseColorSave
+    if (color) store.colors[courseCode] = color
+    else delete store.colors[courseCode]
+    return ok({ colors: store.colors })
+  },
 
   "GET /api/schedules": async (_body, query) => mockList(await schedules(), query.get("term")),
   "POST /api/schedules": async (body) => mockCreate(await schedules(), body as ScheduleCreate),
@@ -229,6 +244,7 @@ export const routes: Record<string, Handler> = {
       schedules: [],
       classes: new Map(),
       grades: new Map(),
+      colors: {},
     }
     return ok(null)
   },
