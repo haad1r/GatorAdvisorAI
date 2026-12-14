@@ -329,7 +329,7 @@ Response:
 
 ### PUT /api/coursework/grade
 
-`{ term: "Fall 2026", courseCode, grade | null }` sets the grade of one UF class in the **current** term, from the UF grade list (`GRADES`), or takes it back (null). A grade marks the row completed; null puts it back in progress. Other terms are `VALIDATION_ERROR` (their grades come from Import), a class not on the record that term is `NOT_FOUND`, and a record changed in between is `STALE_WRITE`. Returns the body as saved.
+`{ term: "Fall 2026", courseCode, grade | null }` sets the grade of one UF class in the current term or an earlier one, from the UF grade list (`GRADES`), or takes it back (null). In the current term a grade marks the row completed and null puts it back in progress; an earlier term's row stays completed and its grade counts at once. A later term is `VALIDATION_ERROR`, a class not on the record that term is `NOT_FOUND`, and a record changed in between is `STALE_WRITE`. Returns the body as saved.
 
 The engine only counts grades from finished terms, so a class graded before the rest of its term is planned as in progress, shown with its grade, and counts toward the GPA and audit once the whole term has grades (then the current term moves on).
 
@@ -778,6 +778,7 @@ What the student entered about a class they're planning, kept by term and course
 - `GET /api/class-details?term=` returns `{ details }`.
 - `PUT /api/class-details` `{ term, courseCode, classNumber | null, meetings, instructor? }` saves one class (same meeting rules as schedules; the class number must be a section of that course in that term). The term is an open one, or any term that has started: a class taken or under way can be filled in too. `instructor` (up to 80 characters, or null) is the teacher typed for a term whose sections aren't in the schedule data, and only with no class number. Never touches a schedule.
 - Each detail has `instructor` (the typed name, or null); `instructors` lists the section's teachers, or the typed one, with ratings where they match.
+- `GET /api/class-details/teachers?term=2258&courseCode=MAC2311` returns `{ term, courseCode, inTerm, otherTerms }`: the teachers UF listed for that course in that term, then up to 12 from other terms (newest first, no repeats), each `{ name, rating }`. The typed Teacher field suggests them, so a picked name matches its rating.
 - `DELETE /api/class-details?term=&courseCode=` clears it and returns the term's remaining details.
 - Saving a schedule (`PUT /api/schedules/:id`) writes its sections' class numbers and meetings back, so the most recent edit wins.
 

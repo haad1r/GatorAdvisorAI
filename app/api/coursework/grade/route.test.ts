@@ -66,8 +66,13 @@ describe("PUT /api/coursework/grade", () => {
     expect(saved()!.p_attempts[0]).toMatchObject({ course_code: "PHY2048", status: "in_progress", grade: null })
   })
 
-  it("refuses other terms, grades that aren't UF's, and classes not on the record, saving nothing", async () => {
-    expect((await put({ term: "Fall 2025", courseCode: "MAC2311", grade: "A" })).status).toBe(400)
+  it("changes an earlier term's grade, keeping the class finished", async () => {
+    expect((await put({ term: "Fall 2025", courseCode: "MAC2311", grade: "A-" })).status).toBe(200)
+    expect(saved()!.p_attempts[0]).toMatchObject({ course_code: "MAC2311", status: "completed", grade: "A-" })
+  })
+
+  it("refuses later terms, grades that aren't UF's, and classes not on the record, saving nothing", async () => {
+    expect((await put({ term: "Spring 2027", courseCode: "PHY2048", grade: "A" })).status).toBe(400)
     expect((await put({ term: "Fall 2026", courseCode: "PHY2048", grade: "CR" })).status).toBe(400)
     expect((await put({ term: "fall 2026", courseCode: "PHY2048", grade: "A" })).status).toBe(400)
     expect((await put({ term: "Fall 2026", courseCode: "COP3530", grade: "A" })).status).toBe(404)

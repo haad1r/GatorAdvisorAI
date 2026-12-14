@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { PencilIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -39,7 +38,7 @@ import { SectionPicker } from "./section-picker"
 /* The meeting fields and their errors are named "class.meetings.0.start"; the API names them "meetings.0.start". */
 const prefixed = (errors: FieldErrors): FieldErrors => Object.fromEntries(Object.entries(errors).map(([k, v]) => [`class.${k}`, v]))
 
-/** A class taken or under way: its grade, and whether it can be picked here (this term's classes only). */
+/** A class taken or under way: its grade, and how to change it (none for transfer credit). */
 export type GradeField = { value: string | null; save?: (grade: string | null) => Promise<ApiResult<unknown>> }
 
 type Props = {
@@ -78,8 +77,9 @@ export function ClassDetailsDialog({
   /** Save the times somewhere else (a schedule); the class itself can't change then. */
   save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>>
 }) {
-  const empty = (!detail || (!detail.classNumber && detail.meetings.length === 0 && detail.instructors.length === 0)) && !grade?.value
-  const [editing, setEditing] = React.useState(empty && !onEdit)
+  const empty = !detail || (!detail.classNumber && detail.meetings.length === 0 && detail.instructors.length === 0)
+  // A class with a grade row opens on it, so the grade is one click away.
+  const [editing, setEditing] = React.useState(empty && !onEdit && !grade)
   const code = formatCourseCode(courseCode)
 
   return (
@@ -92,7 +92,7 @@ export function ClassDetailsDialog({
           <p className="text-sm text-muted-foreground">{term.name}</p>
         </DialogHeader>
         {editing ? (
-          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} grade={grade} />
+          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} />
         ) : (
           <>
             <div className="flex flex-col gap-3 text-sm">
@@ -104,12 +104,7 @@ export function ClassDetailsDialog({
                 </p>
               )}
               <ClassFacts detail={detail} timesOnly />
-              {grade && (
-                <p className={cn("flex items-baseline justify-between gap-3", detail && (detail.instructors.length > 0 || detail.classNumber || detail.meetings.length > 0) && "border-t border-border pt-3")}>
-                  <span className="text-muted-foreground">Grade</span>
-                  <span className={grade.value ? "text-base font-semibold tabular-nums" : "text-muted-foreground"}>{grade.value ?? "No grade yet"}</span>
-                </p>
-              )}
+              {grade && <GradeRow grade={grade} divided={!empty} />}
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" className="h-10" onClick={onClose}>
@@ -137,12 +132,10 @@ function ClassForm({
   onSaved,
   save,
   published = true,
-  grade,
 }: Props & { onSaved?: (detail: ClassDetail | null) => void; save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>> }) {
   const api = useApi()
   const [classNumber, setClassNumber] = React.useState(detail?.classNumber ?? null)
   const [teacher, setTeacher] = React.useState(detail?.instructor ?? "")
-  const [picked, setPicked] = React.useState(grade?.value ?? "")
   const [delivery, setDelivery] = React.useState<Delivery | null>(detail?.delivery ?? null)
   const [meetings, setMeetings] = React.useState<MeetingEntry[]>(detail?.meetings ?? [])
   const [form, setForm] = React.useState<FormState>(initialFormState)
@@ -163,7 +156,7 @@ function ClassForm({
       setPending(false)
       return result.ok ? onClose() : setError(result.error)
     }
-    // Only the grade changed on a class with nothing else entered: no class details to keep.
+    // Nothing entered on a class with no details yet: nothing to keep.
     const nothing = !detail && !classNumber && meetings.length === 0 && !teacher.trim()
     let saved: ClassDetail | null = null
     if (!nothing) {
@@ -174,13 +167,6 @@ function ClassForm({
         return setError(result.error)
       }
       saved = result.data
-    }
-    if (grade?.save && (picked || null) !== grade.value) {
-      const graded = await grade.save(picked || null)
-      if (!graded.ok) {
-        setPending(false)
-        return setError(graded.error)
-      }
     }
     setPending(false)
     onSaved?.(saved)
@@ -236,33 +222,6 @@ function ClassForm({
         </h3>
         <MeetingFields idPrefix="class" code={code} termCode={term.code} meetings={meetings} form={form} online={isOnline(delivery)} onChange={setMeetings} />
       </section>
-      {grade &&
-        (grade.save ? (
-          <section aria-labelledby="class-grade" className="flex flex-col gap-3">
-            <h3 id="class-grade" className="text-base font-semibold">
-              Grade
-            </h3>
-            <div className="flex flex-col gap-1.5">
-              <Select id="class-grade-pick" aria-label="Grade" aria-describedby="class-grade-note" className="sm:max-w-48" value={picked} onValueChange={setPicked} options={GRADE_CHOICES} />
-              <p id="class-grade-note" className="text-xs text-muted-foreground">
-                Counts toward your GPA once the rest of this term has grades.
-              </p>
-            </div>
-          </section>
-        ) : (
-          <section aria-labelledby="class-grade" className="flex flex-col gap-1.5">
-            <h3 id="class-grade" className="text-base font-semibold">
-              Grade
-            </h3>
-            <p className="text-sm">
-              {grade.value ?? "No grade yet"}
-              <span className="text-muted-foreground">, from your record. </span>
-              <Link href="/import" className="font-medium text-brand-blue underline-offset-4 hover:underline">
-                Change it on Import
-              </Link>
-            </p>
-          </section>
-        ))}
       {error && <ErrorPanel {...toErrorPanel(error)} />}
       {form.status === "error" && <p role="alert" className="text-sm text-destructive">Fix the highlighted fields.</p>}
       <div className="sticky -bottom-4 -mx-4 flex flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">
@@ -279,6 +238,52 @@ function ClassForm({
         </Button>
       </div>
     </form>
+  )
+}
+
+/** The grade alone; picking another saves it at once. */
+function GradeRow({ grade, divided }: { grade: GradeField; divided: boolean }) {
+  const [value, setValue] = React.useState(grade.value ?? "")
+  const [pending, setPending] = React.useState(false)
+  const [error, setError] = React.useState<ApiError | null>(null)
+  const save = grade.save
+
+  async function pick(next: string) {
+    if (!save || next === value) return
+    const before = value
+    setValue(next)
+    setPending(true)
+    setError(null)
+    const result = await save(next || null)
+    setPending(false)
+    if (!result.ok) {
+      setValue(before)
+      setError(result.error)
+    }
+  }
+
+  return (
+    <div className={cn("flex flex-col gap-2", divided && "border-t border-border pt-3")}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-muted-foreground">Grade</span>
+        {save ? (
+          <Select
+            aria-label="Grade"
+            className={cn(
+              "-mr-2 h-9 w-auto gap-1.5 border-transparent px-2 hover:bg-muted dark:bg-transparent dark:hover:bg-track",
+              value ? "text-base font-semibold tabular-nums md:text-base" : "text-muted-foreground"
+            )}
+            value={value}
+            disabled={pending}
+            onValueChange={pick}
+            options={GRADE_CHOICES}
+          />
+        ) : (
+          <span className={value ? "text-base font-semibold tabular-nums" : "text-muted-foreground"}>{value || "No grade yet"}</span>
+        )}
+      </div>
+      {error && <ErrorPanel {...toErrorPanel(error)} />}
+    </div>
   )
 }
 

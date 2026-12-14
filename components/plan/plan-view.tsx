@@ -98,6 +98,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [announce, setAnnounce] = React.useState("")
   const [dialog, setDialog] = React.useState<Dialog>(null)
   const graded = React.useRef(false)
+  const grading = React.useRef<Promise<unknown> | null>(null)
   // Mounted only after the plan loads in the browser, so the address bar can be read here.
   // Settings and the longer summary only show while editing; the choice is kept on this device.
   const [editing, setEditingState] = React.useState(() => window.localStorage.getItem(EDITING_KEY) === "true")
@@ -508,17 +509,28 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           published={dialog.term.published}
           grade={{
             value: dialog.course.grade,
-            // Only this term's UF classes: earlier grades come from the transcript, on Import.
-            save:
-              dialog.term.status === "now" && !dialog.course.transfer
-                ? async (grade) => {
-                    const result = await api.saveCurrentGrade({ term: dialog.term.term, courseCode: dialog.course.courseCode, grade })
+            // Transfer credit has no UF grade to change.
+            save: !dialog.course.transfer
+              ? (grade) => {
+                  const run = api.saveGrade({ term: dialog.term.term, courseCode: dialog.course.courseCode, grade }).then((result) => {
                     if (result.ok) graded.current = true
                     return result
-                  }
-                : undefined,
+                  })
+                  grading.current = run
+                  return run
+                }
+              : undefined,
           }}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setDialog(null)
+            // A new grade changes the record, so the plan comes back from the server with it, once any save in flight is done.
+            void (grading.current ?? Promise.resolve()).then(() => {
+              grading.current = null
+              if (!graded.current) return
+              graded.current = false
+              tabAction(() => api.getPlan(planId.current), `${formatCourseCode(dialog.course.courseCode)} grade saved.`)
+            })
+          }}
           onSaved={(detail) => {
             const { course, term } = dialog
             setDialog(null)

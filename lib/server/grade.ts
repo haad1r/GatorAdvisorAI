@@ -4,25 +4,28 @@ import { termName } from "@/lib/server/audit-view"
 import { readCoursework, toCoursework, writeCoursework } from "@/lib/server/coursework"
 import { fail, ok } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
-import type { CurrentGradeSave } from "@/lib/api/types"
+import { codeOfTerm } from "@/lib/terms"
+import type { GradeSave } from "@/lib/api/types"
 
 /**
- * Sets the grade of one UF class in the current term, or takes it back. A grade
- * completes the row; until the rest of the term has grades it is planned as in
- * progress (the engine only counts finished terms), then it counts like any other.
+ * Sets the grade of one UF class, or takes it back. An earlier term's grade
+ * counts at once. In the current term a grade completes the row; until the rest
+ * of the term has grades it is planned as in progress (the engine only counts
+ * finished terms), then it counts like any other.
  */
-export async function saveCurrentGrade(userId: string, save: CurrentGradeSave, now = new Date()): Promise<Response> {
+export async function saveGrade(userId: string, save: GradeSave, now = new Date()): Promise<Response> {
   const read = await readCoursework(userId)
   if ("error" in read) return dbError(read.error, "We couldn't load your courses. Try again.")
   const coursework = toCoursework(read.snapshot)
   const dated = coursework.rows.map((r) => ({ status: r.status, grade: r.grade ?? undefined, source: r.source, ...(r.term && { term: parseTerm(r.term) }) }))
-  if (save.term !== termName(currentTermFor(dated, now)))
-    return fail("VALIDATION_ERROR", "Grades for other terms are added on the Import page.", { grade: ["Add it on the Import page."] })
+  const current = termName(currentTermFor(dated, now))
+  if (codeOfTerm(save.term) > codeOfTerm(current)) return fail("VALIDATION_ERROR", "That term hasn't started.", { grade: ["That term hasn't started."] })
 
   const row = coursework.rows.find((r) => r.source === "uf" && r.courseCode === save.courseCode && r.term === save.term)
   if (!row) return fail("NOT_FOUND", "That class isn't on your record for this term.")
   row.grade = save.grade
-  row.status = save.grade ? "completed" : "in_progress"
+  if (save.term === current) row.status = save.grade ? "completed" : "in_progress"
+  else if (save.grade) row.status = "completed"
 
   const { error } = await writeCoursework(userId, coursework)
   if (error) return dbError(error, "We couldn't save that grade. Nothing was changed.")

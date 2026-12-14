@@ -1,7 +1,7 @@
 import type {
   ClassDetail,
   ClassDetailSave,
-  CurrentGradeSave,
+  GradeSave,
   PlanView,
   AdvisorMeta,
   ApiError,
@@ -22,7 +22,7 @@ import { hasErrors, type FieldErrors } from "@/lib/forms"
 import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
 import { validateSurvey } from "@/lib/survey"
 import { profileErrors } from "@/lib/programs"
-import { currentGradeError, emptyCoursework, validateCoursework } from "@/lib/coursework"
+import { gradeError, emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
   eligibilityFixture,
@@ -166,12 +166,13 @@ export const routes: Record<string, Handler> = {
   "PUT /api/class-details": (body) => saveClass(store.classes, body as ClassDetailSave),
   "GET /api/class-details/teachers": (_body, query) => teacherSuggestions(query.get("term") ?? "", query.get("courseCode") ?? ""),
   "PUT /api/coursework/grade": (body) => {
-    const save = body as CurrentGradeSave
-    const error = currentGradeError(save)
+    const save = body as GradeSave
+    const error = gradeError(save)
     if (error) return invalid({ grade: [error] })
-    const now = mockPlan(planDefaults).history.find((t) => t.status === "now")
-    if (save.term !== now?.term) return invalid({ grade: ["Add it on the Import page."] })
-    if (!now.courses.some((c) => c.courseCode === save.courseCode)) return fail({ code: "NOT_FOUND", message: "That class isn't on your record for this term." })
+    const taken = mockPlan(planDefaults).history.find((t) => t.term === save.term)
+    if (!taken) return invalid({ grade: ["That term hasn't started."] })
+    if (!taken.courses.some((c) => c.courseCode === save.courseCode && !c.transfer))
+      return fail({ code: "NOT_FOUND", message: "That class isn't on your record for this term." })
     store.grades.set(`${save.term}|${save.courseCode}`, save.grade)
     store.coursework = { ...store.coursework, version: store.coursework.version + 1 }
     return ok(save)

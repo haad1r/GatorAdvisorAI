@@ -2,7 +2,7 @@ import type {
   ClassDetail,
   ClassDetailList,
   ClassDetailSave,
-  CurrentGradeSave,
+  GradeSave,
   TeacherSuggestions,
   AdvisorReply,
   ApiRequest,
@@ -155,7 +155,7 @@ export function createApiClient(transport: Transport) {
     /** What the student entered about planned classes, for one term or all. */
     getClassDetails: (term?: string) => call<ClassDetailList>({ method: "GET", path: `/api/class-details${toQuery({ term })}` }),
     saveClassDetail: (detail: ClassDetailSave) => call<ClassDetail>({ method: "PUT", path: "/api/class-details", body: detail }),
-    saveCurrentGrade: (save: CurrentGradeSave) => call<CurrentGradeSave>({ method: "PUT", path: "/api/coursework/grade", body: save }),
+    saveGrade: (save: GradeSave) => call<GradeSave>({ method: "PUT", path: "/api/coursework/grade", body: save }),
     getTeacherSuggestions: (term: string, courseCode: string) =>
       call<TeacherSuggestions>({ method: "GET", path: `/api/class-details/teachers${toQuery({ term, courseCode })}` }),
     clearClassDetail: (term: string, courseCode: string) =>

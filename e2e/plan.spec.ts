@@ -355,6 +355,8 @@ for (const scheme of ["light", "dark"] as const)
     expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([])
     await page.getByRole("button", { name: "Add here in Spring 2027", exact: true }).click()
     await expect(page.getByRole("dialog", { name: "Move PHI 3681 to Spring 2027?" })).toBeVisible()
+    // Checked once the dialog has faded in: mid-fade its text reads as low contrast.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)))
     expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([])
   })
 
@@ -367,7 +369,7 @@ test("a class in a later term opens what the course is and why it's there", asyn
   await expect(dialog.getByRole("link", { name: /COP 3530/ })).toBeVisible()
 })
 
-test("a finished class shows its grade, and opens to add the teacher and times", async ({ page }) => {
+test("a finished class shows its grade, which changes with one pick, and opens to add the teacher and times", async ({ page }) => {
   await open(page, "Fall 2025")
   const fall = term(page, "Fall 2025")
   const row = fall.getByRole("listitem").filter({ hasText: "MAC 2311" })
@@ -376,11 +378,17 @@ test("a finished class shows its grade, and opens to add the teacher and times",
 
   await row.getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()
   const dialog = page.getByRole("dialog", { name: /MAC 2311/ })
-  await expect(dialog.getByText("B+", { exact: true })).toBeVisible()
+  const grade = dialog.getByRole("combobox", { name: "Grade" })
+  await expect(grade).toHaveText("B+")
+  await choose(grade, "A-")
+  await expect(grade).toHaveText("A-")
+  await page.keyboard.press("Escape")
+  await expect(row.getByText("A-", { exact: true })).toBeVisible()
+
+  await row.getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()
   await dialog.getByRole("button", { name: "Edit" }).click()
   // Fall 2025 is over, so the teacher is typed (any name works).
   await dialog.getByRole("combobox", { name: "Teacher" }).fill("Kevin Knudson")
-  await expect(dialog.getByRole("link", { name: "Change it on Import" })).toBeVisible()
   await dialog.getByRole("button", { name: "Save" }).click()
   await expect(dialog).toBeHidden()
   await expect(row.getByText("Knudson", { exact: true })).toBeVisible()
@@ -412,15 +420,14 @@ test("a grade picked for this term's class shows beside In progress, and can be 
   await row.getByRole("button", { name: "PHY 2048 teacher, times and grade" }).click()
   const dialog = page.getByRole("dialog", { name: /PHY 2048 Physics/ })
   await choose(dialog.getByRole("combobox", { name: "Grade" }), "B+")
-  await dialog.getByRole("button", { name: "Save" }).click()
+  await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await expect(row.getByText("In progress")).toBeVisible()
   await expect(row.getByText("B+", { exact: true })).toBeVisible()
 
   await row.getByRole("button", { name: "PHY 2048 teacher, times and grade" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click()
-  await choose(page.getByRole("dialog").getByRole("combobox", { name: "Grade" }), "No grade yet")
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click()
+  await choose(dialog.getByRole("combobox", { name: "Grade" }), "No grade yet")
+  await page.keyboard.press("Escape")
   await expect(row.getByText("B+", { exact: true })).toHaveCount(0)
 })
 

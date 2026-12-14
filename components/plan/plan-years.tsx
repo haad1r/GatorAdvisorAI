@@ -113,9 +113,16 @@ export function PlanYears({ plan, actions, editing = true, moving }: { plan: Pla
   )
 }
 
+/** Past terms opened or closed on a phone, kept while the page is open so a plan that reloads (after a grade) keeps them. */
+const historyOpen = new Map<string, boolean>()
+
 /** A term already taken or under way: what the record has, with grades. Each class opens its teacher, times and grade. */
 function HistoryColumn({ term, onOpen }: { term: PlanHistoryTerm; onOpen?: (course: HistoryCourse, term: PlanHistoryTerm) => void }) {
-  const [open, setOpen] = React.useState(term.status === "now")
+  const [open, setShown] = React.useState(() => historyOpen.get(term.term) ?? term.status === "now")
+  const setOpen = (next: boolean) => {
+    historyOpen.set(term.term, next)
+    setShown(next)
+  }
   const id = `term-${term.term.replace(" ", "-").toLowerCase()}`
   const state = term.status === "now" ? "This term" : "Done"
   const codes = term.courses.map((c) => formatCourseCode(c.courseCode))
