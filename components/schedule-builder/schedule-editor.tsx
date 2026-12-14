@@ -20,7 +20,7 @@ import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, 
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { KIND_LABEL, WEEK, classFlags, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
+import { KIND_LABEL, WEEK, checkMarks, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
 import type { PlannedCourse } from "./schedule-builder"
@@ -72,6 +72,7 @@ export function ScheduleEditor({
   const [deleting, setDeleting] = React.useState(false)
   const [deleteError, setDeleteError] = React.useState<ApiError | null>(null)
   const [check, setCheck] = React.useState<ScheduleCheck | null>(null)
+  const [checking, setChecking] = React.useState(false)
 
   const dirty = JSON.stringify(toSave(draft)) !== JSON.stringify(toSave(schedule))
   React.useEffect(() => onDirty(dirty), [dirty, onDirty])
@@ -126,7 +127,7 @@ export function ScheduleEditor({
 
   const meetings = weeklyMeetings(draft)
   /* Only while the check is of what's on screen: an edit or a newer save clears the marks. */
-  const flags = classFlags(meetings, check?.version === schedule.version && !dirty ? check : null, draft.blocks)
+  const marks = checkMarks(meetings, check?.version === schedule.version && !dirty ? check : null, draft.blocks)
   const peeked = draft.sections.find((s) => s.classNumber === peek)
   const select = (m: ScheduleMeeting) => setPeek(m.classNumber ?? null)
   const exams = draft.sections.flatMap((s) => s.meetings.filter((m) => m.kind === "exam").map((m) => ({ s, m })))
@@ -263,13 +264,13 @@ export function ScheduleEditor({
             The registration check below marks problems on your classes.
           </p>
         </div>
-        <OnlineTiles meetings={unscheduled(meetings)} onSelect={select} flags={flags} />
+        <OnlineTiles meetings={unscheduled(meetings)} onSelect={select} marks={marks} />
         {meetings.some((m) => m.time) ? (
           <>
             <div className="lg:hidden">
-              <AgendaList days={WEEK} meetings={meetings} onSelect={select} flags={flags} />
+              <AgendaList days={WEEK} meetings={meetings} onSelect={select} marks={marks} />
             </div>
-            <WeekGrid days={WEEK} meetings={meetings} onSelect={select} flags={flags} className="hidden lg:block" />
+            <WeekGrid days={WEEK} meetings={meetings} onSelect={select} marks={marks} className="hidden lg:block" />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Add meeting times to see your week.</p>
@@ -288,8 +289,18 @@ export function ScheduleEditor({
         )}
       </section>
 
-      {/* Keyed by version: a check of an older save is cleared when a new one lands. */}
-      <RegistrationCheck key={schedule.version} scheduleId={schedule.id} dirty={dirty} onResult={setCheck} />
+      <RegistrationCheck
+        scheduleId={schedule.id}
+        version={schedule.version}
+        dirty={dirty}
+        on={checking}
+        onToggle={(on) => {
+          setChecking(on)
+          if (!on) setCheck(null)
+        }}
+        result={check}
+        onResult={setCheck}
+      />
 
       {peeked && (
         <ClassDetailsDialog

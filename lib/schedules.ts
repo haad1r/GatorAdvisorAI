@@ -232,6 +232,8 @@ export function toEngineMeeting(m: MeetingEntry): Meeting {
     time: day && m.start && m.end ? { day, start: m.start, end: m.end } : null,
     location: m.location,
     online: m.online,
+    // Online with no time is "no set time", not TBA, so it isn't a missing time.
+    ...(m.online && m.kind !== "exam" && !day && !m.start && !m.end && { asynchronous: true }),
     ...(m.kind === "exam" && { examDate: m.examDate }),
   }
 }
@@ -250,7 +252,12 @@ export function toEngineSections(s: SavedSchedule): Section[] {
         creditsMax: x.credits?.max ?? null,
         delivery: x.delivery,
         instructors: x.instructors.map((i) => i.name),
-        meetings: x.meetings.map(toEngineMeeting),
+        meetings: [
+          ...x.meetings.map(toEngineMeeting),
+          ...(isOnline(x.delivery) && !x.meetings.some((m) => m.kind !== "exam")
+            ? [{ kind: "lecture" as const, time: null, location: null, online: true, asynchronous: true }]
+            : []),
+        ],
       },
     ]
   })

@@ -123,55 +123,90 @@ export function meetingLabel(m: ScheduleMeeting) {
   return `${what}, ${when}, ${m.location ?? (m.online ? "online" : "location to be announced")}`
 }
 
-/** A registration-check problem shown on a class block: one word on the block, the full messages in its label. */
-export type ClassFlag = { severity: "error" | "unknown"; label: string; messages: string[] }
+type Issue = ScheduleCheck["issues"][number]
+export type Severity = Issue["severity"]
 
-const FLAG_LABEL: Record<string, string> = {
-  time_conflict: "Conflict",
-  blocked_time: "Blocked",
-  possible_conflict: "Conflict?",
-  meeting_time_unknown: "No time",
-  not_eligible: "Prereqs",
-  eligibility_unknown: "Prereqs?",
-  not_offered: "Not offered",
-  offering_unconfirmed: "Offered?",
-  duplicate_course: "Duplicate",
-  unknown_course: "Unknown",
-  term_mismatch: "Wrong term",
-  credits_unknown: "Credits?",
-  credits_out_of_range: "Credits",
+/** Plain names for the check's issue codes, used on the focus cards and in the panel. */
+export const ISSUE_TITLE: Record<string, string> = {
+  time_conflict: "Time conflict",
+  blocked_time: "During a blocked time",
+  possible_conflict: "Might overlap",
+  meeting_time_unknown: "Meeting time missing",
+  not_eligible: "Prerequisites not met",
+  eligibility_unknown: "Prerequisites couldn't be checked",
+  eligibility_pending: "Eligible once current courses finish",
+  not_offered: "Not offered this semester",
+  offering_unconfirmed: "Offering not confirmed",
+  already_held: "Already taken",
+  duplicate_course: "Chosen twice",
+  unknown_course: "Not in the catalog",
+  term_mismatch: "Section from another semester",
+  credits_unknown: "Credits unknown",
+  credits_out_of_range: "Credits don't match",
+  credit_cap: "Over the credit limit",
+  term_out_of_range: "Semester can't be checked",
 }
+export const issueTitle = (code: string) => ISSUE_TITLE[code] ?? "Worth checking"
 
+export type IssueItem = { severity: Severity; title: string; message: string }
+/** The check's findings about one class: an icon on its block that opens them. */
+export type ClassFlag = { severity: Severity; items: IssueItem[] }
+/** Classes that overlap, drawn as one box behind them; its icon holds every finding about them. */
+export type ConflictBox = { id: string; day: Weekday; start: string; end: string; meetingIds: string[]; items: IssueItem[] }
+export type CheckMarks = { flags: Map<string, ClassFlag>; conflicts: ConflictBox[] }
+
+const RANK: Record<Severity, number> = { error: 2, unknown: 1, warning: 0 }
 type Slot = { day: Weekday; start: string; end: string }
 const overlaps = (a: Slot, b: Slot) => a.day === b.day && toMinutes(a.start) < toMinutes(b.end) && toMinutes(b.start) < toMinutes(a.end)
 const sameCode = (a: string, b: string) => a.replace(/\s/g, "").toUpperCase() === b.replace(/\s/g, "").toUpperCase()
+const item = (i: Issue): IssueItem => ({ severity: i.severity, title: issueTitle(i.code), message: i.message })
 
 /**
- * The check's class-level problems by meeting id; warnings stay in the panel.
- * Overlaps mark only the meetings that overlap, falling back to every meeting
- * of the class (an exam clash has no weekly block).
+ * Where the check's findings go on the week. Overlapping classes share a
+ * conflict box; everything else is an icon on the class it is about.
+ * Findings with no class (credit limit) stay in the panel only.
  */
-export function classFlags(meetings: ScheduleMeeting[], check: ScheduleCheck | null, blocks: BlockedTime[] = []) {
+export function checkMarks(meetings: ScheduleMeeting[], check: ScheduleCheck | null, blocks: BlockedTime[] = []): CheckMarks {
   const flags = new Map<string, ClassFlag>()
-  for (const issue of check?.issues ?? []) {
-    if (issue.severity === "warning") continue
+  const clashing = new Map<string, Set<Issue>>()
+  const flag = (m: ScheduleMeeting, i: Issue) => {
+    const f = flags.get(m.id) ?? { severity: i.severity, items: [] }
+    if (RANK[i.severity] > RANK[f.severity]) f.severity = i.severity
+    f.items.push(item(i))
+    flags.set(m.id, f)
+  }
+  for (const i of check?.issues ?? []) {
     const mine = meetings.filter((m) =>
-      issue.classNumbers.length ? !!m.classNumber && issue.classNumbers.includes(m.classNumber) : issue.courseCodes.some((c) => sameCode(c, m.courseCode))
+      i.classNumbers.length ? !!m.classNumber && i.classNumbers.includes(m.classNumber) : i.courseCodes.some((c) => sameCode(c, m.courseCode))
     )
-    let hit = mine
-    if (issue.code === "time_conflict")
-      hit = mine.filter((m) => m.time && mine.some((o) => o.classNumber !== m.classNumber && o.time && overlaps(m.time!, o.time)))
-    else if (issue.code === "blocked_time") hit = mine.filter((m) => m.time && blocks.some((b) => overlaps(m.time!, b)))
-    if (!hit.length) hit = mine
-    const label = FLAG_LABEL[issue.code] ?? "Check"
-    for (const m of hit) {
-      const f = flags.get(m.id)
-      if (!f) flags.set(m.id, { severity: issue.severity, label, messages: [issue.message] })
-      else {
-        f.messages.push(issue.message)
-        if (issue.severity === "error" && f.severity !== "error") Object.assign(f, { severity: "error", label })
-      }
+    if (i.code === "time_conflict") {
+      const hit = mine.filter((m) => m.time && mine.some((o) => o.classNumber !== m.classNumber && o.time && overlaps(m.time!, o.time)))
+      hit.forEach((m) => clashing.set(m.id, (clashing.get(m.id) ?? new Set()).add(i)))
+      // An exam clash has no weekly block to box.
+      if (!hit.length) mine.forEach((m) => flag(m, i))
+      continue
+    }
+    const hit = i.code === "blocked_time" ? mine.filter((m) => m.time && blocks.some((b) => overlaps(m.time!, b))) : []
+    ;(hit.length ? hit : mine).forEach((m) => flag(m, i))
+  }
+
+  const conflicts: ConflictBox[] = []
+  const boxed = meetings.filter((m) => clashing.has(m.id)).sort((a, b) => a.time!.day.localeCompare(b.time!.day) || toMinutes(a.time!.start) - toMinutes(b.time!.start))
+  for (const m of boxed) {
+    const box = conflicts.at(-1)
+    if (box && box.day === m.time!.day && toMinutes(m.time!.start) < toMinutes(box.end)) {
+      box.meetingIds.push(m.id)
+      if (toMinutes(m.time!.end) > toMinutes(box.end)) box.end = m.time!.end
+    } else conflicts.push({ id: `conflict-${m.id}`, day: m.time!.day, start: m.time!.start, end: m.time!.end, meetingIds: [m.id], items: [] })
+  }
+  for (const box of conflicts) {
+    const issues = new Set(box.meetingIds.flatMap((id) => [...clashing.get(id)!]))
+    box.items = [...issues].map(item)
+    // A boxed class is too narrow for its own icon: its other findings join the box's.
+    for (const id of box.meetingIds) {
+      for (const i of flags.get(id)?.items ?? []) if (!box.items.some((x) => x.message === i.message)) box.items.push(i)
+      flags.delete(id)
     }
   }
-  return flags
+  return { flags, conflicts }
 }
