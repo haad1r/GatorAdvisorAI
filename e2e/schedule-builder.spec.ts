@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { choose } from "./choose"
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/schedule/build?mock=off")
@@ -28,7 +29,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await expect(page.getByRole("button", { name: /Added: class 12909/ })).toBeDisabled()
 
   await page.getByRole("button", { name: "Add meeting time for COP 3502C" }).click()
-  await page.locator("#sections\\.0\\.meetings\\.0\\.day").selectOption("MON")
+  await choose(page.locator("#sections\\.0\\.meetings\\.0\\.day"), "Monday")
   await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("11:30")
   await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:40")
   await page.getByRole("button", { name: "Save schedule" }).click()
@@ -138,12 +139,12 @@ test("class periods fill in meeting times, and times can still be typed", async 
 
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Wednesday").check()
-  await fill.getByLabel("Period").selectOption("4")
-  await fill.getByLabel("Through").selectOption("5")
+  await choose(fill.getByLabel("Period"), "4")
+  await choose(fill.getByLabel("Through"), "5")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(fill.getByRole("status")).toHaveText("Added 2 meeting times to COP 3502C.")
   await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
-  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveValue("WED")
+  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveText("Wednesday")
   await expect(page.locator("[id='sections.0.meetings.1.end']")).toHaveValue("12:35")
 
   await page.locator("[id='sections.0.meetings.0.start']").fill("10:45")
@@ -159,7 +160,7 @@ test("a class entered on the plan shows in the builder, and one tap adds it with
   const dialog = page.getByRole("dialog", { name: /MAS 3114/ })
   await dialog.getByRole("button", { name: /^class / }).first().click()
   await dialog.getByRole("button", { name: "Add meeting time for MAS 3114" }).click()
-  await dialog.locator("[id='class.meetings.0.day']").selectOption("MON")
+  await choose(dialog.locator("[id='class.meetings.0.day']"), "Monday")
   await dialog.locator("[id='class.meetings.0.start']").fill("10:40")
   await dialog.locator("[id='class.meetings.0.end']").fill("11:30")
   await dialog.locator("[id='class.meetings.0.location']").fill("CSE E119")
@@ -217,7 +218,7 @@ test("a room typed with the period goes on each day", async ({ page }) => {
   const fill = page.getByRole("group", { name: "Add times by class period" })
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Friday").check()
-  await fill.getByLabel("Period").selectOption("4")
+  await choose(fill.getByLabel("Period"), "4")
   await fill.getByLabel("Room").fill("CSE E119")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(page.locator("[id='sections.0.meetings.0.location']")).toHaveValue("CSE E119")

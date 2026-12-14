@@ -3,7 +3,7 @@
 import { PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { FormField } from "@/components/forms/form-field"
 import type { BlockedTime, Weekday } from "@/lib/api/types"
 import { fieldError, type FormState } from "@/lib/forms"
@@ -33,13 +33,7 @@ export function BlockedTimes({ blocks, form, onChange }: { blocks: BlockedTime[]
                 </FormField>
                 <FormField id={key("day")} label="Day" error={err("day")}>
                   {(p) => (
-                    <NativeSelect {...p} value={b.day} onChange={(e) => update(i, { day: e.target.value as Weekday })}>
-                      {DAYS.map((d) => (
-                        <option key={d} value={d}>
-                          {dayName(d)}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    <Select {...p} value={b.day} onValueChange={(v) => update(i, { day: v as Weekday })} options={DAYS.map((d) => ({ value: d, label: dayName(d) }))} />
                   )}
                 </FormField>
                 <FormField id={key("start")} label="From" error={err("start")}>

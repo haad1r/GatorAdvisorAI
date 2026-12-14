@@ -5,7 +5,7 @@ import { CheckIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { toErrorPanel } from "@/lib/api/errors"
@@ -108,17 +108,18 @@ export function ProgramFit({
             {programs.state.kind === "error" ? (
               <LoadFailed error={programs.state.error} onRetry={programs.retry} />
             ) : (
-              <NativeSelect id="program-fit-program" value={programId} onChange={(e) => setProgramId(e.target.value)} disabled={programs.state.kind !== "ok"}>
-                <option value="">{programs.state.kind === "ok" ? `Choose a ${def.kind}` : "Loading…"}</option>
-                {programs.state.kind === "ok" &&
-                  programs.state.data.programs.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.degree ? ` (${p.degree})` : ""}
-                      {p.online ? ", UF Online" : ""}
-                    </option>
-                  ))}
-              </NativeSelect>
+              <Select
+                id="program-fit-program"
+                value={programId}
+                onValueChange={setProgramId}
+                disabled={programs.state.kind !== "ok"}
+                options={[
+                  { value: "", label: programs.state.kind === "ok" ? `Choose a ${def.kind}` : "Loading…" },
+                  ...(programs.state.kind === "ok"
+                    ? programs.state.data.programs.map((p) => ({ value: p.id, label: `${p.name}${p.degree ? ` (${p.degree})` : ""}${p.online ? ", UF Online" : ""}` }))
+                    : []),
+                ]}
+              />
             )}
           </div>
           <Button type="submit" variant="outline" className="h-10" disabled={!programId || pending}>

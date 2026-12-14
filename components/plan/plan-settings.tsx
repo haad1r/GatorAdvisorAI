@@ -3,7 +3,7 @@
 import { MinusIcon, PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { SummerChips, summersBetween } from "@/components/plan/summer-chips"
 import type { PlanRequest, PlanView } from "@/lib/api/types"
 import { MAX_CREDIT_CAP, MIN_CREDIT_CAP, termIndex } from "@/lib/plan"
@@ -78,23 +78,16 @@ export function PlanSettings({
 
         <div className="flex flex-col gap-1.5 sm:max-w-64">
           <Label htmlFor="plan-target">Graduate</Label>
-          <NativeSelect
+          <Select
             id="plan-target"
             value={earliest ? EARLIEST : request.targetTerm}
             aria-describedby="plan-target-note"
-            onChange={(e) => {
-              const v = e.target.value
+            onValueChange={(v) => {
               if (v === EARLIEST) onChange({ ...request, targetMode: "earliest" }, "Graduating as soon as possible.")
               else onChange({ ...request, targetMode: "chosen", targetTerm: v }, `Graduating in ${v}.`)
             }}
-          >
-            <option value={EARLIEST}>As soon as possible</option>
-            {terms.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </NativeSelect>
+            options={[{ value: EARLIEST, label: "As soon as possible" }, ...terms.map((t) => ({ value: t, label: t }))]}
+          />
           <p id="plan-target-note" className="text-xs text-muted-foreground">
             {plan?.earliestTerm
               ? `${plan.earliestTerm} is the soonest at ${load} credits a term.`

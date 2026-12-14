@@ -4,7 +4,7 @@ import * as React from "react"
 import { FileTextIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Dialog,
@@ -630,19 +630,15 @@ function RowEditor({
         </FormField>
         <FormField id={key(i, "source")} label={FIELD_LABEL.source} error={fieldError(form, key(i, "source"))} required>
           {(p) => (
-            <NativeSelect
+            <Select
               {...p}
               value={row.source}
-              onChange={(e) => {
-                const source = e.target.value as CourseworkRow["source"]
+              onValueChange={(v) => {
+                const source = v as CourseworkRow["source"]
                 onChange({ source, institution: source === "uf" ? null : row.institution || knownSchool })
-              }}>
-              {(Object.keys(SOURCE_LABEL) as CourseworkRow["source"][]).map((s) => (
-                <option key={s} value={s}>
-                  {SOURCE_LABEL[s]}
-                </option>
-              ))}
-            </NativeSelect>
+              }}
+              options={(Object.keys(SOURCE_LABEL) as CourseworkRow["source"][]).map((s) => ({ value: s, label: SOURCE_LABEL[s] }))}
+            />
           )}
         </FormField>
         {row.source !== "uf" && (
@@ -669,25 +665,23 @@ function RowEditor({
         </FormField>
         <FormField id={key(i, "grade")} label={FIELD_LABEL.grade} description={inProgress ? "No grade until the term ends" : undefined} error={fieldError(form, key(i, "grade"))}>
           {(p) => (
-            <NativeSelect {...p} value={row.grade ?? ""} disabled={inProgress} onChange={(e) => onChange({ grade: e.target.value || null })}>
-              <option value="">{inProgress ? "In progress" : "No grade shown"}</option>
-              {GRADES.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              {...p}
+              value={row.grade ?? ""}
+              disabled={inProgress}
+              onValueChange={(v) => onChange({ grade: v || null })}
+              options={[{ value: "", label: inProgress ? "In progress" : "No grade shown" }, ...GRADES.map((g) => ({ value: g, label: g }))]}
+            />
           )}
         </FormField>
         <FormField id={key(i, "credits")} label={FIELD_LABEL.credits} error={fieldError(form, key(i, "credits"))} required>
           {(p) => (
-            <NativeSelect {...p} value={String(row.credits)} onChange={(e) => onChange({ credits: Number(e.target.value) })}>
-              {(CREDIT_CHOICES.includes(row.credits) ? CREDIT_CHOICES : [...CREDIT_CHOICES, row.credits]).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              {...p}
+              value={String(row.credits)}
+              onValueChange={(v) => onChange({ credits: Number(v) })}
+              options={(CREDIT_CHOICES.includes(row.credits) ? CREDIT_CHOICES : [...CREDIT_CHOICES, row.credits]).map((n) => ({ value: String(n), label: String(n) }))}
+            />
           )}
         </FormField>
       </div>
@@ -759,24 +753,12 @@ function Facts({ facts, onChange }: { facts: Coursework["facts"]; onChange: (fac
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField id="facts.hasFloridaAA" label="Florida Associate of Arts (AA) degree?" description="A Florida AA covers UF's general education.">
           {(p) => (
-            <NativeSelect {...p} value={toValue(facts.hasFloridaAA)} onChange={(e) => onChange("hasFloridaAA", fromValue(e.target.value))}>
-              {FACT_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select {...p} value={toValue(facts.hasFloridaAA)} onValueChange={(v) => onChange("hasFloridaAA", fromValue(v))} options={FACT_CHOICES} />
           )}
         </FormField>
         <FormField id="facts.languageProficiency" label="Foreign language requirement met?" description="For example, two years of one language in high school.">
           {(p) => (
-            <NativeSelect {...p} value={toValue(facts.languageProficiency)} onChange={(e) => onChange("languageProficiency", fromValue(e.target.value))}>
-              {FACT_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select {...p} value={toValue(facts.languageProficiency)} onValueChange={(v) => onChange("languageProficiency", fromValue(v))} options={FACT_CHOICES} />
           )}
         </FormField>
       </div>

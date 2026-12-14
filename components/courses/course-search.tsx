@@ -7,7 +7,7 @@ import { ChevronRightIcon, SearchIcon, StarIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select, type SelectOption } from "@/components/ui/select"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -93,39 +93,28 @@ export function CourseSearch() {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Filter id="f-department" label="Department" value={filters.department} onChange={(v) => setParam("department", v)}>
-            {departments.map((d) => (
-              <option key={d.slug} value={d.slug}>
-                {d.name}
-              </option>
-            ))}
-          </Filter>
-          <Filter id="f-level" label="Level" value={filters.level ? String(filters.level) : undefined} onChange={(v) => setParam("level", v)}>
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}-level
-              </option>
-            ))}
-          </Filter>
-          <Filter id="f-gened" label="Gen Ed" value={filters.genEd} onChange={(v) => setParam("genEd", v)}>
-            {Object.entries(GEN_ED_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-            {Object.entries(QUEST_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </Filter>
-          <Filter id="f-credits" label="Credits" value={filters.credits ? String(filters.credits) : undefined} onChange={(v) => setParam("credits", v)}>
-            {CREDIT_OPTIONS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Filter>
+          <Filter id="f-department" label="Department" value={filters.department} onChange={(v) => setParam("department", v)} options={departments.map((d) => ({ value: d.slug, label: d.name }))} />
+          <Filter
+            id="f-level"
+            label="Level"
+            value={filters.level ? String(filters.level) : undefined}
+            onChange={(v) => setParam("level", v)}
+            options={LEVELS.map((l) => ({ value: String(l), label: `${l}-level` }))}
+          />
+          <Filter
+            id="f-gened"
+            label="Gen Ed"
+            value={filters.genEd}
+            onChange={(v) => setParam("genEd", v)}
+            options={[...Object.entries(GEN_ED_LABEL), ...Object.entries(QUEST_LABEL)].map(([v, l]) => ({ value: v, label: l }))}
+          />
+          <Filter
+            id="f-credits"
+            label="Credits"
+            value={filters.credits ? String(filters.credits) : undefined}
+            onChange={(v) => setParam("credits", v)}
+            options={CREDIT_OPTIONS.map((c) => ({ value: String(c), label: String(c) }))}
+          />
         </div>
         {active && (
           <Button
@@ -164,21 +153,18 @@ function Filter({
   label,
   value,
   onChange,
-  children,
+  options,
 }: {
   id: string
   label: string
   value: string | undefined
   onChange: (value: string | undefined) => void
-  children: React.ReactNode
+  options: SelectOption[]
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect id={id} className="h-11" value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
-        <option value="">Any</option>
-        {children}
-      </NativeSelect>
+      <Select id={id} className="h-11" value={value ?? ""} onValueChange={(v) => onChange(v || undefined)} options={[{ value: "", label: "Any" }, ...options]} />
     </div>
   )
 }

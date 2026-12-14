@@ -6,7 +6,7 @@ import { CheckIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
-import { NativeSelect } from "../ui/native-select"
+import { Select } from "../ui/select"
 import { FormField } from "../forms/form-field"
 import { FormErrorSummary } from "../forms/form-error-summary"
 import { SubmitButton } from "../forms/submit-button"
@@ -287,20 +287,13 @@ function SelectField({
       required
     >
       {(p) => (
-        <NativeSelect
+        <Select
           {...p}
           value={profile[field]}
-          onChange={(e) => update(field, e.target.value)}
-        >
-          <option value="" disabled>
-            Select…
-          </option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+          onValueChange={(v) => update(field, v)}
+          placeholder="Select…"
+          options={options}
+        />
       )}
     </FormField>
   )

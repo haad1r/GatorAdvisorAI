@@ -7,7 +7,7 @@ import { useClerk } from "@clerk/nextjs"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import {
   Dialog,
   DialogClose,
@@ -151,16 +151,7 @@ function ProfileForm({ initial, programs }: { initial: Profile; programs: Progra
   const select = (field: keyof OnboardingProfile, options: Option[], description?: string) => (
     <FormField id={field} label={PROFILE_LABELS[field]} description={description} error={fieldError(state, field)} required>
       {(p) => (
-        <NativeSelect {...p} value={profile[field]} onChange={(e) => update(field, e.target.value)}>
-          <option value="" disabled>
-            Select…
-          </option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select {...p} value={profile[field]} onValueChange={(v) => update(field, v)} placeholder="Select…" options={options} />
       )}
     </FormField>
   )

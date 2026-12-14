@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
+import { choose } from "./choose"
 
 test.beforeEach(async ({ page }) => {
   // These tests change settings, which show while editing.
@@ -33,7 +34,7 @@ async function courseMenu(page: Page, code: string, item: string, inTerm?: strin
 
 test("a first visit builds and saves a plan that graduates as soon as the load allows", async ({ page }) => {
   await expect(headline(page)).toHaveText(/^Graduate in (Spring|Fall) \d{4}$/)
-  await expect(graduate(page)).toHaveValue("earliest")
+  await expect(graduate(page)).toHaveText("As soon as possible")
   await expect(page.getByText(/more fall or spring terms at about \d+ credits each/)).toBeVisible()
 })
 
@@ -264,7 +265,7 @@ test("a course can be chosen for credits described in words, and takes their pla
 
 test("a minor becomes its own plan; plans can be switched, renamed and deleted from the plan menu", async ({ page }) => {
   await showBreakdown(page)
-  await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
+  await choose(page.getByLabel("Minor", { exact: true }), "Mathematics")
   await page.getByRole("button", { name: "Check" }).click()
   await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
   const menu = page.getByRole("button", { name: /^Plans and options/ })
@@ -294,7 +295,7 @@ test("a minor becomes its own plan; plans can be switched, renamed and deleted f
 })
 
 test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {
-  await graduate(page).selectOption("Spring 2028")
+  await choose(graduate(page), "Spring 2028")
   await expect(headline(page)).toHaveText("Doesn't fit by Spring 2028")
   await expect(page.getByText("What doesn't fit")).toBeVisible()
   await page.getByRole("button", { name: /^Graduate in .+ instead$/ }).click()
@@ -311,7 +312,7 @@ test("things to know are grouped: background starts closed", async ({ page }) =>
 
 test("a minor's fit is checked against this plan's load and graduation term", async ({ page }) => {
   await showBreakdown(page)
-  await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
+  await choose(page.getByLabel("Minor", { exact: true }), "Mathematics")
   await page.getByRole("button", { name: "Check" }).click()
   const result = page.getByRole("status").filter({ hasText: "Mathematics minor" })
   await expect(result).toContainText(/A Mathematics minor (fits|doesn't fit) by (Spring|Fall) \d{4}\./)
@@ -322,7 +323,7 @@ test("a minor's fit is checked against this plan's load and graduation term", as
 test("the plan's primary button keeps its contrast on hover in dark mode", async ({ page, isMobile }) => {
   test.skip(isMobile, "touch has no hover")
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
-  await graduate(page).selectOption("Spring 2028")
+  await choose(graduate(page), "Spring 2028")
   const fix = page.getByRole("button", { name: /^Graduate in .+ instead$/ })
   await fix.hover()
   await page.waitForTimeout(300)
