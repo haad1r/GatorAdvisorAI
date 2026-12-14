@@ -394,6 +394,26 @@ test("a finished class shows its grade, which changes with one pick, and opens t
   await expect(row.getByText("Knudson", { exact: true })).toBeVisible()
 })
 
+test("a class is found by teacher or class number in one field, and can be cleared", async ({ page }) => {
+  await page.getByRole("button", { name: "Change MAS 3114" }).click()
+  await page.getByRole("menuitem", { name: "Class and times…" }).click()
+  const dialog = page.getByRole("dialog", { name: /MAS 3114/ })
+  const pick = dialog.getByRole("combobox", { name: "Class" })
+  await pick.click()
+  const list = page.getByRole("listbox")
+  const first = list.getByRole("option").first()
+  const number = (await first.textContent())!.match(/\d{5}/)![0]
+  await pick.fill(number)
+  await expect(list.getByRole("option")).toHaveCount(1)
+  await list.getByRole("option").click()
+  await expect(pick).toHaveValue(new RegExp(`^${number}`))
+  await pick.fill("zzzz")
+  await expect(page.getByText("No teacher or class number matches.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await dialog.getByRole("button", { name: "Clear the class" }).click()
+  await expect(pick).toHaveValue("")
+})
+
 test("a past class's teacher can be picked from UF's list, which brings their rating", async ({ page }) => {
   await open(page, "Fall 2025")
   await term(page, "Fall 2025").getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { PencilIcon, StarIcon } from "lucide-react"
+import { PencilIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Autocomplete } from "@/components/ui/autocomplete"
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
-import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rating"
+import { InstructorRating, QualityStar } from "@/components/ratings/instructor-rating"
 import { toErrorPanel } from "@/lib/api/errors"
 import type {
   ApiError,
@@ -33,7 +33,7 @@ import { isOnline } from "@/lib/schedule"
 import { MAX_INSTRUCTOR, validateClassDetail } from "@/lib/schedules"
 import { ClassFacts, type ClassInfo } from "./class-card"
 import { MeetingFields } from "./meeting-fields"
-import { SectionPicker } from "./section-picker"
+import { SectionLookup } from "./section-lookup"
 
 /* The meeting fields and their errors are named "class.meetings.0.start"; the API names them "meetings.0.start". */
 const prefixed = (errors: FieldErrors): FieldErrors => Object.fromEntries(Object.entries(errors).map(([k, v]) => [`class.${k}`, v]))
@@ -203,15 +203,17 @@ function ClassForm({
       {!save && published && (
         <section aria-labelledby="class-section" className="flex flex-col gap-3">
           <h3 id="class-section" className="text-base font-semibold">
-            Class
+            <label id="class-section-label" htmlFor="class-section-pick">
+              Class
+            </label>
           </h3>
           <Sections
             courseCode={courseCode}
             term={term}
             selected={classNumber}
             onPick={(s) => {
-              setClassNumber(s.classNumber === classNumber ? null : s.classNumber)
-              setDelivery(s.classNumber === classNumber ? null : s.delivery)
+              setClassNumber(s?.classNumber ?? null)
+              setDelivery(s?.delivery ?? null)
             }}
           />
         </section>
@@ -293,7 +295,7 @@ function TeacherField({ term, courseCode, value, onChange, invalid }: { term: Sc
   const { state } = useLoad<TeacherSuggestions>(React.useCallback(() => api.getTeacherSuggestions(term.code, courseCode), [api, term.code, courseCode]))
   const groups = React.useMemo(() => {
     if (state.kind !== "ok") return []
-    const item = (i: Instructor) => ({ value: i.name, detail: <Quality instructor={i} /> })
+    const item = (i: Instructor) => ({ value: i.name, detail: <QualityStar instructor={i} /> })
     return [
       { label: `Taught it in ${term.name}`, items: state.data.inTerm.map(item) },
       { label: "Taught it in other terms", items: state.data.otherTerms.map(item) },
@@ -313,23 +315,11 @@ function TeacherField({ term, courseCode, value, onChange, invalid }: { term: Sc
   )
 }
 
-function Quality({ instructor }: { instructor: Instructor }) {
-  const quality = instructor.rating?.quality
-  if (!SHOW_RMP || quality == null) return null
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-      <StarIcon aria-hidden="true" className="size-3.5" />
-      <span className="sr-only">rated </span>
-      {quality.toFixed(1)}
-    </span>
-  )
-}
-
-function Sections({ courseCode, term, selected, onPick }: { courseCode: string; term: ScheduleTerm; selected: string | null; onPick: React.ComponentProps<typeof SectionPicker>["onPick"] }) {
+function Sections({ courseCode, term, selected, onPick }: { courseCode: string; term: ScheduleTerm; selected: string | null; onPick: React.ComponentProps<typeof SectionLookup>["onPick"] }) {
   const api = useApi()
   const fetcher = React.useCallback(() => api.getCourse(courseCode.toLowerCase()), [api, courseCode])
   const { state, retry } = useLoad<CourseDetail>(fetcher)
   if (state.kind === "loading") return <LoadingBlock />
   if (state.kind === "error") return <LoadFailed error={state.error} onRetry={retry} />
-  return <SectionPicker course={state.data} term={term} selected={selected} onPick={onPick} />
+  return <SectionLookup id="class-section-pick" labelledBy="class-section-label" course={state.data} term={term} selected={selected} onPick={onPick} />
 }
