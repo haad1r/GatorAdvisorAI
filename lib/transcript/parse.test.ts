@@ -166,12 +166,13 @@ describe("degree audit whose requirements list options, with exam credit in the 
     expect(audit.warnings.join(" ")).not.toMatch(/ENC 1101 as no credit/)
   })
 
-  it("trusts a UF grade from the history, and asks where P credit came from", () => {
+  it("trusts a UF grade from the history, and takes P credit as earned", () => {
     expect(audit.rows.find((r) => r.courseCode === "COP3502C")).toMatchObject({ source: "uf", grade: "B", reviewStatus: "confirmed" })
     expect(audit.rows.find((r) => r.courseCode === "COP3530")).toMatchObject({ status: "in_progress", reviewStatus: "confirmed" })
     expect(audit.rows.find((r) => r.courseCode === "BSC2010")).toMatchObject({
-      source: "transfer", grade: null, reviewStatus: "needs-review", reviewNotes: [expect.stringMatching(/shows P/)],
+      source: "transfer", grade: null, reviewStatus: "confirmed",
     })
+    expect(audit.rows.find((r) => r.courseCode === "BSC2010")?.reviewNotes).toBeUndefined()
     expect(audit.warnings.join(" ")).toMatch(/FloridaShines transcript does/)
   })
 })
