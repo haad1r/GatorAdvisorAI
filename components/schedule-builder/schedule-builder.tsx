@@ -5,8 +5,7 @@ import Link from "next/link"
 import { CalendarDaysIcon, PlusIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { TermSwitcher } from "@/components/calendar/term-switcher"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
@@ -113,16 +112,7 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
             Semester schedule
           </Link>
         </div>
-        <div className="flex flex-col gap-1.5 sm:max-w-xs">
-          <Label htmlFor="builder-term">Term</Label>
-          <NativeSelect id="builder-term" value={term.code} disabled={dirty || busy} onChange={(e) => onTerm(e.target.value)}>
-            {list.terms.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+        <TermSwitcher terms={list.terms} value={term.code} disabled={dirty || busy} onChange={onTerm} className="max-w-full self-start" />
       </div>
 
       <section aria-labelledby="schedules-heading" className="flex flex-col gap-3">

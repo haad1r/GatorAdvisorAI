@@ -90,7 +90,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
 
 - Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
-- One bar per term, all solid: now in blue, past and planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar is focusable and shows its credits or "Not planned yet" on hover, focus or tap.
+- One bar per term, all solid: now in blue, past and planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it, in a strip kept clear so the hover details (which sit above the whole chart) never cover a number. Hover or focus shows the details; a click or tap opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Each class has a thin rail in its bar's colour instead of a box.
 - Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
 
 ### Degree audit
@@ -149,6 +149,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Schedule, desktop](screens/schedule-1280.png) | ![Schedule, phone](screens/schedule-375.png) |
 
+- Semesters are picked from one row of pills (`components/calendar/term-switcher.tsx`, also in the builder), not a dropdown. On phones it scrolls sideways with arrows either side.
 - One semester at a time, as the week that repeats: a semester switch, no week-by-week navigation and no dates on the day columns. Calendar grid on desktop, list on phones; today's column is marked only in the current semester.
 - Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
 - Summer says that A, B and C classes show together: the data we keep has no section dates.
@@ -159,6 +160,8 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Advisor, desktop](screens/advisor-1280.png) | ![Advisor, phone](screens/advisor-375.png) |
 
+- The chat is its own box, as tall as the screen allows: the title and ⋯ menu stay at the top, messages scroll inside, and the question box stays at the bottom. Conversations are listed beside it on desktop and in a Conversations menu on phones; ⋯ renames or deletes one.
+- Messages are soft bubbles without borders; an unknown answer keeps a dashed outline.
 - Every answer says whether AI was used, carries its sources, and shows notices (AI off, limit reached) as their own panel.
 
 Accessibility, screen by screen: [accessibility.md](accessibility.md).
