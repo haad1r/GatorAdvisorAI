@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { cn } from "cn"
+import { WrenchIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { EmptyState } from "@/components/feedback/empty-state"
@@ -12,18 +13,21 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { PlanSettings } from "@/components/plan/plan-settings"
 import { PlanSummary } from "@/components/plan/plan-summary"
-import { PlanYears, type CourseActions } from "@/components/plan/plan-years"
+import { PlanYears, type CourseActions, type MoveMode } from "@/components/plan/plan-years"
 import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
 import { PlanChecks } from "@/components/plan/plan-checks"
 import { PlanBreakdownView } from "@/components/plan/plan-breakdown"
-import { AddCourseDialog, CourseDetailsDialog, MoveDialog, SwapDialog } from "@/components/plan/plan-dialogs"
+import { AddCourseDialog, CourseDetailsDialog, MoveConfirmDialog, SwapDialog } from "@/components/plan/plan-dialogs"
 import { ProgramFit } from "@/components/plan/program-fit"
 import { PlanTabs, type TabActions } from "@/components/plan/plan-tabs"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, PlanCourse, PlanRequest, PlanResponse } from "@/lib/api/types"
+import type { ApiError, PlanCourse, PlanMoveChoices, PlanRequest, PlanResponse, PlanView as PlanData } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
+import { dropCard, holdOf, moveAll } from "@/lib/plan-optimistic"
+import { fixRequest } from "@/lib/plan-fix"
+import { drainSaves } from "@/lib/plan-saves"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
 const SAVE_DELAY_MS = 400
@@ -66,12 +70,17 @@ type View = "schedule" | "breakdown"
 type Dialog =
   | { kind: "class"; course: PlanCourse; term: { code: string; name: string } }
   | { kind: "add"; term: string; forHours?: { group: string; name: string } }
-  | { kind: "move" | "swap" | "details"; course: PlanCourse; term: string }
+  | { kind: "swap" | "details"; course: PlanCourse; term: string }
+  | { kind: "confirm"; title: string; issues: string[]; verb: string; locks: Lock[]; message: string }
   | null
 
+type Lock = { courseCode: string; term: string }
+
 /**
- * Every change rebuilds the plan on the server and saves it. Saves run one at
- * a time; changes made while one is running are saved together after it.
+ * Every change saves the plan on the server. Moving, swapping, adding or
+ * removing a class keeps every other class where it is (`hold`); settings and
+ * Fix plan plan again from scratch. Saves run one at a time; changes made while
+ * one is running are saved together after it.
  */
 function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReload: () => void; onShow: (id?: string, data?: PlanResponse) => void }) {
   const api = useApi()
@@ -81,6 +90,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [tabBusy, setTabBusy] = React.useState(false)
   const [request, setRequest] = React.useState<PlanRequest>(initial.saved?.request ?? initial.defaults)
   const [plan, setPlan] = React.useState(initial.plan)
+  // The last plan the server sent. Changes show at once and go back to this if the save fails.
+  const confirmed = React.useRef(initial.plan)
+  const preview = (edit: (p: PlanData) => PlanData) => setPlan((now) => now && edit(now))
   const [status, setStatus] = React.useState<SaveStatus>(initial.saved && !initial.saved.stale ? "saved" : "saving")
   const [error, setError] = React.useState<ApiError | null>(null)
   const [announce, setAnnounce] = React.useState("")
@@ -96,9 +108,14 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number; registeredIn: string | null } | null>(null)
   // A registered course moved or swapped in the plan: the registration itself is changed in ONE.UF.
   const [registration, setRegistration] = React.useState<string | null>(null)
+  const [moving, setMoving] = React.useState<{ course: PlanCourse; term: string; choices: PlanMoveChoices | null } | null>(null)
+  // The last move, swap or fix, with the plan before it, so it can be undone.
+  const [undoable, setUndoable] = React.useState<{ message: string; before: PlanRequest } | null>(null)
 
   const version = React.useRef(initial.saved?.version ?? 0)
-  const [lastSaved, setLastSaved] = React.useState<PlanRequest | null>(initial.saved?.request ?? null)
+  const [rebuilt, setRebuilt] = React.useState(!!initial.saved?.stale)
+  const savedRequest = React.useRef<PlanRequest | null>(initial.saved?.request ?? null)
+  const unsaved = React.useRef<PlanRequest | null>(null)
   const queued = React.useRef<PlanRequest | null>(null)
   const running = React.useRef(false)
   const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -107,30 +124,47 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     if (running.current) return
     running.current = true
     try {
-      while (queued.current) {
-        const next = queued.current
-        queued.current = null
-        setStatus("saving")
-        const result = await api.savePlan(version.current, next, planId.current)
-        if (!result.ok) {
-          setError(result.error)
+      await drainSaves<PlanRequest, PlanResponse>({
+        take: () => {
+          const next = queued.current
+          queued.current = null
+          if (next) setStatus("saving")
+          return next
+        },
+        send: (next) => api.savePlan(version.current, next, planId.current),
+        confirm: (next, data) => {
+          version.current = data.saved?.version ?? version.current
+          planId.current = data.saved?.id ?? planId.current
+          setActiveId(planId.current ?? null)
+          setPlans(data.plans)
+          confirmed.current = data.plan
+          savedRequest.current = next
+          unsaved.current = null
+        },
+        done: (data) => {
+          setError(null)
+          setPlan(data.plan)
+          setStatus("saved")
+        },
+        // Show what the server has again, settings included; "Try saving again" resends the change.
+        fail: (next, failure) => {
+          unsaved.current = queued.current ?? next
+          // Nothing below still describes what's on screen.
+          setUndoable(null)
+          setJustRemoved(null)
+          setRegistration(null)
+          queued.current = null
+          clearTimeout(timer.current)
+          setError(failure)
           setStatus("failed")
-          return
-        }
-        version.current = result.data.saved?.version ?? version.current
-        planId.current = result.data.saved?.id ?? planId.current
-        setActiveId(planId.current ?? null)
-        setPlans(result.data.plans)
-        setLastSaved(next)
-        if (queued.current) continue
-        setError(null)
-        setPlan(result.data.plan)
-        setStatus("saved")
-      }
+          setPlan(confirmed.current)
+          setRequest(savedRequest.current ?? initial.defaults)
+        },
+      })
     } finally {
       running.current = false
     }
-  }, [api])
+  }, [api, initial])
 
   const save = React.useCallback(
     (next: PlanRequest, wait = SAVE_DELAY_MS) => {
@@ -143,7 +177,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
   // A first visit, or a plan made before the student's courses changed, is built and saved straight away.
   React.useEffect(() => {
-    if (!initial.saved || initial.saved.stale) save(initial.saved?.request ?? initial.defaults, 0)
+    // Courses changed since this was saved: plan it again rather than hold classes in place.
+    if (!initial.saved || initial.saved.stale) save({ ...(initial.saved?.request ?? initial.defaults), hold: undefined }, 0)
     return () => clearTimeout(timer.current)
   }, [initial, save])
 
@@ -158,16 +193,105 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   function change(next: PlanRequest, message: string) {
     setJustRemoved(null)
     setRegistration(null)
+    setUndoable(null)
     setRequest(next)
     setAnnounce(message)
     setStatus("saving")
     save(next)
   }
 
-  function undo() {
-    if (!lastSaved) return
+  /** A change to one class: everything else stays where it is. */
+  const keep = (next: PlanRequest, changed: string[], message: string, also: Lock[] = []) =>
+    change({ ...next, hold: plan ? [...holdOf(plan, next, changed), ...also] : next.hold }, message)
+  /** A setting: plan again from scratch around the student's own choices. */
+  const replan = (next: PlanRequest, message: string) => change({ ...next, hold: undefined }, message)
+
+  /** Pin these classes where they go, keep the rest in place, and show it at once. */
+  function place(locks: Lock[], message: string, course: PlanCourse, from: string) {
+    const before = request
+    const next = locks.reduce((r, l) => withLock(r, l.courseCode, l.term), request)
+    keep(next, locks.map((l) => l.courseCode), message)
+    preview((p) => moveAll(p, locks))
+    setMoving(null)
+    setUndoable({ message, before })
+    const code = formatCourseCode(course.courseCode!)
+    const to = locks.find((l) => l.courseCode === course.courseCode)?.term
+    if (course.registered && to) setRegistration(`${code} is now in ${to} in this plan. You're still registered for it in ${from}: change that in ONE.UF.`)
+  }
+
+  function startMoving(course: PlanCourse, term: string) {
+    setMoving({ course, term, choices: null })
+    setAnnounce(`Moving ${formatCourseCode(course.courseCode!)}. Pick a class to swap with, or Add here in a term.`)
+    void api.planMoveOptions(request, course.courseCode!).then((result) => {
+      if (!result.ok) {
+        setMoving(null)
+        setError(result.error)
+        return
+      }
+      setMoving((now) => (now && now.course.courseCode === course.courseCode ? { ...now, choices: result.data } : now))
+    })
+  }
+
+  const moveMode: MoveMode | undefined = moving
+    ? {
+        courseCode: moving.course.courseCode!,
+        from: moving.term,
+        terms: moving.choices && new Map(moving.choices.options.map((o) => [o.term, o])),
+        swaps: moving.choices && new Map(moving.choices.swaps.map((o) => [o.courseCode, o])),
+        onAdd: (option) => {
+          const code = formatCourseCode(moving.course.courseCode!)
+          const message = `${code} moved to ${option.term}.`
+          if (option.ok) return place(option.locks, message, moving.course, moving.term)
+          setDialog({ kind: "confirm", title: `Move ${code} to ${option.term}?`, issues: option.issues, verb: "Move", locks: option.locks, message })
+        },
+        onSwap: (option) => {
+          const code = formatCourseCode(moving.course.courseCode!)
+          const other = formatCourseCode(option.courseCode)
+          const message = `${code} and ${other} swapped.`
+          if (option.ok) return place(option.locks, message, moving.course, moving.term)
+          setDialog({ kind: "confirm", title: `Swap ${code} and ${other}?`, issues: option.issues, verb: "Swap", locks: option.locks, message })
+        },
+      }
+    : undefined
+
+  const banner = React.useRef<HTMLDivElement>(null)
+  const movingCode = moving?.course.courseCode
+  React.useEffect(() => {
+    // After the menu that started the move has put focus back on its button.
+    if (movingCode) requestAnimationFrame(() => banner.current?.focus())
+  }, [movingCode])
+  const stopMoving = React.useCallback(() => {
+    if (!movingCode) return
+    setMoving(null)
+    const label = `Change ${formatCourseCode(movingCode)}`
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus())
+  }, [movingCode])
+
+  // Esc leaves move mode, unless a dialog is open (it closes first).
+  React.useEffect(() => {
+    if (!moving) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !dialog) stopMoving()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [moving, dialog, stopMoving])
+
+  const fix = plan ? fixRequest(request, plan) : null
+  function runFix() {
+    if (!fix) return
+    const before = request
+    change(fix.request, fix.message)
+    setUndoable({ message: fix.message, before })
+  }
+
+  function retry() {
+    // No unsaved change: the error came from loading where a class could move.
+    const next = unsaved.current ?? request
     setError(null)
-    change(lastSaved, "Back to your last saved plan.")
+    setRequest(next)
+    setStatus("saving")
+    save(next, 0)
   }
 
   // Moving a course chosen for credits to choose keeps it counted for them.
@@ -178,11 +302,11 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
   const actions: CourseActions = {
     onAdd: (term, forHours) => setDialog({ kind: "add", term, forHours }),
-    onMove: (course, term) => setDialog({ kind: "move", course, term }),
+    onMove: (course, term) => startMoving(course, term),
+    onUnpin: (code) => keep({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, [code], `The planner will place ${formatCourseCode(code)}.`),
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
     onClass: (course, term) => setDialog({ kind: "class", course, term: { code: term.code!, name: term.term } }),
-    onUnpin: (code) => change({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, `The planner will place ${formatCourseCode(code)}.`),
     onRemove: (course, term) => {
       const code = course.courseCode!
       const locks = request.locks.filter((l) => l.courseCode !== code)
@@ -191,7 +315,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       const added = course.locked && course.requirement === "Your pick"
       const removed = added ? (request.removed ?? []) : [...new Set([...(request.removed ?? []), code])]
       const needs = course.unlocks ? ` ${course.unlocks} later ${course.unlocks === 1 ? "course needs" : "courses need"} it first.` : ""
-      change({ ...request, locks, prefer, removed }, `${formatCourseCode(code)} removed.${needs}`)
+      keep({ ...request, locks, prefer, removed }, [code], `${formatCourseCode(code)} removed.${needs}`)
+      preview((p) => dropCard(p, code))
       if (!added) setJustRemoved({ code, unlocks: course.unlocks, registeredIn: course.registered ? term : null })
     },
   }
@@ -219,7 +344,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onDelete: (id) => tabAction(() => api.deletePlan(id), "Plan deleted."),
   }
 
-  const putBack = (code: string) => change({ ...request, removed: (request.removed ?? []).filter((c) => c !== code) }, `${formatCourseCode(code)} is back in your plan.`)
+  const putBack = (code: string) => keep({ ...request, removed: (request.removed ?? []).filter((c) => c !== code) }, [code], `${formatCourseCode(code)} is back in your plan.`)
   const updating = status === "saving"
   const termOptions = initial.termOptions
 
@@ -232,16 +357,44 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       <PlanTabs plans={plans} active={activeId} busy={tabBusy} actions={tabActions} editing={editing} onEditing={setEditing} />
 
       {plan ? (
-        <PlanSummary plan={plan} request={request} status={status} onChange={change} editing={editing} />
+        <PlanSummary plan={plan} request={request} status={status} onChange={replan} editing={editing} />
       ) : (
         <LoadingBlock />
       )}
 
-      {error && <SaveError error={error} onRetry={() => save(request, 0)} onUndo={lastSaved ? undo : null} onReload={onReload} />}
+      {error && <SaveError error={error} onRetry={retry} onDismiss={() => setError(null)} onReload={onReload} />}
+      {rebuilt && !error && (
+        <Alert>
+          <AlertTitle>Your plan was out of date, so it was planned again</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <p>Classes you placed yourself stayed. Check where the others landed.</p>
+            <Button variant="outline" onClick={() => setRebuilt(false)}>
+              Dismiss
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {plan && (
         <>
-          <ViewSwitch view={view} onChange={chooseView} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <ViewSwitch view={view} onChange={chooseView} />
+            {fix && !moving && (
+              <Button variant="outline" className="h-10" onClick={runFix} disabled={updating}>
+                <WrenchIcon aria-hidden="true" />
+                Fix plan
+              </Button>
+            )}
+          </div>
+
+          {undoable && (
+            <div role="status" className="-mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-muted px-5 py-3 text-sm">
+              <p className="flex-1 font-medium">{undoable.message}</p>
+              <Button variant="outline" className="h-10" onClick={() => change(undoable.before, "Undone.")}>
+                Undo
+              </Button>
+            </div>
+          )}
 
           {justRemoved && (
             <div className="-mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-destructive/30 bg-destructive/5 px-5 py-3 text-sm">
@@ -275,12 +428,24 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
 
           {view === "schedule" ? (
             <>
-              {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={change} />}
+              {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={replan} />}
+              {moving && (
+                <div ref={banner} tabIndex={-1} className="outline-none focus-visible:ring-3 focus-visible:ring-ring sticky top-[4.5rem] z-30 -mb-4 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-md lg:top-2">
+                  <p className="flex-1">
+                    <span className="font-semibold">Moving {formatCourseCode(moving.course.courseCode!)}.</span>{" "}
+                    {moving.choices ? "Tap a class to swap, or Add here. Outlined spots break nothing." : "Finding good spots…"}
+                  </p>
+                  <Button variant="secondary" className="h-10" onClick={stopMoving}>
+                    <XIcon aria-hidden="true" />
+                    Cancel
+                  </Button>
+                </div>
+              )}
               <section aria-labelledby="plan-terms" className={updating ? "opacity-60 transition-opacity motion-reduce:transition-none" : undefined} aria-busy={updating}>
                 <h2 id="plan-terms" className="sr-only">
                   Your terms
                 </h2>
-                <PlanYears plan={plan} actions={actions} editing={editing} />
+                <PlanYears plan={plan} actions={actions} editing={editing} moving={moveMode} />
               </section>
               <PlanChecks plan={plan} problemsOnly />
             </>
@@ -295,7 +460,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
               <PlanChecks plan={plan} />
               <ProgramFit
                 request={request}
-                onChange={change}
+                onChange={replan}
                 onNewPlan={(programId) =>
                   tabAction(() => api.createPlan({ copyFrom: planId.current, addProgram: programId }), "New plan made with that program added.")
                 }
@@ -321,22 +486,19 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           onAdd={(code) => {
             setDialog(null)
             const forName = dialog.forHours ? ` for ${dialog.forHours.name}` : ""
-            change(withLock(request, code, dialog.term, dialog.forHours?.group), `${formatCourseCode(code)} added to ${dialog.term}${forName}.`)
+            keep(withLock(request, code, dialog.term, dialog.forHours?.group), [code], `${formatCourseCode(code)} added to ${dialog.term}${forName}.`)
           }}
         />
       )}
-      {dialog?.kind === "move" && (
-        <MoveDialog
-          course={dialog.course}
-          from={dialog.term}
-          request={request}
+      {dialog?.kind === "confirm" && moving && (
+        <MoveConfirmDialog
+          title={dialog.title}
+          issues={dialog.issues}
+          verb={dialog.verb}
           onClose={() => setDialog(null)}
-          onMove={(term, keeps) => {
+          onConfirm={() => {
             setDialog(null)
-            const code = formatCourseCode(dialog.course.courseCode!)
-            const next = keeps.reduce((r, kept) => withLock(r, kept, term), withLock(request, dialog.course.courseCode!, term))
-            change(next, `${code} moved to ${term}.`)
-            if (dialog.course.registered) setRegistration(`${code} is now in ${term} in this plan. You're still registered for it in ${dialog.term}: change that in ONE.UF.`)
+            place(dialog.locks, dialog.message, moving.course, moving.term)
           }}
         />
       )}
@@ -350,9 +512,12 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
             const prefer = [code, ...(request.prefer ?? []).filter((c) => c !== code && c !== old)]
             // A registration is pinned to its term, so swapping it out also takes it out of the plan.
             const removed = dialog.course.registered ? [...new Set([...(request.removed ?? []), old])] : request.removed
-            change(
+            keep(
               { ...request, prefer, removed, locks: request.locks.filter((l) => l.courseCode !== old) },
-              `${formatCourseCode(code)} instead of ${formatCourseCode(old)}.`
+              [old, code],
+              `${formatCourseCode(code)} instead of ${formatCourseCode(old)}.`,
+              // The new course takes the old one's place.
+              dialog.course.registered ? [] : [{ courseCode: code, term: dialog.term }]
             )
             if (dialog.course.registered)
               setRegistration(`${formatCourseCode(code)} replaces ${formatCourseCode(old)} in this plan. You're still registered for ${formatCourseCode(old)} in ${dialog.term}: change that in ONE.UF.`)
@@ -369,7 +534,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
           onSaved={(detail) => {
             const code = dialog.course.courseCode!
             setDialog(null)
-            setPlan((now) => now && { ...now, terms: now.terms.map((t) => (t.code === dialog.term.code ? { ...t, courses: t.courses.map((c) => (c.courseCode === code ? { ...c, details: detail } : c)) } : t)) })
+            const withDetail = (p: PlanData) => ({ ...p, terms: p.terms.map((t) => (t.code === dialog.term.code ? { ...t, courses: t.courses.map((c) => (c.courseCode === code ? { ...c, details: detail } : c)) } : t)) })
+            preview(withDetail)
+            if (confirmed.current) confirmed.current = withDetail(confirmed.current)
             setAnnounce(detail ? `${formatCourseCode(code)} saved.` : `${formatCourseCode(code)} cleared.`)
           }}
         />
@@ -405,7 +572,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => 
   )
 }
 
-function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRetry: () => void; onUndo: (() => void) | null; onReload: () => void }) {
+function SaveError({ error, onRetry, onDismiss, onReload }: { error: ApiError; onRetry: () => void; onDismiss: () => void; onReload: () => void }) {
   if (error.code === "STALE_WRITE")
     return (
       <Alert>
@@ -429,11 +596,9 @@ function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRe
               <li key={m}>{m}</li>
             ))}
           </ul>
-          {onUndo && (
-            <Button variant="outline" onClick={onUndo}>
-              Undo the change
-            </Button>
-          )}
+          <Button variant="outline" onClick={onDismiss}>
+            Dismiss
+          </Button>
         </AlertDescription>
       </Alert>
     )

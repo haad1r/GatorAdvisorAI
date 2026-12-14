@@ -87,3 +87,8 @@ export function groupChecks(checks: PlanCheckItem[], notIncluded: string[]): Che
 export function termProblems(checks: PlanCheckItem[], term: string) {
   return checks.filter((c) => c.term === term && c.severity === "error")
 }
+
+/** What's wrong with one course in its term, without the "COP 3530 in Spring 2027:" the card already shows. */
+export function courseProblems(problems: PlanCheckItem[], courseCode: string) {
+  return problems.filter((p) => p.courseCodes.includes(courseCode)).map((p) => p.message.replace(/^[A-Z]{3} ?\d{4}[A-Z]? in [A-Za-z]+ \d{4}: /, ""))
+}

@@ -24,6 +24,7 @@ export const DEFAULT_CREDIT_CAP = 15
 export const MIN_CREDIT_CAP = 6
 export const MAX_CREDIT_CAP = 18
 export const MAX_LOCKS = 60
+export const MAX_HOLD = 120
 export const MAX_PREFER = 60
 export const MAX_REMOVED = 60
 /** Programs one plan can cover: majors, minors and certificates together. */

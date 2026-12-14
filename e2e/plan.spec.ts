@@ -62,26 +62,108 @@ test("a summer you pick stays light, about 6 credits, and the others stay off", 
   await expect(term(page, "Summer 2028")).toHaveCount(0)
 })
 
-test("moving a course says which terms work and what a move pushes back", async ({ page }) => {
-  await courseMenu(page, "COP 3530", "Move to another term…", "Fall 2027")
-  const dialog = page.getByRole("dialog", { name: "Move COP 3530" })
-  await expect(dialog.getByText(/later courses in your plan need COP 3530 first/)).toBeVisible()
-  await expect(dialog.getByRole("button", { name: /^Spring 2027 Its prerequisites won't be done by then/ })).toBeDisabled()
-  await expect(dialog.getByRole("button", { name: /Fall 2028 Critical Tracking needs it done by Spring 2028/ })).toBeDisabled()
-  await dialog.getByRole("button", { name: /^Spring 2028 / }).click()
-  await expect(dialog).toBeHidden()
-  await expect(saved(page)).toBeVisible()
-  await open(page, "Spring 2028")
-  await expect(term(page, "Spring 2028").getByRole("img", { name: "You placed this here" })).toBeVisible()
+/** The note after a move, swap or fix, with its Undo. */
+const note = (page: Page, text: string) => page.locator("div[role=status] p", { hasText: text })
 
-  await courseMenu(page, "COP 3530", "Let the planner place it")
+async function startMoving(page: Page, code: string, inTerm: string) {
+  await courseMenu(page, code, "Move…", inTerm)
+  await expect(page.getByText(`Moving ${code}.`, { exact: true })).toBeVisible()
+  await expect(page.getByText(/Outlined spots break nothing/)).toBeVisible()
+}
+
+test("Move… turns the plan into a picker: safe spots are outlined and apply at once, others ask first", async ({ page }) => {
+  await startMoving(page, "PHI 3681", "Fall 2027")
+  const safe = page.getByRole("button", { name: "Add here in Spring 2028", exact: true })
+  await expect(safe).toHaveClass(/outline-dashed/)
+  const full = page.getByRole("button", { name: "Add here in Spring 2027", exact: true })
+  await expect(full).toHaveAccessibleDescription(/16 credits there, over your 15-credit limit/)
+  await expect(full).not.toHaveClass(/outline-dashed/)
+  // The menus are out of the way while moving.
+  await expect(page.getByRole("button", { name: /^Change / })).toHaveCount(0)
+
+  await full.click()
+  const confirm = page.getByRole("dialog", { name: "Move PHI 3681 to Spring 2027?" })
+  await expect(confirm.getByText("16 credits there, over your 15-credit limit.")).toBeVisible()
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(confirm).toBeHidden()
+  await expect(page.getByText("Moving PHI 3681.", { exact: true })).toBeVisible()
+
+  const swap = page.getByRole("button", { name: /^Swap with MAS 3114 .* in Spring 2027$/ })
+  await expect(swap).toHaveClass(/outline-dashed/)
+  await swap.click()
+  await expect(page.getByText("Moving PHI 3681.", { exact: true })).toBeHidden()
+  await expect(note(page, "PHI 3681 and MAS 3114 swapped.")).toBeVisible()
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "PHI 3681" })).toBeVisible()
+  await open(page, "Fall 2027")
+  await expect(term(page, "Fall 2027").getByRole("link", { name: "MAS 3114" })).toBeVisible()
   await expect(saved(page)).toBeVisible()
-  await expect(page.getByRole("img", { name: "You placed this here" })).toHaveCount(0)
+  // Nothing else moved.
+  await expect(term(page, "Fall 2027").getByRole("link", { name: "EEL 3701C" })).toBeVisible()
+  await open(page, "Spring 2028")
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "CEN 3031" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "MAS 3114" })).toBeVisible()
+  await expect(page.getByRole("img", { name: /You placed this here|You added this/ })).toHaveCount(0)
+})
+
+test("Esc or Cancel leaves move mode without changing anything", async ({ page }) => {
+  await startMoving(page, "PHI 3681", "Fall 2027")
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("Moving PHI 3681.", { exact: true })).toBeHidden()
+  await startMoving(page, "PHI 3681", "Fall 2027")
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByText("Moving PHI 3681.", { exact: true })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Change PHI 3681" })).toBeVisible()
+})
+
+test("a move that breaks the plan can still be made, and Fix plan sorts it out with an undo", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Fix plan" })).toHaveCount(0)
+  await startMoving(page, "COP 3530", "Fall 2027")
+  await page.getByRole("button", { name: "Add here in Spring 2027", exact: true }).click()
+  const confirm = page.getByRole("dialog", { name: "Move COP 3530 to Spring 2027?" })
+  await expect(confirm.getByText("Its prerequisites won't be done by then: COT 3100.")).toBeVisible()
+  await confirm.getByRole("button", { name: "Move anyway" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "COP 3530" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Fix plan" }).click()
+  await expect(note(page, "Fixed: COP 3530 placed again.")).toBeVisible()
+  await expect(saved(page)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Fix plan" })).toHaveCount(0)
+  await open(page, "Fall 2027")
+  await expect(term(page, "Fall 2027").getByRole("link", { name: "COP 3530" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(saved(page)).toBeVisible()
+  await expect(term(page, "Spring 2027").getByRole("link", { name: "COP 3530" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Fix plan" })).toBeVisible()
+})
+
+test("a moved course shows in its new term while the plan saves, and goes back if the save fails", async ({ page }) => {
+  const scenario = (name: string) => page.evaluate((n) => localStorage.setItem("api-mock-scenario", n), name)
+  await startMoving(page, "PHI 3681", "Fall 2027")
+  await scenario("slow")
+  await page.getByRole("button", { name: "Add here in Spring 2028", exact: true }).click()
+  await open(page, "Spring 2028")
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "PHI 3681" })).toBeVisible()
+  await expect(saved(page)).toBeHidden()
+  await expect(saved(page)).toBeVisible({ timeout: 10_000 })
+
+  await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
+  await startMoving(page, "PHI 3681", "Spring 2028")
+  await scenario("server")
+  await page.getByRole("button", { name: "Add here in Fall 2028", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Try saving again" })).toBeVisible()
+  await expect(term(page, "Spring 2028").getByRole("link", { name: "PHI 3681" })).toBeVisible()
+  await expect(term(page, "Fall 2028").getByRole("link", { name: "PHI 3681" })).toHaveCount(0)
+  await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
 })
 
 test("a course with a choice can be swapped for another that fills the same requirement", async ({ page }) => {
-  await courseMenu(page, "ENC 3246", "Swap for another course…", "Fall 2027")
-  await page.getByRole("dialog", { name: "Swap ENC 3246" }).getByRole("button", { name: /ENC 2210/ }).click()
+  await courseMenu(page, "ENC 3246", "Replace with another course…", "Fall 2027")
+  await page.getByRole("dialog", { name: "Replace ENC 3246" }).getByRole("button", { name: /ENC 2210/ }).click()
   await expect(saved(page)).toBeVisible()
   await expect(page.getByRole("link", { name: "ENC 2210" })).toBeVisible()
   await expect(page.getByRole("link", { name: "ENC 3246" })).toHaveCount(0)
@@ -120,7 +202,7 @@ test("a course you add is checked first and can be removed", async ({ page }) =>
   await dialog.getByRole("button", { name: /COP 3275/ }).click()
   await expect(dialog).toBeHidden()
   await expect(saved(page)).toBeVisible()
-  await expect(term(page, "Spring 2028").getByRole("img", { name: "You added this" })).toBeVisible()
+  await expect(term(page, "Spring 2028").getByText("Your pick")).toBeVisible()
 
   await courseMenu(page, "COP 3275", "Remove from plan")
   await expect(saved(page)).toBeVisible()
@@ -186,7 +268,7 @@ test("a minor becomes its own plan; plans can be switched, renamed and deleted f
   await page.getByRole("button", { name: "Check" }).click()
   await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
   const menu = page.getByRole("button", { name: /^Plans and options/ })
-  await expect(menu).toHaveAccessibleName("Plans and options, open plan: Computer Science + Mathematics")
+  await expect(menu).toHaveAccessibleName(/^Plans and options, open plan: Computer Science \+ Mathematics( \d+ credits)?$/)
   await expect(page.getByText(/This plan adds\s+Mathematics \(minor\)\s+to your major\./)).toBeVisible()
 
   await menu.click()
@@ -201,7 +283,7 @@ test("a minor becomes its own plan; plans can be switched, renamed and deleted f
   await page.getByRole("menuitem", { name: "Rename…" }).click()
   await page.getByLabel("Name", { exact: true }).fill("Math minor")
   await page.getByRole("button", { name: "Save name" }).click()
-  await expect(menu).toHaveAccessibleName("Plans and options, open plan: Math minor")
+  await expect(menu).toHaveAccessibleName(/^Plans and options, open plan: Math minor( \d+ credits)?$/)
 
   await menu.click()
   await page.getByRole("menuitem", { name: "Delete this plan" }).click()
@@ -264,3 +346,13 @@ test("the plan shows its UF credits against 120", async ({ page }) => {
   await expect(uf.getByText(/(\d+ (under|over) 120|Right at 120)/)).toBeVisible()
   await expect(uf.getByText("9 AP and transfer credits aren't counted.")).toBeVisible()
 })
+
+for (const scheme of ["light", "dark"] as const)
+  test(`move mode and its confirm dialog have no axe violations (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })
+    await startMoving(page, "PHI 3681", "Fall 2027")
+    expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([])
+    await page.getByRole("button", { name: "Add here in Spring 2027", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Move PHI 3681 to Spring 2027?" })).toBeVisible()
+    expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([])
+  })

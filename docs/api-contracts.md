@@ -17,6 +17,8 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 | 409 | STALE_WRITE | Someone saved in between; reload |
 | 500 | SERVER | Our failure; nothing is half-reported as done |
 
+- **Server-Timing.** `GET`/`PUT /api/plan`, `POST /api/plans`, `/api/plan/add`, `/api/plan/move` and `/api/plan/estimate` send a `Server-Timing` header: `record` (reading the student's record), `plan-read`, `build`, `planner` and `validate` (with `desc="N runs"` when a step ran more than once), `details`, and `total`. It's for measuring speed in the browser's network panel; nothing reads it.
+
 ## Server functions for the AI team
 
 - `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
@@ -779,7 +781,7 @@ Each `TermSchedule` meeting carries a `classNumber`, and a class with no weekly 
 A plan for these choices, not saved.
 Errors: 401, 500, 400, 404.
 
-Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way. `programIds` (optional, 1 to 6): the plan's own programs, primary first, in place of the declared major plus `programs`; it may leave the declared major out. `summerTerms` (optional): the summers to plan, such as `["Summer 2027"]`; without it, `summer: true` means every summer. The list is exactly the student's pick: if the plan's graduation term later moves out, summers after the ones listed stay unplanned until picked, they are not added for the student):
+Request (`prefer`: courses picked first where a requirement offers a choice, from Swap; `removed`: courses the student took out, which leave a gap. Plans saved before 2026-12-02 send `avoid`, read the same way. `programIds` (optional, 1 to 6): the plan's own programs, primary first, in place of the declared major plus `programs`; it may leave the declared major out. `summerTerms` (optional): the summers to plan, such as `["Summer 2027"]`; without it, `summer: true` means every summer. `hold` (optional, up to 120): the other planned classes as `{ courseCode, term }`, kept exactly where they are; the client sends it for a move, swap, add or remove so nothing else shifts, and leaves it out to plan from scratch (settings, Fix plan). Entries that don't apply (not a course, a past term, removed, or pinned by the student) are dropped, never refused. `GET /api/plan` returns it in `saved.request`, read back from the saved classes the student didn't pin. The list is exactly the student's pick: if the plan's graduation term later moves out, summers after the ones listed stay unplanned until picked, they are not added for the student):
 
 ```json
 {
@@ -964,23 +966,26 @@ The planner is the cost, so the answer is cached per student, record version and
 
 ### POST /api/plan/move
 
-Where one planned course could go instead, term by term. Saves nothing. Body: the plan request plus `courseCode`.
+Everywhere one planned course could go, for move mode. Saves nothing. Body: the plan request (with `hold`) plus `courseCode`.
 Errors: 401, 400 (bad code, or not in the plan), 404, 500.
 
 ```json
 {
   "options": [
-    { "term": "Spring 2027", "current": false, "ok": false, "reason": "Its prerequisites won't be done by then. Prerequisite not met: COP 3503C; COT 3100.", "graduation": null, "delayed": 0 },
-    { "term": "Fall 2027", "current": true, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 0 },
-    { "term": "Spring 2028", "current": false, "ok": true, "reason": null, "graduation": "Spring 2029", "delayed": 7 },
-    { "term": "Fall 2028", "current": false, "ok": false, "reason": "Critical Tracking needs it done by Spring 2028.", "graduation": null, "delayed": 0 }
+    { "term": "Spring 2027", "current": false, "ok": false, "reason": "16 credits there, over your 15-credit limit.", "issues": ["16 credits there, over your 15-credit limit."], "graduation": null, "delayed": 0, "locks": [{ "courseCode": "PHI3681", "term": "Spring 2027" }] },
+    { "term": "Fall 2027", "current": true, "ok": true, "reason": null, "issues": [], "graduation": "Spring 2029", "delayed": 0, "locks": [] },
+    { "term": "Spring 2028", "current": false, "ok": true, "reason": null, "issues": [], "graduation": null, "delayed": 0, "locks": [{ "courseCode": "PHI3681", "term": "Spring 2028" }] }
+  ],
+  "swaps": [
+    { "courseCode": "MAS3114", "term": "Spring 2027", "ok": true, "issues": [], "locks": [{ "courseCode": "PHI3681", "term": "Spring 2027" }, { "courseCode": "MAS3114", "term": "Fall 2027" }] },
+    { "courseCode": "CEN3031", "term": "Spring 2028", "ok": false, "issues": ["CEN 3031's prerequisites won't be done by then: COP 3530."], "locks": [{ "courseCode": "PHI3681", "term": "Spring 2028" }, { "courseCode": "CEN3031", "term": "Fall 2027" }] }
   ]
 }
 ```
 
-`delayed` counts other courses that would move to a later term. Moving is a lock in that term, saved with PUT.
+`options` are the plan's terms (adding the course there); `swaps` are the planned classes in other terms it could trade places with. Each is checked by changing the plan as it stands and validating that once (`engine.validatePlan`), not by planning again: one plan build plus one quick check per choice. Everything can be picked. `issues` lists only what the change would newly break (prerequisites not done, over the credit limit, later courses that need it first, Critical Tracking, a lab apart from its class); `ok` is `issues` being empty, shown as an outlined spot. `locks` is exactly what to pin for that choice, with labs travelling with their class; the client saves those locks with everything else in `hold`. `reason`, `graduation` and `delayed` remain for older clients.
 
-`keeps` (only when present) lists courses already in that term that are taken with this one (a lab and its class). The move locks them there too, so the planner can't move them out again. A plan that already doesn't fit still allows a move that brings the two together and adds no new problem.
+`keeps` (only when present) lists courses already in that term that are taken with this one (a lab and its class); they're in `locks` too.
 
 ### POST /api/plan/add
 
