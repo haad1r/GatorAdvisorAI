@@ -44,7 +44,7 @@ type Slot = { kind: "history"; term: PlanHistoryTerm } | { kind: "plan"; term: P
  * taken (with grades), the current one, then the plan. Fall, spring and summer
  * side by side; one column on phones.
  */
-export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseActions }) {
+export function PlanYears({ plan, actions, editing = true }: { plan: PlanView; actions?: CourseActions; editing?: boolean }) {
   const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...plan.terms.map((term): Slot => ({ kind: "plan", term }))]
   const withSummer = slots.some((s) => s.term.term.startsWith("Summer"))
   const columns = withSummer ? SEASONS : SEASONS.slice(0, 2)
@@ -55,10 +55,11 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
     years.get(y.key)!.slots.push(s)
   }
   const first = plan.terms.find((t) => t.credits > 0)?.term
+  const upcoming = plan.terms[0]?.term
 
   return (
     <div className="flex flex-col gap-6">
-      {plan.earlier && (
+      {editing && plan.earlier && (
         <p className="text-sm text-muted-foreground">
           {plan.earlier.credits} transfer and exam credits from {plan.earlier.courses} {plan.earlier.courses === 1 ? "course" : "courses"}.
         </p>
@@ -77,7 +78,7 @@ export function PlanYears({ plan, actions }: { plan: PlanView; actions?: CourseA
                 return slot.kind === "history" ? (
                   <HistoryColumn key={season} term={slot.term} />
                 ) : (
-                  <TermColumn key={season} term={slot.term} plan={plan} startOpen={slot.term.term === first} actions={actions} />
+                  <TermColumn key={season} term={slot.term} plan={plan} startOpen={slot.term.term === first} upcoming={slot.term.term === upcoming} actions={actions} />
                 )
               })}
             </ul>
@@ -139,7 +140,7 @@ function HistoryColumn({ term }: { term: PlanHistoryTerm }) {
   )
 }
 
-function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: PlanView; startOpen: boolean; actions?: CourseActions }) {
+function TermColumn({ term, plan, startOpen, upcoming = false, actions }: { term: PlanTerm; plan: PlanView; startOpen: boolean; upcoming?: boolean; actions?: CourseActions }) {
   const [open, setOpen] = React.useState(startOpen)
   const id = `term-${term.term.replace(" ", "-").toLowerCase()}`
   const scale = term.summer ? 12 : Math.max(plan.load, term.credits)
@@ -148,7 +149,11 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
   const preview = codes.slice(0, 3).join(", ") + (codes.length > 3 ? ` and ${codes.length - 3} more` : "")
 
   return (
-    <li className="flex flex-col gap-2 border-t border-border pt-3">
+    <li className={cn("relative flex flex-col gap-2", upcoming ? "-mx-3 mt-2 rounded-xl border-2 border-brand-blue px-3 pt-4 pb-2" : "border-t border-border pt-3")}>
+      {/* The label sits on the outline, in its colour. */}
+      {upcoming && (
+        <span className="absolute -top-2.5 left-3 bg-background px-1.5 text-xs leading-5 font-semibold text-brand-blue">Upcoming</span>
+      )}
       <div className="flex items-baseline justify-between gap-3">
         <h4 className="text-base font-semibold">
           <button
@@ -160,8 +165,12 @@ function TermColumn({ term, plan, startOpen, actions }: { term: PlanTerm; plan: 
           >
             <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
             <span id={`${id}-name`}>{term.term}</span>
+            {upcoming && <span className="sr-only">, upcoming</span>}
           </button>
-          <span className="hidden lg:inline">{term.term}</span>
+          <span className="hidden lg:inline">
+            {term.term}
+            {upcoming && <span className="sr-only">, upcoming</span>}
+          </span>
         </h4>
         <span className="flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
           {problems.length > 0 && (

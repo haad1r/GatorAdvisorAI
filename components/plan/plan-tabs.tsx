@@ -1,14 +1,13 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
-import { EllipsisIcon, PlusIcon, StarIcon } from "lucide-react"
-import { cn } from "cn"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { useRouter } from "next/navigation"
+import { CheckIcon, ChevronDownIcon, CopyIcon, PencilIcon, PlusIcon, SlidersHorizontalIcon, StarIcon, Trash2Icon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import type { PlanTab } from "@/lib/api/types"
 
 /** As lib/server/plan.ts allows. */
@@ -24,85 +23,107 @@ export type TabActions = {
 }
 
 /**
- * The student's plans as tabs: the main one (used by the dashboard and "Add to
- * plan") is starred. Arrow keys move between tabs, as a tab list should.
+ * The open plan's name with one chevron menu: the other plans, a new plan,
+ * editing, and changes to this plan. Small enough for a phone. The main plan
+ * (used by the dashboard and "Add to plan") is starred.
  */
-export function PlanTabs({ plans, active, busy, actions }: { plans: PlanTab[]; active: string | null; busy: boolean; actions: TabActions }) {
+export function PlanTabs({
+  plans,
+  active,
+  busy,
+  actions,
+  editing,
+  onEditing,
+}: {
+  plans: PlanTab[]
+  active: string | null
+  busy: boolean
+  actions: TabActions
+  editing: boolean
+  onEditing: (editing: boolean) => void
+}) {
+  const router = useRouter()
   const [renaming, setRenaming] = React.useState<PlanTab | null>(null)
-  const refs = React.useRef<(HTMLButtonElement | null)[]>([])
-  if (plans.length === 0) return null
-  const current = plans.find((p) => p.id === active)
-
-  function onKey(e: React.KeyboardEvent, i: number) {
-    const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null
-    if (next === null) return
-    e.preventDefault()
-    const j = (next + plans.length) % plans.length
-    refs.current[j]?.focus()
-    actions.onOpen(plans[j].id)
-  }
+  const current = plans.find((p) => p.id === active) ?? null
+  const canAdd = plans.length < MAX_PLANS && !busy
 
   return (
-    <div className="flex flex-wrap items-end gap-x-1 gap-y-2 border-b border-border">
-      <div role="tablist" aria-label="Your plans" className="flex flex-wrap gap-x-1">
-        {plans.map((p, i) => {
-          const selected = p.id === active
-          return (
-            <button
-              key={p.id}
-              ref={(el) => {
-                refs.current[i] = el
-              }}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              disabled={busy && !selected}
-              onKeyDown={(e) => onKey(e, i)}
-              onClick={() => !selected && actions.onOpen(p.id)}
-              className={cn(
-                "-mb-px flex min-h-11 items-center gap-1.5 rounded-t-lg border-b-2 px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                selected ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {p.primary && <StarIcon aria-label="Main plan" className="size-3.5 fill-current text-primary" />}
-              {p.name}
-              {p.credits !== null && (
-                <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-                  {p.credits}
-                  <span className="sr-only"> credits</span>
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </div>
-      {current && (
-        <Menu>
-          <MenuTrigger render={<Button variant="ghost" size="icon" className="mb-0.5 size-10 text-muted-foreground" aria-label={`Change the plan ${current.name}`} />}>
-            <EllipsisIcon aria-hidden="true" />
-          </MenuTrigger>
-          <MenuContent align="start">
-            <MenuItem onClick={() => setRenaming(current)}>Rename…</MenuItem>
-            {plans.length < MAX_PLANS && <MenuItem onClick={actions.onDuplicate}>Duplicate this plan</MenuItem>}
-            {!current.primary && <MenuItem onClick={() => actions.onMakeMain(current.id)}>Make this my main plan</MenuItem>}
-            {plans.length > 1 && (
-              <MenuItem className="text-destructive" onClick={() => actions.onDelete(current.id)}>
-                Delete this plan
+    <div className="flex flex-wrap items-center gap-2">
+      <Menu>
+        <MenuTrigger
+          render={<Button variant="ghost" className="-ml-2 h-10 max-w-full gap-2 px-2 text-base font-semibold" disabled={busy} aria-label={`Plans and options, open plan: ${current?.name ?? "My plan"}`} />}
+        >
+          {current?.primary && <StarIcon aria-hidden="true" className="size-4 fill-current text-primary" />}
+          <span className="truncate">{current?.name ?? "My plan"}</span>
+          {current?.credits != null && (
+            <span className="rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {current.credits}
+              <span className="sr-only"> credits</span>
+            </span>
+          )}
+          <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        </MenuTrigger>
+        <MenuContent align="start" className="w-72">
+          {plans.length > 1 && (
+            <>
+              <MenuGroup>
+                <MenuGroupLabel>Your plans</MenuGroupLabel>
+                {plans.map((p) => (
+                  <MenuItem key={p.id} onClick={() => p.id !== active && actions.onOpen(p.id)} aria-current={p.id === active ? "true" : undefined}>
+                    {p.id === active ? <CheckIcon aria-hidden="true" /> : <span aria-hidden="true" className="size-4" />}
+                    <span className="min-w-0 flex-1 truncate">
+                      {p.name}
+                      {p.primary && <span className="sr-only"> (main plan)</span>}
+                    </span>
+                    {p.primary && <StarIcon aria-hidden="true" className="fill-current !text-primary" />}
+                    {p.credits != null && <span className="text-xs tabular-nums text-muted-foreground">{p.credits}</span>}
+                  </MenuItem>
+                ))}
+              </MenuGroup>
+              <MenuSeparator />
+            </>
+          )}
+          <MenuItem onClick={() => onEditing(!editing)}>
+            {editing ? <CheckIcon aria-hidden="true" /> : <SlidersHorizontalIcon aria-hidden="true" />}
+            {editing ? "Done editing" : "Edit plan"}
+          </MenuItem>
+          <MenuItem disabled={!canAdd} onClick={() => router.push("/plan/new")}>
+            <PlusIcon aria-hidden="true" />
+            New plan
+          </MenuItem>
+          {current && (
+            <>
+              <MenuSeparator />
+              <MenuItem onClick={() => setRenaming(current)}>
+                <PencilIcon aria-hidden="true" />
+                Rename…
               </MenuItem>
-            )}
-          </MenuContent>
-        </Menu>
-      )}
-      {plans.length < MAX_PLANS && !busy ? (
-        <Link href="/plan/new" className={cn(buttonVariants({ variant: "ghost" }), "mb-0.5 ml-auto h-10 text-muted-foreground")}>
-          <PlusIcon aria-hidden="true" />
-          New plan
-        </Link>
-      ) : (
-        <Button variant="ghost" className="mb-0.5 ml-auto h-10 text-muted-foreground" disabled>
-          <PlusIcon aria-hidden="true" />
-          New plan
+              {plans.length < MAX_PLANS && (
+                <MenuItem onClick={actions.onDuplicate}>
+                  <CopyIcon aria-hidden="true" />
+                  Duplicate this plan
+                </MenuItem>
+              )}
+              {!current.primary && (
+                <MenuItem onClick={() => actions.onMakeMain(current.id)}>
+                  <StarIcon aria-hidden="true" />
+                  Make this my main plan
+                </MenuItem>
+              )}
+              {plans.length > 1 && (
+                <MenuItem className="text-destructive" onClick={() => actions.onDelete(current.id)}>
+                  <Trash2Icon aria-hidden="true" className="!text-destructive" />
+                  Delete this plan
+                </MenuItem>
+              )}
+            </>
+          )}
+        </MenuContent>
+      </Menu>
+      {editing && (
+        <Button variant="outline" className="ml-auto h-10" onClick={() => onEditing(false)}>
+          <CheckIcon aria-hidden="true" />
+          Done editing
         </Button>
       )}
       {renaming && (
