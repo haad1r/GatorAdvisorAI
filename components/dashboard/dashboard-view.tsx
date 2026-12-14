@@ -8,6 +8,7 @@ import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { creditLines } from "@/components/audit/stats"
 import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
+import { TermClasses } from "./term-classes"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
 import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
@@ -77,6 +78,7 @@ function PathSection({ today }: { today: string }) {
   const audit = useLoad(React.useCallback(() => api.getAudit(), [api]))
   // Optional: without a saved plan the later bars just say "Not planned yet".
   const plan = useLoad(React.useCallback(() => api.getPlan(), [api]))
+  const [selected, setSelected] = React.useState<string | null>(null)
 
   const failed = [profile, audit].find((l) => l.state.kind === "error")
   const heading = (
@@ -93,10 +95,20 @@ function PathSection({ today }: { today: string }) {
           <LoadFailed error={failed.state.error} onRetry={failed.retry} />
         </>
       ) : profile.state.kind === "ok" && audit.state.kind === "ok" ? (
-        <div className="grid items-end gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-14">
-          <PathSummary profile={profile.state.data} audit={audit.state.data} />
-          <TermTimeline bars={buildTermBars(profile.state.data, audit.state.data, plan.state.kind === "ok" ? plan.state.data : null, today)} />
-        </div>
+        (() => {
+          const saved = plan.state.kind === "ok" ? plan.state.data : null
+          const bars = buildTermBars(profile.state.data, audit.state.data, saved, today)
+          const open = bars.find((b) => b.term === selected)
+          return (
+            <div className="flex flex-col gap-8">
+              <div className="grid items-end gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-14">
+                <PathSummary profile={profile.state.data} audit={audit.state.data} />
+                <TermTimeline bars={bars} selected={selected} onSelect={(term) => setSelected((t) => (t === term ? null : term))} />
+              </div>
+              {open && <TermClasses key={open.term} bar={open} plan={saved} onClose={() => setSelected(null)} />}
+            </div>
+          )
+        })()
       ) : (
         <>
           {heading}
@@ -176,7 +188,7 @@ function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse 
   })
 }
 
-export function TermTimeline({ bars }: { bars: TermBar[] }) {
+export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBar[]; selected?: string | null; onSelect?: (term: string) => void }) {
   /* Escape closes the open details until the pointer or focus moves to a term again (WCAG 1.4.13). */
   const [dismissed, setDismissed] = React.useState(false)
   React.useEffect(() => {
@@ -199,6 +211,9 @@ export function TermTimeline({ bars }: { bars: TermBar[] }) {
           const unknown = b.state === "done" && b.credits == null
           const height = b.state === "planned" ? b.plan?.credits : unknown ? null : b.credits
           const side = i < bars.length / 2 ? "left-0" : "right-0"
+          const pct = height == null || (b.state === "planned" && !b.plan) ? null : Math.max(4, (height / scale) * 100)
+          const shown = b.state === "planned" ? (b.plan?.credits ?? null) : unknown ? null : b.credits
+          const on = selected === b.term
           return (
             <li
               key={b.term}
@@ -206,25 +221,49 @@ export function TermTimeline({ bars }: { bars: TermBar[] }) {
               onFocus={() => setDismissed(false)}
               className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5"
             >
-              <div
-                tabIndex={0}
-                role="img"
-                aria-label={termDescription(b)}
-                className="flex h-32 items-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-36"
-              >
-                <div
-                  className={cn(
-                    "w-full rounded-md transition-[transform,filter] duration-200 ease-out group-hover:-translate-y-1 group-hover:brightness-110 group-focus-within:-translate-y-1 group-focus-within:brightness-110 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0",
-                    b.state === "done" && !unknown && BAR.done,
-                    b.state === "now" && BAR.now,
-                    b.state === "planned" && (b.plan ? BAR.planned : cn("h-full", BAR.empty)),
-                    unknown && cn("flex h-full items-center justify-center text-sm font-semibold text-foreground", BAR.unknown)
-                  )}
-                  style={height == null || (b.state === "planned" && !b.plan) ? undefined : { height: `${Math.max(4, (height / scale) * 100)}%` }}
-                >
-                  {unknown ? "?" : null}
-                </div>
-              </div>
+              {/* The top strip holds each bar's number, so the details above the chart never cover one. */}
+              {(() => {
+                const fill = (
+                  <div className="relative flex h-full items-end">
+                    {shown != null && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute inset-x-0 text-center text-[10px] font-semibold tabular-nums transition-transform duration-200 ease-out group-hover:-translate-y-1 group-focus-within:-translate-y-1 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0 sm:text-xs",
+                          b.state === "now" ? "text-brand-blue" : "text-muted-foreground",
+                          on && "text-foreground"
+                        )}
+                        style={{ bottom: `calc(${pct ?? 0}% + 0.25rem)` }}
+                      >
+                        {shown}
+                      </span>
+                    )}
+                    <div
+                      className={cn(
+                        "w-full rounded-md transition-[transform,filter] duration-200 ease-out group-hover:-translate-y-1 group-hover:brightness-110 group-focus-within:-translate-y-1 group-focus-within:brightness-110 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-focus-within:translate-y-0",
+                        b.state === "done" && !unknown && BAR.done,
+                        b.state === "now" && BAR.now,
+                        b.state === "planned" && (b.plan ? BAR.planned : cn("h-full", BAR.empty)),
+                        unknown && cn("flex h-full items-center justify-center text-sm font-semibold text-foreground", BAR.unknown),
+                        selected && !on && "opacity-45"
+                      )}
+                      style={pct == null ? undefined : { height: `${pct}%` }}
+                    >
+                      {unknown ? "?" : null}
+                    </div>
+                  </div>
+                )
+                const box = "flex h-36 flex-col justify-end rounded-md pt-5 outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-40"
+                return onSelect ? (
+                  <button type="button" aria-label={termDescription(b)} aria-pressed={on} onClick={() => onSelect(b.term)} className={cn(box, "cursor-pointer")}>
+                    {fill}
+                  </button>
+                ) : (
+                  <div tabIndex={0} role="img" aria-label={termDescription(b)} className={box}>
+                    {fill}
+                  </div>
+                )
+              })()}
               <span
                 aria-hidden="true"
                 className={cn("flex flex-col items-center gap-0.5 text-[10px] sm:text-xs", b.state === "now" ? "font-semibold text-foreground" : "text-muted-foreground")}
@@ -240,7 +279,8 @@ export function TermTimeline({ bars }: { bars: TermBar[] }) {
                   "invisible absolute bottom-full z-20 mb-2 w-max max-w-56 translate-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-sm text-popover-foreground opacity-0 shadow-md transition-[opacity,translate,visibility] duration-200 ease-out after:absolute after:inset-x-0 after:top-full after:h-2.5 motion-reduce:transition-none",
                   !dismissed &&
                     "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100",
-                  side
+                  side,
+                  on && "hidden"
                 )}
               >
                 <p className="font-semibold">{b.term}</p>

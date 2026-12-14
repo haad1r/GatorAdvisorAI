@@ -48,7 +48,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
 })
 
 test("duplicating, comparing and changing the primary schedule", async ({ page }) => {
-  await choose(page.getByLabel("Term"), "Fall 2026")
+  await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   await expect(page.getByRole("button", { name: /My schedule \(primary\)/ })).toBeVisible()
   await expect(page.getByRole("group", { name: "PHY 2048 class 14332" })).toBeVisible()
 
@@ -73,22 +73,23 @@ test("duplicating, comparing and changing the primary schedule", async ({ page }
 })
 
 test("switching schedules waits for unsaved changes", async ({ page }) => {
-  await choose(page.getByLabel("Term"), "Fall 2026")
+  await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   await page.getByLabel("Schedule name").fill("Renamed")
   await expect(page.getByText("Save or discard your changes to switch schedules.")).toBeVisible()
-  await expect(page.getByLabel("Term")).toBeDisabled()
+  const other = page.getByRole("group", { name: "Semester" }).getByRole("button", { pressed: false }).first()
+  await expect(other).toBeDisabled()
   await page.getByRole("button", { name: "Discard changes" }).click()
-  await expect(page.getByLabel("Term")).toBeEnabled()
+  await expect(other).toBeEnabled()
 })
 
 test("the builder fits a phone screen", async ({ page }) => {
-  await choose(page.getByLabel("Term"), "Fall 2026")
+  await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   await expect(page.getByRole("group", { name: "COT 3100 class 11529" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
 test("the registration check finds an overlap the student entered, and needs a save first", async ({ page }) => {
-  await choose(page.getByLabel("Term"), "Fall 2026")
+  await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   const check = page.getByRole("region", { name: "Registration check" })
   await check.getByRole("button", { name: "Check this schedule" }).click()
   await expect(check.getByText("Some things couldn't be checked")).toBeVisible()
@@ -194,7 +195,7 @@ test("an online class needs no times, and sits above the calendar", async ({ pag
 })
 
 test("a class folds away, and tapping it on the calendar shows its card", async ({ page }) => {
-  await choose(page.getByLabel("Term"), "Fall 2026")
+  await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   const details = page.getByRole("button", { name: "COT 3100 details" })
   await expect(details).toHaveAttribute("aria-expanded", "false")
   await expect(page.locator("#sections\\.0\\.meetings\\.0\\.start")).toBeHidden()
@@ -234,8 +235,8 @@ test("the semester schedule opens a class's card", async ({ page }) => {
 test("the semester schedule shows one weekly pattern, lists exam dates, and switches only by semester", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
   await page.goto("/schedule")
-  const semester = page.getByLabel("Semester")
-  await expect(semester).toHaveText("Fall 2026")
+  const semester = page.getByRole("group", { name: "Semester" })
+  await expect(semester.getByRole("button", { name: "Fall 2026" })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByRole("button", { name: /week/i })).toHaveCount(0)
   await expect(page.getByRole("list", { name: "Not on the calendar" }).getByRole("button", { name: /ENC 2210\s*Online/ })).toBeVisible()
 
@@ -247,10 +248,10 @@ test("the semester schedule shows one weekly pattern, lists exam dates, and swit
   await expect(page.getByRole("dialog", { name: /PHY 2048/ })).toBeVisible()
   await page.keyboard.press("Escape")
 
-  await choose(semester, "Spring 2027")
+  await semester.getByRole("button", { name: "Spring 2027" }).click()
   await expect(page.getByText("No classes in Spring 2027")).toBeVisible()
   await expect(exams).toHaveCount(0)
-  await choose(semester, "Fall 2026")
+  await semester.getByRole("button", { name: "Fall 2026" }).click()
   await expect(exams).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

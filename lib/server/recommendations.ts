@@ -7,6 +7,7 @@ import { prepareRecord, type RecordInput } from "@/lib/server/academic-record"
 import { termName } from "@/lib/server/audit-view"
 import { loadRecordInput } from "@/lib/server/record"
 import { courseVectors } from "@/lib/server/course-vectors"
+import { db } from "@/lib/server/db"
 import { dismissedCourses } from "@/lib/server/recommendation-events"
 import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
@@ -57,9 +58,11 @@ export async function recommendationsResponse(userId: string): Promise<{ data: R
   // A failed read must not bring dismissed courses back.
   const dismissed = await dismissedCourses(userId)
   if ("error" in dismissed) return { response: dbError(dismissed.error, "We couldn't load your dismissed courses.") }
+  const planned = await plannedCourses(userId)
+  if ("error" in planned) return { response: dbError(planned.error, "We couldn't load your plan.") }
 
   try {
-    const baseline = buildRecommendations(loaded.input, answers, dismissed.courseCodes)
+    const baseline = buildRecommendations(loaded.input, answers, dismissed.courseCodes, planned.courseIds)
     const served = serveRecommendationModel(userId, baseline, { canSign: !!provenanceKey() })
     return { data: signRecommendationList(userId, served) }
   } catch {
@@ -67,7 +70,17 @@ export async function recommendationsResponse(userId: string): Promise<{ data: R
   }
 }
 
-function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: string[]): RecommendationList {
+/** The main plan's courses, which the student already means to take. */
+async function plannedCourses(userId: string): Promise<{ courseIds: Set<string> } | { error: { code?: string } }> {
+  const plan = await db().from("plans").select("id").eq("user_id", userId).eq("is_primary", true).maybeSingle()
+  if (plan.error) return { error: plan.error }
+  if (!plan.data) return { courseIds: new Set() }
+  const rows = await db().from("plan_courses").select("course_code").eq("user_id", userId).eq("plan_id", (plan.data as { id: string }).id)
+  if (rows.error) return { error: rows.error }
+  return { courseIds: new Set(((rows.data ?? []) as { course_code: string }[]).map((r) => toCourseId(r.course_code))) }
+}
+
+function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: string[], planned: Set<string> = new Set()): RecommendationList {
   const engine = getEngine()
   const { catalog } = engine
   // Without a major the catalog knows, eligibility still works; requirement progress doesn't.
@@ -81,7 +94,7 @@ function buildRecommendations(loaded: RecordInput, answers: Answers, dismissed: 
   const withdrawn = new Set(input.attempts.filter((a) => a.grade === "W").map((a) => a.id))
   const held = new Set(leftOut.filter((a) => !withdrawn.has(a.attemptId)).map((a) => toCourseId(a.courseCode)))
   const pool = Object.values(catalog.courses)
-    .filter((c) => c.origin === "catalog" && !held.has(c.id))
+    .filter((c) => c.origin === "catalog" && !held.has(c.id) && !planned.has(c.id))
     .map((c) => c.id)
 
   // Major scope is hidden for undeclared students (survey_v1).

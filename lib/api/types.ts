@@ -614,6 +614,9 @@ export type RecommendationList = {
   caveats: string[]
 }
 
+/** A course the student liked on a recommendation list. */
+export type LikedCourse = { courseCode: string; title: string | null; credits: { min: number; max: number } | null }
+
 export type Conversation = { id: string; title: string; createdAt: string; updatedAt: string }
 
 export type ChatRole = "user" | "assistant" | "tool"

@@ -14,12 +14,45 @@ test("ask a question: an engine answer with its notice and source, then an unkno
   await box.press("Enter")
   await expect(log.getByText("Advisor · Unknown")).toBeVisible()
   await expect(box).toHaveValue("")
-  await expect(page.getByRole("combobox", { name: "Conversation" })).not.toHaveText("New conversation")
+  await expect(page.getByRole("heading", { level: 2, name: "Am I on track with Critical Tracking?" })).toBeVisible()
 
   // With a conversation on screen, sources and notices stay accessible and nothing scrolls sideways.
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+})
+
+test("a conversation can be renamed and deleted from its menu, and the chat box keeps its header in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/advisor")
+  await page.getByRole("button", { name: "Am I on track with Critical Tracking?" }).click()
+  await expect(page.getByRole("log", { name: "Conversation" }).getByText("Engine results, no AI used")).toBeVisible()
+
+  const box = page.getByRole("textbox", { name: "Your question" })
+  for (const q of ["What requirements do I have left?", "Can I take COP3530 next term?", "What is in my plan next semester?"]) {
+    await expect(page.getByText("Checking your records", { exact: false })).toHaveCount(0)
+    await box.fill(q)
+    await box.press("Enter")
+    await expect(box).toHaveValue("")
+  }
+  await expect(page.getByText("Checking your records", { exact: false })).toHaveCount(0)
+  // The page itself doesn't scroll: the box does.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(page.getByRole("heading", { level: 2, name: "Am I on track with Critical Tracking?" })).toBeInViewport()
+
+  const rail = page.getByRole("navigation", { name: "Conversations" })
+  await rail.getByRole("button", { name: "Change Am I on track with Critical Tracking?" }).click()
+  await page.getByRole("menuitem", { name: "Rename…" }).click()
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Tracking check")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("heading", { level: 2, name: "Tracking check" })).toBeVisible()
+  await expect(rail.getByRole("button", { name: "Tracking check", exact: true })).toHaveAttribute("aria-current", "true")
+
+  await page.getByRole("region", { name: "Tracking check" }).getByRole("button", { name: "Change Tracking check" }).click()
+  await page.getByRole("menuitem", { name: "Delete…" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByRole("heading", { level: 2, name: "New conversation" })).toBeVisible()
+  await expect(rail.getByText("Your conversations show here.")).toBeVisible()
 })
 
 test("a refused request keeps the question to send again", async ({ page }) => {

@@ -49,6 +49,7 @@ type Store = {
   survey: SurveySubmission | null
   plans: MockPlan[]
   dismissed: Set<string>
+  liked: Set<string>
   conversations: (Conversation & { messages: ChatMessage[] })[]
   /** Seeded on first use (the fixture loads lazily). */
   schedules: SavedSchedule[] | null
@@ -67,6 +68,7 @@ function freshStore(): Store {
     survey: surveyFixture,
     plans: [],
     dismissed: new Set<string>(),
+    liked: new Set<string>(),
     conversations: [],
     schedules: null,
     classes: new Map<string, ClassDetail>(),
@@ -219,6 +221,7 @@ export const routes: Record<string, Handler> = {
       survey: null,
       plans: [],
       dismissed: new Set(),
+      liked: new Set(),
       conversations: [],
       schedules: [],
       classes: new Map(),
@@ -234,10 +237,21 @@ export const routes: Record<string, Handler> = {
     for (const e of (body as RecommendationEventBatch).events) {
       if (e.event === "not_interested") store.dismissed.add(e.courseCode)
       else if (e.event === "liked" || e.event === "added_to_plan") store.dismissed.delete(e.courseCode)
+      if (e.event === "liked") store.liked.add(e.courseCode)
+      else if (e.event === "disliked" || e.event === "not_interested") store.liked.delete(e.courseCode)
     }
     return ok(null)
   },
   "GET /api/recommendations/dismissed": () => ok({ courseCodes: [...store.dismissed].sort() }),
+  "GET /api/recommendations/liked": () => {
+    const all = recommendationsFixture(new Set()).results
+    return ok({
+      courses: [...store.liked].sort().map((courseCode) => {
+        const r = all.find((x) => x.courseCode === courseCode)
+        return { courseCode, title: r?.title ?? null, credits: r?.credits ?? null }
+      }),
+    })
+  },
 
   "GET /api/conversations": () => ok(store.conversations.map(({ id, title, createdAt, updatedAt }) => ({ id, title, createdAt, updatedAt }))),
   "POST /api/conversations": (body) => {
@@ -245,6 +259,20 @@ export const routes: Record<string, Handler> = {
     const conversation = { id: `conversation-${store.conversations.length + 1}`, title: (body as { title?: string }).title ?? "", createdAt: now, updatedAt: now }
     store.conversations.unshift({ ...conversation, messages: [] })
     return ok(conversation)
+  },
+  "PATCH /api/conversations/:id": (body, query) => {
+    const found = store.conversations.find((c) => c.id === query.get("id"))
+    if (!found) return fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
+    const title = (body as { title?: string }).title?.trim() ?? ""
+    if (!title) return invalid({ title: ["Give it a name."] })
+    if (title.length > 120) return invalid({ title: ["Keep it under 120 characters."] })
+    found.title = title
+    return ok({ id: found.id, title: found.title, createdAt: found.createdAt, updatedAt: found.updatedAt })
+  },
+  "DELETE /api/conversations/:id": (_body, query) => {
+    const before = store.conversations.length
+    store.conversations = store.conversations.filter((c) => c.id !== query.get("id"))
+    return store.conversations.length < before ? ok(null) : fail({ code: "NOT_FOUND", message: "That conversation doesn't exist." })
   },
   "GET /api/conversations/:id/messages": (_body, query) => {
     const found = store.conversations.find((c) => c.id === query.get("id"))
