@@ -43,6 +43,8 @@ export function CalendarEvent({
         /* Size containment needs a set height, so only fixed-height grid blocks get it. */
         fixedHeight ? "[container-type:size]" : "@container",
         meeting.color && meeting.kind !== "exam" ? COLOR_BLOCK[meeting.color] : KIND_STYLE[meeting.kind],
+        /* A picked orange is close to the exam tint. */
+        meeting.kind === "exam" && "ring-1 ring-brand-orange ring-inset",
         flag === "error" && "ring-2 ring-destructive ring-inset",
         flag === "unknown" && "ring-2 ring-brand-orange ring-inset",
         className
