@@ -57,6 +57,14 @@ select pg_temp.must_fail('class details with a bad term',
 select pg_temp.must_fail('more than 8 meetings on a class',
   $$insert into class_details (user_id, term, course_code, meetings) values ('user_A', '2271', 'COT3100', '[1,2,3,4,5,6,7,8,9]')$$);
 
+insert into course_colors (user_id, course_code, color) values ('user_A', 'COP3503C', 'teal');
+select pg_temp.must_fail('a course colour that isn''t one of ours',
+  $$insert into course_colors (user_id, course_code, color) values ('user_A', 'MAC2311', 'pink')$$);
+select pg_temp.must_fail('a colour for a bad course code',
+  $$insert into course_colors (user_id, course_code, color) values ('user_A', 'MAC 2311', 'teal')$$);
+select pg_temp.must_fail('a colour for a user without a profile',
+  $$insert into course_colors (user_id, course_code, color) values ('user_nobody', 'MAC2311', 'teal')$$);
+
 -- Ownership: B can't hang rows off A's schedule / conversation / plan.
 select pg_temp.must_fail('B adds a section to A''s schedule',
   $$insert into schedule_sections (schedule_id, user_id, course_code) values ('00000000-0000-0000-0000-00000000000a', 'user_B', 'MAC2313')$$);

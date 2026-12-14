@@ -22,9 +22,13 @@ export async function saveGrade(userId: string, save: GradeSave, now = new Date(
 
   const row = coursework.rows.find((r) => r.source === "uf" && r.courseCode === save.courseCode && r.term === save.term)
   if (!row) return fail("NOT_FOUND", "That class isn't on your record for this term.")
+  // A grade typed here isn't one a document showed, so it asks to be checked on the Courses page.
+  if (row.grade !== save.grade) {
+    row.enteredVia = "manual"
+    row.reviewStatus = "needs-review"
+  }
   row.grade = save.grade
-  if (save.term === current) row.status = save.grade ? "completed" : "in_progress"
-  else if (save.grade) row.status = "completed"
+  row.status = save.grade ? "completed" : "in_progress"
 
   const { error } = await writeCoursework(userId, coursework)
   if (error) return dbError(error, "We couldn't save that grade. Nothing was changed.")
