@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { argsOf, fakeDb, has, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
@@ -25,10 +25,13 @@ const tables = (q: Query): Result => {
 const written = (method: "upsert" | "delete") => database.queries.find((q) => q.table === "class_details" && q.calls.some(([m]) => m === method))
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date(2026, 10, 30))
   clerk.userId = "user_a"
   database.queries.length = 0
   database.respond = tables
 })
+afterEach(() => vi.useRealTimers())
 
 describe("class details", () => {
   it("refuses signed-out requests", async () => {
@@ -52,12 +55,40 @@ describe("class details", () => {
     expect(await res.json()).toMatchObject({ classNumber: null, section: null, instructors: [] })
   })
 
-  it("refuses another course's section, a closed term and bad meetings", async () => {
+  it("refuses another course's section, a later term that isn't open and bad meetings", async () => {
     expect((await route.PUT(send("PUT", { ...save, courseCode: "COT3100" }))).status).toBe(400)
-    expect((await route.PUT(send("PUT", { ...save, term: "2188" }))).status).toBe(400)
+    expect((await route.PUT(send("PUT", { ...save, term: "2288", classNumber: null }))).status).toBe(400)
     expect((await route.PUT(send("PUT", { ...save, meetings: [{ ...meeting, end: "09:00" }] }))).status).toBe(400)
     expect((await route.PUT(send("PUT", { ...save, courseCode: "cop 3503c" }))).status).toBe(400)
     expect(written("upsert")).toBeUndefined()
+  })
+
+  it("saves a class from a term already over, with the teacher typed in", async () => {
+    const res = await route.PUT(send("PUT", { term: "2258", courseCode: "MAC2311", classNumber: null, meetings: [meeting], instructor: "  Kevin Knudson " }))
+    expect(res.status).toBe(200)
+    expect(argsOf(written("upsert")!, "upsert")![0]).toEqual({ user_id: "user_a", term: "2258", course_code: "MAC2311", class_number: null, meetings: [meeting], instructor: "Kevin Knudson" })
+    expect(await res.json()).toMatchObject({ classNumber: null, instructor: "Kevin Knudson", instructors: [{ name: "Kevin Knudson" }] })
+  })
+
+  it("this term's class can be saved even after its registration closed", async () => {
+    expect((await route.PUT(send("PUT", { ...save, term: "2268", classNumber: null }))).status).toBe(200)
+  })
+
+  it("refuses a typed teacher beside a picked section, or one too long", async () => {
+    expect((await route.PUT(send("PUT", { ...save, instructor: "Someone" }))).status).toBe(400)
+    expect((await route.PUT(send("PUT", { ...save, classNumber: null, instructor: "x".repeat(81) }))).status).toBe(400)
+    expect(written("upsert")).toBeUndefined()
+  })
+
+  it("still lists classes before the teacher column exists", async () => {
+    database.respond = (q) => {
+      const columns = q.calls.find(([m]) => m === "select")?.[1]?.[0]
+      if (q.table === "class_details" && typeof columns === "string" && columns.includes("instructor")) return { error: { code: "42703", message: "column does not exist" } }
+      return tables(q)
+    }
+    const res = await route.GET(send("GET"))
+    expect(res.status).toBe(200)
+    expect((await res.json()).details).toHaveLength(1)
   })
 
   it("lists and clears only the signed-in student's classes", async () => {

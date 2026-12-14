@@ -5,11 +5,12 @@ import { fail } from "@/lib/server/responses"
 import { dbError } from "@/lib/server/route"
 import { openTerms } from "@/lib/server/schedules"
 import { toCourseId } from "@/lib/engines/schemas/common"
+import { codeOfTerm, termForDate } from "@/lib/terms"
 import type { ClassDetail, ClassDetailSave, Delivery, MeetingEntry, SavedSection } from "@/lib/api/types"
 
 /* What a student entered about a class they're planning, kept by term and course. */
 
-type Row = { term: string; course_code: string; class_number: string | null; meetings: MeetingEntry[] }
+type Row = { term: string; course_code: string; class_number: string | null; meetings: MeetingEntry[]; instructor?: string | null }
 type CatalogSection = {
   term: string
   class_number: string
@@ -40,9 +41,11 @@ async function sectionsFor(rows: { term: string; class_number: string | null }[]
 
 async function toDetails(rows: Row[]): Promise<ClassDetail[]> {
   const sections = await sectionsFor(rows)
-  const ratings = await ratingsFor([...new Set([...sections.values()].flatMap((s) => s.instructors))])
+  const typed = rows.flatMap((r) => (r.instructor ? [r.instructor] : []))
+  const ratings = await ratingsFor([...new Set([...[...sections.values()].flatMap((s) => s.instructors), ...typed])])
   return rows.map((r) => {
     const s = r.class_number ? sections.get(`${r.term}|${r.class_number}`) : undefined
+    const names = s?.instructors ?? (r.instructor ? [r.instructor] : [])
     return {
       term: r.term,
       courseCode: r.course_code,
@@ -51,28 +54,43 @@ async function toDetails(rows: Row[]): Promise<ClassDetail[]> {
       section: s?.section ?? null,
       credits: s?.credits_min != null ? { min: Number(s.credits_min), max: Number(s.credits_max ?? s.credits_min) } : null,
       delivery: DELIVERY.includes(s?.delivery as Delivery) ? (s!.delivery as Delivery) : null,
-      instructors: (s?.instructors ?? []).map((name) => ({ name, rating: ratings.get(name) ?? null })),
+      instructors: names.map((name) => ({ name, rating: ratings.get(name) ?? null })),
       meetings: r.meetings,
+      instructor: r.instructor ?? null,
     }
   })
 }
 
+/** Postgres "undefined column": the instructor migration isn't applied yet. */
+const NO_COLUMN = "42703"
+
 export async function listDetails(userId: string, term?: string): Promise<ClassDetail[]> {
-  const query = db().from("class_details").select("term, course_code, class_number, meetings").eq("user_id", userId)
-  const read = await (term ? query.eq("term", term) : query).order("course_code")
-  if (read.error) throw read.error
-  return toDetails(read.data as Row[])
+  const read = async (columns: string) => {
+    const query = db().from("class_details").select(columns).eq("user_id", userId)
+    return (term ? query.eq("term", term) : query).order("course_code")
+  }
+  let found = await read("term, course_code, class_number, meetings, instructor")
+  if (found.error?.code === NO_COLUMN) found = await read("term, course_code, class_number, meetings")
+  if (found.error) throw found.error
+  return toDetails(found.data as unknown as Row[])
+}
+
+/** Open terms, and any term that has started: a class taken or under way can be filled in too. */
+async function canEnter(term: string) {
+  return term <= codeOfTerm(termForDate(new Date().toISOString().slice(0, 10))) || (await openTerms()).some((t) => t.code === term)
 }
 
 /** Saves one class's pick and times, or the reason it can't be. */
 export async function saveDetail(userId: string, save: ClassDetailSave): Promise<ClassDetail | Response> {
-  if (!(await openTerms()).some((t) => t.code === save.term)) return fail("VALIDATION_ERROR", "That term isn't open.", { term: ["That term isn't open."] })
+  if (!(await canEnter(save.term))) return fail("VALIDATION_ERROR", "That term isn't open.", { term: ["That term isn't open."] })
   if (save.classNumber) {
     const section = (await sectionsFor([{ term: save.term, class_number: save.classNumber }])).get(`${save.term}|${save.classNumber}`)
     if (section?.course_id !== toCourseId(save.courseCode))
       return fail("VALIDATION_ERROR", "That section isn't one of this course's.", { classNumber: ["Choose a section from the schedule."] })
   }
   const row: Row = { term: save.term, course_code: save.courseCode, class_number: save.classNumber, meetings: save.meetings }
+  // Only sent for terms without sections, so saves keep working before the column exists.
+  if (save.instructor !== undefined) row.instructor = save.instructor?.trim() || null
   const written = await db()
     .from("class_details")
     .upsert({ user_id: userId, ...row }, { onConflict: "user_id,term,course_code" })

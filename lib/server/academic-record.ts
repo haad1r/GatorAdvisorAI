@@ -137,9 +137,10 @@ export function toAcademicRecord(input: RecordInput): AcademicRecord {
 /**
  * Like toAcademicRecord, plus the rows that were left out because the engine's
  * record can only hold the current term's enrollment (#40): a registration for
- * a later term, a stale in-progress row, a W in the current term.
+ * a later term, a stale in-progress row, a W in the current term. `early` has
+ * the grades of classes graded before the rest of the current term, by attempt.
  */
-export function prepareRecord(input: RecordInput): { record: AcademicRecord; leftOut: LeftOut[] } {
+export function prepareRecord(input: RecordInput): { record: AcademicRecord; leftOut: LeftOut[]; early: Record<string, string> } {
   const all: CourseAttempt[] = input.attempts.map((row) => ({
     attemptId: row.id,
     courseId: toCourseId(row.course_code),
@@ -154,12 +155,23 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
 
   const currentTerm = currentTermFor(all, input.now ?? new Date())
   const leftOut: LeftOut[] = []
+  const early: Record<string, string> = {}
   const attempts = all
     // Transfer credit already on the record counts even when it's dated this
     // term or later (the term UF posted it). The engine's record only allows
     // completed work before currentTerm, and it uses a transfer course's term
     // for display only, so the course is kept without its term.
     .map((a) => (a.source !== "uf" && a.status === "completed" && a.term && compareTerms(a.term, currentTerm) >= 0 ? withoutTerm(a) : a))
+    // A UF grade in before the rest of its term (an A-term class, or one the
+    // student entered): the engine only takes grades from finished terms, so it
+    // stays in progress until the term ends, and the grade is kept to show.
+    .map((a) => {
+      if (!isUf(a) || a.status !== "completed" || isWithdrawal(a) || !a.term || compareTerms(a.term, currentTerm) !== 0) return a
+      if (a.grade) early[a.attemptId] = a.grade
+      const pending: CourseAttempt = { ...a, status: "in_progress" }
+      delete pending.grade
+      return pending
+    })
     .filter((a, i) => {
       const reason = leftOutReason(a, currentTerm)
       if (reason) leftOut.push({ attemptId: a.attemptId, courseCode: input.attempts[i].course_code, term: input.attempts[i].term, reason })
@@ -202,5 +214,5 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
       ...(record?.language_proficiency != null && { languageProficiency: record.language_proficiency }),
     },
   })
-  return { record: parsed, leftOut }
+  return { record: parsed, leftOut, early }
 }

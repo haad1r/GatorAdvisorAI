@@ -25,8 +25,9 @@ export async function saveClass(all: ClassStore, save: ClassDetailSave): Promise
     section: found?.section ?? null,
     credits: found?.credits ?? null,
     delivery: found?.delivery ?? null,
-    instructors: found?.instructors ?? [],
+    instructors: found?.instructors ?? (save.instructor?.trim() ? [{ name: save.instructor.trim(), rating: null }] : []),
     meetings: save.meetings,
+    instructor: save.instructor?.trim() || null,
   }
   all.set(key(save.term, save.courseCode), detail)
   return { ok: true, data: structuredClone(detail) }

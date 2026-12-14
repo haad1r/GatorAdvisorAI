@@ -107,29 +107,29 @@ const REGISTERED = [{ courseCode: "COT3100", term: "Spring 2027" }]
 /** Matches courseworkFixture: Fall 2025 and Spring 2026 taken, Fall 2026 under way, AP credit before. */
 const HISTORY: PlanView["history"] = [
   {
-    term: "Fall 2025", status: "done", credits: 11,
+    term: "Fall 2025", status: "done", credits: 11, code: "2258", published: false,
     courses: [
-      { courseCode: "COP3502C", title: "Programming Fundamentals 1", credits: 4, grade: "A", transfer: false },
-      { courseCode: "MAC2311", title: "Analytic Geometry and Calculus 1", credits: 4, grade: "B+", transfer: false },
-      { courseCode: "ENC1101", title: "Expository and Argumentative Writing", credits: 3, grade: "A-", transfer: false },
+      { courseCode: "COP3502C", title: "Programming Fundamentals 1", credits: 4, grade: "A", transfer: false, details: null },
+      { courseCode: "MAC2311", title: "Analytic Geometry and Calculus 1", credits: 4, grade: "B+", transfer: false, details: null },
+      { courseCode: "ENC1101", title: "Expository and Argumentative Writing", credits: 3, grade: "A-", transfer: false, details: null },
     ],
   },
   {
-    term: "Spring 2026", status: "done", credits: 11,
+    term: "Spring 2026", status: "done", credits: 11, code: "2261", published: false,
     courses: [
-      { courseCode: "COP3503C", title: "Programming Fundamentals 2", credits: 4, grade: "B", transfer: false },
-      { courseCode: "MAC2312", title: "Analytic Geometry and Calculus 2", credits: 4, grade: "S", transfer: false },
-      { courseCode: "CHM2045", title: "General Chemistry 1", credits: 3, grade: "B-", transfer: false },
+      { courseCode: "COP3503C", title: "Programming Fundamentals 2", credits: 4, grade: "B", transfer: false, details: null },
+      { courseCode: "MAC2312", title: "Analytic Geometry and Calculus 2", credits: 4, grade: "S", transfer: false, details: null },
+      { courseCode: "CHM2045", title: "General Chemistry 1", credits: 3, grade: "B-", transfer: false, details: null },
     ],
   },
   {
-    term: "Fall 2026", status: "now", credits: 13,
+    term: "Fall 2026", status: "now", credits: 13, code: "2268", published: true,
     courses: [
-      { courseCode: "PHY2048", title: "Physics with Calculus 1", credits: 3, grade: null, transfer: false },
-      { courseCode: "PHY2048L", title: "Laboratory for Physics with Calculus 1", credits: 1, grade: null, transfer: false },
-      { courseCode: "ECO2013", title: "Principles of Macroeconomics", credits: 3, grade: null, transfer: false },
-      { courseCode: "PHI1680", title: "Ethics, Data, and Technology", credits: 3, grade: null, transfer: false },
-      { courseCode: "HUM2305", title: "What Is the Good Life", credits: 3, grade: null, transfer: false },
+      { courseCode: "PHY2048", title: "Physics with Calculus 1", credits: 3, grade: null, transfer: false, details: null },
+      { courseCode: "PHY2048L", title: "Laboratory for Physics with Calculus 1", credits: 1, grade: null, transfer: false, details: null },
+      { courseCode: "ECO2013", title: "Principles of Macroeconomics", credits: 3, grade: null, transfer: false, details: null },
+      { courseCode: "PHI1680", title: "Ethics, Data, and Technology", credits: 3, grade: null, transfer: false, details: null },
+      { courseCode: "HUM2305", title: "What Is the Good Life", credits: 3, grade: null, transfer: false, details: null },
     ],
   },
 ]

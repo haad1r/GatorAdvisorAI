@@ -11,7 +11,7 @@ import type { AcademicRecord } from "@/lib/engines/schemas/record"
  * send instead: no profile, no declared major, or saved rows the engine's
  * schema rejects.
  */
-export async function studentRecord(userId: string): Promise<{ record: AcademicRecord; leftOut: LeftOut[] } | { response: Response }> {
+export async function studentRecord(userId: string): Promise<{ record: AcademicRecord; leftOut: LeftOut[]; early: Record<string, string> } | { response: Response }> {
   const loaded = await loadRecordInput(userId)
   if ("response" in loaded) return loaded
   if (loaded.input.profile.program_id === UNDECLARED)

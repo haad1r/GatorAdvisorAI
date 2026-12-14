@@ -1,21 +1,26 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { PencilIcon } from "lucide-react"
+import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Select } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { InstructorRating } from "@/components/ratings/instructor-rating"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, ApiResult, ClassDetail, CourseDetail, Delivery, MeetingEntry, ScheduleTerm } from "@/lib/api/types"
+import type { ApiError, ApiResult, ClassDetail, ClassDetailSave, CourseDetail, Delivery, MeetingEntry, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
-import { errorState, hasErrors, initialFormState, type FieldErrors, type FormState } from "@/lib/forms"
+import { GRADES } from "@/lib/coursework"
+import { errorState, fieldError, hasErrors, initialFormState, type FieldErrors, type FormState } from "@/lib/forms"
 import { formatCourseCode } from "@/lib/format"
 import { isOnline } from "@/lib/schedule"
-import { validateClassDetail } from "@/lib/schedules"
+import { MAX_INSTRUCTOR, validateClassDetail } from "@/lib/schedules"
 import { ClassFacts, type ClassInfo } from "./class-card"
 import { MeetingFields } from "./meeting-fields"
 import { SectionPicker } from "./section-picker"
@@ -23,13 +28,21 @@ import { SectionPicker } from "./section-picker"
 /* The meeting fields and their errors are named "class.meetings.0.start"; the API names them "meetings.0.start". */
 const prefixed = (errors: FieldErrors): FieldErrors => Object.fromEntries(Object.entries(errors).map(([k, v]) => [`class.${k}`, v]))
 
+/** A class taken or under way: its grade, and whether it can be picked here (this term's classes only). */
+export type GradeField = { value: string | null; save?: (grade: string | null) => Promise<ApiResult<unknown>> }
+
 type Props = {
   courseCode: string
   title: string | null
   term: ScheduleTerm
-  detail: ClassInfo | null
+  detail: (ClassInfo & { instructor?: string | null }) | null
   onClose: () => void
+  /** Terms already over have no sections to pick from: the teacher is typed instead. */
+  published?: boolean
+  grade?: GradeField
 }
+
+const GRADE_CHOICES = [{ value: "", label: "No grade yet" }, ...GRADES.map((g) => ({ value: g, label: g }))]
 
 /**
  * One class, enlarged. With something entered it opens as a card to read, with
@@ -44,6 +57,8 @@ export function ClassDetailsDialog({
   onSaved,
   onEdit,
   save,
+  published = true,
+  grade,
 }: Props & {
   /** The saved details, or null once cleared. */
   onSaved?: (detail: ClassDetail | null) => void
@@ -52,7 +67,7 @@ export function ClassDetailsDialog({
   /** Save the times somewhere else (a schedule); the class itself can't change then. */
   save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>>
 }) {
-  const empty = !detail || (!detail.classNumber && detail.meetings.length === 0)
+  const empty = (!detail || (!detail.classNumber && detail.meetings.length === 0 && detail.instructors.length === 0)) && !grade?.value
   const [editing, setEditing] = React.useState(empty && !onEdit)
   const code = formatCourseCode(courseCode)
 
@@ -66,7 +81,7 @@ export function ClassDetailsDialog({
           <p className="text-sm text-muted-foreground">{term.name}</p>
         </DialogHeader>
         {editing ? (
-          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} />
+          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} grade={grade} />
         ) : (
           <>
             <div className="flex flex-col gap-3 text-sm">
@@ -78,6 +93,12 @@ export function ClassDetailsDialog({
                 </p>
               )}
               <ClassFacts detail={detail} timesOnly />
+              {grade && (
+                <p className={cn("flex items-baseline justify-between gap-3", detail && (detail.instructors.length > 0 || detail.classNumber || detail.meetings.length > 0) && "border-t border-border pt-3")}>
+                  <span className="text-muted-foreground">Grade</span>
+                  <span className={grade.value ? "text-base font-semibold tabular-nums" : "text-muted-foreground"}>{grade.value ?? "No grade yet"}</span>
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" className="h-10" onClick={onClose}>
@@ -104,9 +125,13 @@ function ClassForm({
   onClose,
   onSaved,
   save,
+  published = true,
+  grade,
 }: Props & { onSaved?: (detail: ClassDetail | null) => void; save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>> }) {
   const api = useApi()
   const [classNumber, setClassNumber] = React.useState(detail?.classNumber ?? null)
+  const [teacher, setTeacher] = React.useState(detail?.instructor ?? "")
+  const [picked, setPicked] = React.useState(grade?.value ?? "")
   const [delivery, setDelivery] = React.useState<Delivery | null>(detail?.delivery ?? null)
   const [meetings, setMeetings] = React.useState<MeetingEntry[]>(detail?.meetings ?? [])
   const [form, setForm] = React.useState<FormState>(initialFormState)
@@ -116,7 +141,7 @@ function ClassForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    const body = { term: term.code, courseCode, classNumber, meetings }
+    const body: ClassDetailSave = { term: term.code, courseCode, classNumber, meetings, ...(!published && { instructor: teacher.trim() || null }) }
     const errors = validateClassDetail(body)
     if (hasErrors(errors)) return setForm(errorState(prefixed(errors), "Fix these before saving."))
     setPending(true)
@@ -127,13 +152,27 @@ function ClassForm({
       setPending(false)
       return result.ok ? onClose() : setError(result.error)
     }
-    const result = await api.saveClassDetail(body)
-    setPending(false)
-    if (!result.ok) {
-      if (result.error.fieldErrors) setForm(errorState(prefixed(result.error.fieldErrors)))
-      return setError(result.error)
+    // Only the grade changed on a class with nothing else entered: no class details to keep.
+    const nothing = !detail && !classNumber && meetings.length === 0 && !teacher.trim()
+    let saved: ClassDetail | null = null
+    if (!nothing) {
+      const result = await api.saveClassDetail(body)
+      if (!result.ok) {
+        setPending(false)
+        if (result.error.fieldErrors) setForm(errorState(prefixed(result.error.fieldErrors)))
+        return setError(result.error)
+      }
+      saved = result.data
     }
-    onSaved?.(result.data)
+    if (grade?.save && (picked || null) !== grade.value) {
+      const graded = await grade.save(picked || null)
+      if (!graded.ok) {
+        setPending(false)
+        return setError(graded.error)
+      }
+    }
+    setPending(false)
+    onSaved?.(saved)
   }
 
   async function clear() {
@@ -147,7 +186,30 @@ function ClassForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-6">
-      {!save && (
+      {!save && !published && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-base font-semibold">
+            <label htmlFor="class-instructor">Teacher</label>
+          </h3>
+          <div className="flex flex-col gap-1.5 sm:max-w-sm">
+            <Input
+              id="class-instructor"
+              value={teacher}
+              maxLength={MAX_INSTRUCTOR}
+              autoComplete="off"
+              aria-invalid={fieldError(form, "class.instructor") ? true : undefined}
+              aria-describedby={fieldError(form, "class.instructor") ? "class-instructor-error" : undefined}
+              onChange={(e) => setTeacher(e.target.value)}
+            />
+            {fieldError(form, "class.instructor") && (
+              <p id="class-instructor-error" className="text-xs font-medium text-destructive">
+                {fieldError(form, "class.instructor")}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      {!save && published && (
         <section aria-labelledby="class-section" className="flex flex-col gap-3">
           <h3 id="class-section" className="text-base font-semibold">
             Class
@@ -169,6 +231,33 @@ function ClassForm({
         </h3>
         <MeetingFields idPrefix="class" code={code} termCode={term.code} meetings={meetings} form={form} online={isOnline(delivery)} onChange={setMeetings} />
       </section>
+      {grade &&
+        (grade.save ? (
+          <section aria-labelledby="class-grade" className="flex flex-col gap-3">
+            <h3 id="class-grade" className="text-base font-semibold">
+              Grade
+            </h3>
+            <div className="flex flex-col gap-1.5">
+              <Select id="class-grade-pick" aria-label="Grade" aria-describedby="class-grade-note" className="sm:max-w-48" value={picked} onValueChange={setPicked} options={GRADE_CHOICES} />
+              <p id="class-grade-note" className="text-xs text-muted-foreground">
+                Counts toward your GPA once the rest of this term has grades.
+              </p>
+            </div>
+          </section>
+        ) : (
+          <section aria-labelledby="class-grade" className="flex flex-col gap-1.5">
+            <h3 id="class-grade" className="text-base font-semibold">
+              Grade
+            </h3>
+            <p className="text-sm">
+              {grade.value ?? "No grade yet"}
+              <span className="text-muted-foreground">, from your record. </span>
+              <Link href="/import" className="font-medium text-brand-blue underline-offset-4 hover:underline">
+                Change it on Import
+              </Link>
+            </p>
+          </section>
+        ))}
       {error && <ErrorPanel {...toErrorPanel(error)} />}
       {form.status === "error" && <p role="alert" className="text-sm text-destructive">Fix the highlighted fields.</p>}
       <div className="sticky -bottom-4 -mx-4 flex flex-wrap justify-end gap-2 border-t border-border bg-popover px-4 py-3">
