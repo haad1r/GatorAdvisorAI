@@ -4,10 +4,14 @@ import { meetsMinimum } from "@/lib/engines/history"
 import { compareTerms } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { SourceReference as EngineSource, Term } from "@/lib/engines/schemas/common"
-import type { AppliedCourse, MilestoneResult } from "@/lib/engines/schemas/results"
+import type { AppliedCourse, MilestoneResult, RequirementResult as EngineRequirement } from "@/lib/engines/schemas/results"
 import type { StudentAudit, StudentTracking } from "@/lib/engines/schemas/student"
 import type { LeftOut } from "@/lib/server/academic-record"
 import { getEngine } from "@/lib/server/engine"
+import { termName, ufTimeline } from "@/lib/server/history"
+import { ufCredits } from "@/lib/plan"
+import { auditItems } from "@/lib/server/audit-items"
+import { shortProgramName } from "@/lib/programs-label"
 import type {
   AuditStatus,
   CountedCourse,
@@ -17,6 +21,7 @@ import type {
   RequirementResult,
   SourceReference,
   TrackingMilestone,
+  TrackingProgram,
   TrackingResult,
   TrackingStatus,
 } from "@/lib/api/types"
@@ -26,6 +31,8 @@ import type {
  * (lib/api/types.ts). Nothing is recalculated here: values are copied, and
  * whatever the engine couldn't decide goes into `unknowns` with its reason.
  */
+
+export { termName }
 
 const STATUS: Record<string, AuditStatus> = {
   satisfied: "met",
@@ -40,10 +47,6 @@ const GPA_KIND: Record<string, GpaKind | undefined> = {
 
 /** How many remaining options to list before "and N more". */
 const OPTIONS_SHOWN = 6
-
-export function termName(t: Term) {
-  return `${t.season.charAt(0).toUpperCase()}${t.season.slice(1)} ${t.year}`
-}
 
 function source(s: EngineSource): SourceReference {
   return { label: s.label, url: s.url ?? "", fetchedAt: s.fetchedAt ?? "" }
@@ -61,21 +64,21 @@ function counted(c: AppliedCourse, inProgress: boolean): CountedCourse {
 }
 
 /**
- * Credits per term from the record's dated attempts. A passing grade counts, by
- * the engine's rule (W, E and U earn nothing); transfer credit without a UF
- * grade counts too, as the audit does. A UF course finished without a grade
- * makes that term unknown.
+ * UF credits per term from the record's dated attempts, the way the plan counts
+ * them. UF posts AP, IB, dual enrollment and transfer credit under the first UF
+ * term, so those aren't counted in it. A passing grade counts, by the engine's
+ * rule (W, E and U earn nothing). A UF course finished without a grade makes
+ * that term unknown.
  */
 export function termCredits(record: AcademicRecord): DegreeAudit["terms"] {
   const byTerm = new Map<string, { at: Term; passed: number | null; inProgress: number }>()
   for (const a of record.attempts) {
-    if (!a.term) continue
+    if (!a.term || a.source !== "uf") continue
     const key = termName(a.term)
     const t = byTerm.get(key) ?? { at: a.term, passed: 0, inProgress: 0 }
     if (a.status === "in_progress") t.inProgress += a.credits
-    else if (a.grade) t.passed = t.passed === null ? null : t.passed + (meetsMinimum(a.grade) ? a.credits : 0)
-    else if (a.source === "uf") t.passed = null
-    else if (t.passed !== null) t.passed += a.credits
+    else if (!a.grade) t.passed = null
+    else if (t.passed !== null && meetsMinimum(a.grade)) t.passed += a.credits
     byTerm.set(key, t)
   }
   return [...byTerm.entries()].sort(([, x], [, y]) => compareTerms(x.at, y.at)).map(([term, t]) => ({ term, passed: t.passed, inProgress: t.inProgress }))
@@ -119,21 +122,37 @@ export function genEdProgress(record: AcademicRecord, leftOut: LeftOut[]): GenEd
   return { areas: [...areas.values()], writingWords, floridaAA: record.facts?.hasFloridaAA ?? false }
 }
 
-export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date): DegreeAudit {
+export function toDegreeAudit(
+  audit: StudentAudit,
+  record: AcademicRecord,
+  leftOut: LeftOut[],
+  now: Date,
+  { early, tracking }: { early?: Record<string, string>; tracking?: StudentTracking } = {}
+): DegreeAudit {
   const program = audit.programs[0]
   const unknowns: DegreeAudit["unknowns"] = audit.unknowns
     .filter((u) => u.programId === program.programId)
     .map((u) => ({ requirementId: u.requirementKey, message: u.reasons.map((r) => r.message).join(" ") }))
 
-  const requirements: RequirementResult[] = program.requirements
-    .filter((r) => r.countsTowardDegree)
+  // Each program lists its own share of Gen Ed; keep each area once, at the most any program asks.
+  const genEd = new Map<string, EngineRequirement>()
+  const own: EngineRequirement[] = []
+  for (const p of audit.programs)
+    for (const r of p.requirements.filter((x) => x.countsTowardDegree)) {
+      if (r.section !== "geneed") own.push(r)
+      else if (!genEd.has(r.requirementKey) || (r.required.credits ?? 0) > (genEd.get(r.requirementKey)!.required.credits ?? 0)) genEd.set(r.requirementKey, r)
+    }
+  const minors = new Set(audit.programs.filter((p) => p.programKind === "minor").map((p) => p.programId))
+
+  const requirements: RequirementResult[] = [...own, ...genEd.values()]
     .map((r) => {
       const { courseIds, total, openSlots } = r.remainingOptions
       const options = courseIds.slice(0, OPTIONS_SHOWN).map(toDisplayCode)
       const more = total - options.length
       return {
         id: r.requirementKey,
-        category: r.section === "geneed" ? "gen_ed" : "major",
+        programId: r.programId,
+        category: r.section === "geneed" ? "gen_ed" : minors.has(r.programId) ? "minor" : "major",
         title: r.name,
         status: STATUS[r.status],
         needed: { credits: r.required.credits, courses: r.required.courses },
@@ -148,6 +167,7 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       }
     })
 
+  const uf = ufCredits(ufTimeline(record, getEngine().catalog, early).history, 0)
   const required = program.totals.required.credits
   const remaining = program.totals.remaining.credits
   if (required === null) unknowns.push({ requirementId: null, message: "The total credits this program needs couldn't be worked out from the catalog." })
@@ -157,7 +177,8 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
 
   return {
     program: { id: program.programId, name: program.programName, catalogYear: record.catalogYear },
-    recordVersion: Number(record.recordVersion),
+    // A record with a plan's extra programs has "+plan" on its version.
+    recordVersion: Number.parseInt(record.recordVersion, 10),
     generatedAt: now.toISOString(),
     credits: {
       earned: audit.credits.earned,
@@ -169,7 +190,13 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       // The engine counts each course once in totals; the floor guards a
       // record whose applied credits exceed its earned ones (ungraded rows).
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
+      uf: {
+        taken: uf.taken,
+        now: uf.now,
+        passed: record.attempts.filter((r) => r.source === "uf" && r.status === "completed" && r.grade && meetsMinimum(r.grade)).reduce((n, r) => n + r.credits, 0),
+      },
     },
+    currentTerm: termName(record.currentTerm),
     terms: termCredits(record),
     percentComplete: required === null ? null : required > 0 ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
     gpa: program.gpa.flatMap((g) => {
@@ -183,6 +210,11 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       .filter((s) => s.requirementIds.length > 1),
     unknowns,
     genEd: genEdProgress(record, leftOut),
+    programs: audit.programs.map((p) => {
+      const rows = own.filter((r) => r.programId === p.programId)
+      return { id: p.programId, name: shortProgramName(p.programName), kind: p.programKind, requirementsDone: rows.filter((r) => r.status === "satisfied").length, requirementsTotal: rows.length }
+    }),
+    items: auditItems(audit, leftOut, tracking ? trackingPrograms(tracking) : []),
   }
 }
 
@@ -220,4 +252,10 @@ export function toTrackingView(tracking: StudentTracking, programId: string): Tr
   }))
   const next = program.nextDeadline?.milestones[0]
   return { milestones, nextDeadline: next === undefined ? null : milestones[next] }
+}
+
+/** Critical Tracking for every program that has it. */
+export function trackingPrograms(tracking: StudentTracking): TrackingProgram[] {
+  const { catalog } = getEngine()
+  return tracking.programs.map((t) => ({ programId: t.programId, programName: shortProgramName(catalog.programs[t.programId]?.name ?? t.programId), ...toTrackingView(tracking, t.programId) }))
 }

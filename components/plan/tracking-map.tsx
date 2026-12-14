@@ -20,7 +20,16 @@ const DOT: Record<TrackingStatus, { icon: typeof CheckIcon; className: string }>
  * a row and one opens below (the next deadline first); on phones every stop is
  * listed down the line with its details.
  */
-export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][number] }) {
+export function TrackingMap({
+  tracking,
+  label,
+  titled = true,
+}: {
+  tracking: PlanBreakdown["tracking"][number]
+  label?: string
+  /** False where the page already says "Critical Tracking". */
+  titled?: boolean
+}) {
   const [chosen, setChosen] = React.useState(tracking.nextDeadline ?? tracking.milestones[0]?.id ?? null)
   const bySemester = [...new Set(tracking.milestones.map((m) => m.semester))].map((semester) => ({
     semester,
@@ -32,11 +41,25 @@ export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-lg font-semibold">
-          Critical Tracking
-        </h2>
-      </div>
+      {titled ? (
+        <div className="flex flex-col gap-1">
+          <h2 id={headingId} className="text-lg font-semibold">
+            Critical Tracking
+          </h2>
+          {label && <p className="text-sm text-muted-foreground">{label}</p>}
+        </div>
+      ) : (
+        <>
+          <h2 id={headingId} className="sr-only">
+            Critical Tracking{label && `, ${label}`}
+          </h2>
+          {label && (
+            <p aria-hidden="true" className="font-semibold">
+              {label}
+            </p>
+          )}
+        </>
+      )}
 
       {/* Wide screens: one row of stops, details for the chosen semester below. */}
       <div className="hidden flex-col gap-5 lg:flex">

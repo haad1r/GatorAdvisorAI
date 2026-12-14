@@ -345,7 +345,6 @@ test("the plan shows its UF credits against 120", async ({ page }) => {
   await page.goto("/plan?mock=off")
   const uf = page.getByRole("region", { name: "UF credits" })
   await expect(uf.getByText(/(\d+ (under|over) 120|Right at 120)/)).toBeVisible()
-  await expect(uf.getByText("9 AP and transfer credits aren't counted.")).toBeVisible()
 })
 
 for (const scheme of ["light", "dark"] as const)

@@ -10,19 +10,20 @@ import { parseTermName, toPlanView } from "@/lib/server/plan-view"
 import { listDetails } from "@/lib/server/class-details"
 import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
-import { createBalancer, firstPlanTerm, following, type Shape } from "@/lib/server/plan-balance"
+import { createBalancer, firstPlanTerm, type Shape } from "@/lib/server/plan-balance"
 import { createCache } from "@/lib/server/rate-limit"
 import { termName } from "@/lib/server/audit-view"
-import { allTermsBetween, codeOfTerm } from "@/lib/terms"
+import { ufTimeline } from "@/lib/server/history"
+import { allTermsBetween } from "@/lib/terms"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MAX_HOLD, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
-import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engines/schemas/common"
+import { compareTerms, nextRegularTerm, toCourseId } from "@/lib/engines/schemas/common"
 import type { AcademicRecord } from "@/lib/engines/schemas/record"
 import type { Plan, PlanDraft } from "@/lib/engines/schemas/plan"
 import { draftOf } from "@/lib/engines/validate"
 import type { Catalog, RequisiteNode } from "@/lib/engines/schemas/catalog"
 import { CourseHistory } from "@/lib/engines/history"
-import type { PlanHistoryTerm, PlanMoveOption, PlanRequest, PlanResponse, PlanSwapOption, PlanView } from "@/lib/api/types"
+import type { PlanMoveOption, PlanRequest, PlanResponse, PlanSwapOption, PlanView } from "@/lib/api/types"
 import type { LeftOut } from "@/lib/server/academic-record"
 
 /* A saved plan is the student's choices (load, graduation, summers, locks, swaps) plus the courses they produced. */
@@ -389,44 +390,6 @@ function computePlan(record: AcademicRecord, request: PlanRequest, balancer: Bal
 }
 
 /**
- * Terms from the first UF term through the current one, as the record has
- * them, and the credit from before (transfer, dual enrollment, exams), so the
- * plan reads from the student's first semester to graduation.
- */
-function timeline(record: AcademicRecord, catalog: Catalog, early: Record<string, string> = {}): { history: PlanHistoryTerm[]; earlier: PlanView["earlier"] } {
-  const first = record.firstTerm
-  // UF posts AP, IB and transfer credit under the first UF term; it wasn't taken then, so it isn't counted there.
-  const ufAttempts = record.attempts.filter((a) => a.source === "uf")
-  const terms: Term[] = []
-  for (let t = first; compareTerms(t, record.currentTerm) <= 0; t = following(t))
-    if (t.season !== "summer" || ufAttempts.some((a) => a.term && compareTerms(a.term, t) === 0)) terms.push(t)
-  const history = terms.map((t): PlanHistoryTerm => {
-    const here = ufAttempts.filter((a) => a.term && compareTerms(a.term, t) === 0)
-    return {
-      term: termName(t),
-      status: compareTerms(t, record.currentTerm) === 0 ? "now" : "done",
-      credits: here.filter((a) => a.grade !== "W").reduce((n, a) => n + a.credits, 0),
-      code: codeOfTerm(termName(t)),
-      published: false,
-      courses: here.map((a) => ({
-        courseCode: a.courseId.toUpperCase(),
-        title: catalog.courses[a.courseId]?.name ?? null,
-        credits: a.credits,
-        grade: a.grade ?? early[a.attemptId] ?? null,
-        transfer: a.source !== "uf",
-        details: null,
-      })),
-    }
-  })
-  // Credit from before the first UF term: transfer work that earned credit, and UF work dated before the history starts.
-  const earned = (a: (typeof record.attempts)[number]) => a.status === "completed" && a.credits > 0 && !["W", "WF", "E", "F", "U", "I", "NG"].includes(a.grade ?? "")
-  const before = record.attempts.filter((a) => earned(a) && (a.source !== "uf" || (a.term && compareTerms(a.term, first) < 0)))
-  const credits = before.reduce((n, a) => n + a.credits, 0) + record.examCredits.reduce((n, e) => n + e.credits, 0)
-  const courses = before.length + record.examCredits.length
-  return { history, earlier: courses ? { credits, courses } : null }
-}
-
-/**
  * The plan with the courses the student removed taken out, leaving their
  * requirements short; nothing is planned in their place. A course the student
  * is registered for stays. Returns which requirement slots each one filled.
@@ -451,6 +414,25 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   return timedSync("build", () => build(record, request, inputs))
 }
 
+/** The record with these programs declared, on a copy when they differ from its own. */
+export function withPrograms(record: AcademicRecord, programIds: string[]): AcademicRecord {
+  if (programIds.join() === record.programs.map((p) => p.programId).join()) return record
+  const programs = programIds.map((programId) => record.programs.find((p) => p.programId === programId) ?? { programId })
+  return { ...structuredClone(record), programs: structuredClone(programs), recordVersion: `${record.recordVersion}+plan` }
+}
+
+/** The programs the degree audit covers: the main plan's, the declared major first. */
+export async function auditPrograms(userId: string, record: AcademicRecord): Promise<string[]> {
+  const declared = record.programs.map((p) => p.programId)
+  const read = await savedPlan(userId)
+  const row = "error" in read || "missing" in read ? null : read.saved?.row
+  if (!row) return declared
+  const { catalog } = getEngine()
+  const ids = (row.program_ids ?? [...declared, ...(row.extra_programs ?? [])]).filter((id) => catalog.programs[id])
+  if (!ids.length) return declared
+  return [...new Set(ids)].sort((a, b) => Number(declared.includes(b)) - Number(declared.includes(a)))
+}
+
 function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
@@ -462,9 +444,8 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
   const declared = record.programs[0]?.programId
   const own = request.programIds?.filter((id) => engine.catalog.programs[id])
   const added = own ? own.filter((id) => id !== declared) : (request.programs ?? []).filter((id) => engine.catalog.programs[id])
-  if (own?.length) record = { ...structuredClone(record), programs: own.map((programId) => ({ programId })), recordVersion: `${record.recordVersion}+plan` }
-  else if (added.length)
-    record = { ...structuredClone(record), programs: [...structuredClone(record.programs), ...added.map((programId) => ({ programId }))], recordVersion: `${record.recordVersion}+plan` }
+  if (own?.length) record = withPrograms(record, own)
+  else if (added.length) record = withPrograms(record, [...record.programs.map((p) => p.programId), ...added])
   try {
     const computed = computePlan(record, request, createBalancer(engine, record), inputs)
     const { shared, held: takenFor, pinned, registered } = computed
@@ -486,7 +467,7 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
       registered,
       heldNotes: takenFor.map((h) => `${formatCode(h.courseCode)} counts as your "${h.requirement}". Confirm it with your department.`),
       chosenFor: new Map(request.locks.filter((l) => l.forHours).map((l) => [toCourseId(l.courseCode), l.forHours!])),
-      ...timeline(record, engine.catalog, inputs.early),
+      ...ufTimeline(record, engine.catalog, inputs.early),
     })
     view.adds = added.map((id) => ({ id, name: engine.catalog.programs[id].name.split(" — ")[0], kind: engine.catalog.programs[id].kind }))
     view.programs = record.programs.map(({ programId: id }) => ({
@@ -503,6 +484,7 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
       catalog: engine.catalog,
       removedFrom,
       removed: (request.removed ?? []).map(toCourseId),
+      shared,
     })
     return { plan: result.plan, view }
   } catch {

@@ -6,19 +6,20 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/dashboard?mock=off")
 })
 
-test("credit numbers agree with the percentage and say what doesn't count", async ({ page }) => {
+test("the summary names the programs and counts UF credits done, with no bar for a summer without classes", async ({ page }) => {
   const path = page.getByRole("region", { name: "Expected graduation" })
-  await expect(path.getByText("31 of 120 requirement credits done")).toBeVisible()
-  await expect(path.getByText("26% · 13 more in progress · 76 still needed")).toBeVisible()
-  await expect(path.getByText("You've earned 34 credits in all; 3 aren't used by a requirement yet, such as extra transfer, exam or elective credit.")).toBeVisible()
+  await expect(path.getByText("Computer Science major", { exact: true })).toBeVisible()
+  await expect(path.getByText(/^22( of \d+)? UF credits done, 13 in progress$/)).toBeVisible()
+  await expect(path.getByText(/still needed|in progress ·|requirement credits/)).toHaveCount(0)
+  await expect(path.getByRole("list", { name: /Your terms/ }).getByLabel(/^Summer /)).toHaveCount(0)
 })
 
-test("each term's bar shows its credits on hover or tap, and on keyboard focus", async ({ page, isMobile }) => {
+test("hovering, tapping or focusing a term's bar opens that term", async ({ page, isMobile }) => {
   const terms = page.getByRole("list", { name: /Your terms/ })
   const spring = terms.getByLabel(/^Spring 2028:/)
-  if (isMobile) await spring.focus()
+  if (isMobile) await spring.tap()
   else await spring.hover()
-  await expect(terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Not planned yet", { exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Spring 2028" }).getByText("Nothing planned for this term yet.")).toBeVisible()
   await terms.getByLabel(/^Fall 2025:/).focus()
   await expect(terms.getByLabel(/^Fall 2025: \d+ credits passed\.$/)).toBeFocused()
 })
@@ -35,7 +36,7 @@ test("planned terms show their credits once a plan is saved", async ({ page }) =
   await expect(page.getByRole("list", { name: /Your terms/ }).getByLabel(/^Spring 2027: \d+ credits planned/)).toBeVisible()
 })
 
-test("each bar shows its credits, and tapping one lists that term's classes", async ({ page }) => {
+test("each bar shows its credits, and hovering or tapping one lists that term's classes", async ({ page, isMobile }) => {
   await page.goto("/plan?mock=off")
   await expect(page.getByText("Saved", { exact: true })).toBeVisible()
   await page.getByRole("link", { name: /^(Dashboard|Home)$/ }).locator("visible=true").first().click()
@@ -44,7 +45,8 @@ test("each bar shows its credits, and tapping one lists that term's classes", as
   const credits = (await spring.getAttribute("aria-label"))!.match(/(\d+) credits/)![1]
   await expect(spring.getByText(credits, { exact: true })).toBeVisible()
 
-  await spring.click()
+  if (isMobile) await spring.tap()
+  else await spring.hover()
   await expect(spring).toHaveAttribute("aria-pressed", "true")
   const panel = page.getByRole("region", { name: "Spring 2027" })
   await expect(panel.getByText(`${credits} credits`, { exact: false })).toBeVisible()
@@ -55,8 +57,18 @@ test("each bar shows its credits, and tapping one lists that term's classes", as
 
   await page.getByRole("button", { name: "Close Spring 2027" }).click()
   await expect(panel).toHaveCount(0)
-  await terms.getByRole("button", { name: /^Fall 2025:/ }).click()
-  await expect(page.getByRole("region", { name: "Fall 2025" }).getByText(/credits · \d+ class/)).toBeVisible()
+
+  if (isMobile) return
+  // Hovering another bar switches straight to it; moving down into its classes keeps it; leaving resets.
+  await spring.hover()
+  await terms.getByRole("button", { name: /^Fall 2025:/ }).hover()
+  const fall = page.getByRole("region", { name: "Fall 2025" })
+  await expect(fall.getByText(/credits · \d+ class/)).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await fall.getByRole("heading", { name: "Fall 2025" }).hover()
+  await expect(fall).toBeVisible()
+  await page.getByRole("region", { name: "Top recommendations" }).hover()
+  await expect(fall).toHaveCount(0)
 })
 
 test("top recommendations show three with eligibility in words, and no plan says where to start", async ({ page }) => {
@@ -78,30 +90,16 @@ test("the term bars are solid, and a key and ticks name them without colour", as
     const bar = (term: string) => getComputedStyle(document.querySelector(`[aria-label^="${term}:"] > div > div`)!)
     return { done: bar("Fall 2025").backgroundColor, now: bar("Fall 2026").backgroundColor, dashed: document.querySelectorAll('[aria-label^="Your terms"] .border-dashed').length }
   })
-  expect(colours).toEqual({ done: "rgb(250, 70, 22)", now: "rgb(0, 33, 165)", dashed: 0 })
+  expect(colours).toEqual({ done: "rgb(128, 136, 155)", now: "rgb(0, 33, 165)", dashed: 0 })
 })
 
-// WCAG 1.4.13: details shown on hover or focus can be dismissed and pointed at.
-test("a term's details close with Escape and stay open under the pointer", async ({ page, isMobile }) => {
+// WCAG 1.4.13: what hover or focus opens can be dismissed and pointed at.
+test("a term's classes open on keyboard focus and close with Escape", async ({ page }) => {
   const terms = page.getByRole("list", { name: /Your terms/ })
-  const bar = terms.getByLabel(/^Spring 2028:/)
-  const details = terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Spring 2028", { exact: true }).locator("..")
-
-  await bar.focus()
-  await expect(details).toHaveCSS("opacity", "1")
+  await expect(terms).toBeVisible()
+  const panel = page.getByRole("region", { name: "Fall 2025" })
+  for (let i = 0; i < 20 && !(await panel.isVisible()); i++) await page.keyboard.press("Tab")
+  await expect(panel).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(details).toHaveCSS("opacity", "0")
-  await bar.blur()
-  await bar.focus()
-  await expect(details).toHaveCSS("opacity", "1")
-  await bar.blur()
-
-  if (isMobile) return
-  await bar.hover()
-  await expect(details).toHaveCSS("opacity", "1")
-  const box = (await details.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
-  await expect(details).toHaveCSS("opacity", "1")
-  await page.keyboard.press("Escape")
-  await expect(details).toHaveCSS("opacity", "0")
+  await expect(panel).toHaveCount(0)
 })

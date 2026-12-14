@@ -1,11 +1,13 @@
 "use client"
 
+import * as React from "react"
 import { BanIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, HelpCircleIcon, Undo2Icon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { TrackingMap } from "@/components/plan/tracking-map"
 import type { BreakdownRequirement, PlanBreakdown } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
+import { requirementAnchor, shortProgramName } from "@/lib/programs-label"
 
 /** Above this many credits a requirement draws a bar; blocks would wrap into a wall. */
 const MAX_BLOCKS = 40
@@ -16,6 +18,14 @@ const MAX_BLOCKS = 40
  * The numbers are the API's; this only draws them.
  */
 export function PlanBreakdownView({ breakdown, onPutBack }: { breakdown: PlanBreakdown; onPutBack: (courseCode: string) => void }) {
+  // A link from the degree audit ("#bd-…") opens that requirement.
+  React.useEffect(() => {
+    const row = window.location.hash.startsWith("#bd-") ? document.getElementById(window.location.hash.slice(1)) : null
+    if (!row) return
+    row.querySelector("details")!.open = true
+    row.scrollIntoView({ block: "center" })
+  }, [])
+
   return (
     <div className="flex flex-col gap-14">
       <Legend />
@@ -56,7 +66,7 @@ export function PlanBreakdownView({ breakdown, onPutBack }: { breakdown: PlanBre
       )}
 
       {breakdown.tracking.map((t) => (
-        <TrackingMap key={t.programId} tracking={t} />
+        <TrackingMap key={t.programId} tracking={t} label={breakdown.tracking.length > 1 ? shortProgramName(t.programName) : undefined} />
       ))}
 
       {breakdown.removedElsewhere.length > 0 && (
@@ -111,8 +121,7 @@ function ProgramHeader({
   credits: PlanBreakdown["programs"][number]["credits"]
   short: number
 }) {
-  const needed = credits.needed ?? credits.done + credits.inProgress + credits.planned + short
-  const pct = (n: number) => `${needed ? (n / needed) * 100 : 0}%`
+  const pct = (n: number) => `${credits.needed ? (n / credits.needed) * 100 : 0}%`
   const parts = [
     credits.inProgress && `${credits.inProgress} taking now`,
     credits.planned && `${credits.planned} planned`,
@@ -130,12 +139,15 @@ function ProgramHeader({
         <span className="text-5xl leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-6xl">{credits.done}</span>
         <span className="text-lg text-muted-foreground">{credits.needed === null ? "credits done" : `of ${credits.needed} credits done`}</span>
       </p>
-      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">
-        <span className="h-full bg-track-done" style={{ width: pct(credits.done) }} />
-        <span className="h-full bg-primary" style={{ width: pct(credits.inProgress) }} />
-        <span className="h-full bg-brand-blue/35 dark:bg-brand-blue/45" style={{ width: pct(credits.planned) }} />
-        {short > 0 && <span className="h-full rounded-r-full border-2 border-dashed border-destructive" style={{ width: pct(short) }} />}
-      </div>
+      {/* No bar without a real total: there's nothing to draw a share of. */}
+      {credits.needed !== null && (
+        <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">
+          <span className="h-full bg-track-done" style={{ width: pct(credits.done) }} />
+          <span className="h-full bg-primary" style={{ width: pct(credits.inProgress) }} />
+          <span className="h-full bg-brand-blue/35 dark:bg-brand-blue/45" style={{ width: pct(credits.planned) }} />
+          {short > 0 && <span className="h-full rounded-r-full border-2 border-dashed border-destructive" style={{ width: pct(short) }} />}
+        </div>
+      )}
       {parts.length > 0 && <p className="text-[15px] text-muted-foreground">{sentence(parts)}.</p>}
     </div>
   )
@@ -155,21 +167,30 @@ function RequirementRow({ requirement: r, onPutBack }: { requirement: BreakdownR
   const have = r.done + r.inProgress + r.planned
   const amount = r.needed.credits === null ? `${have} credits` : `${Math.min(have, r.needed.credits)} of ${r.needed.credits}`
   return (
-    <li className="border-b border-border">
+    <li id={requirementAnchor(r.id)} className="border-b border-border">
       <details className="group" open={r.removed.length > 0 || undefined}>
         <summary className="grid min-h-14 cursor-pointer list-none grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-3 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="font-medium">{r.name}</span>
-            <span className={cn("flex items-center gap-1.5 text-sm", status.className)}>
-              <status.icon aria-hidden="true" className="size-4 shrink-0" />
-              {status.text(r)}
-            </span>
+            {r.status !== "done" && (
+              <span className={cn("flex items-center gap-1.5 text-sm", status.className)}>
+                <status.icon aria-hidden="true" className="size-4 shrink-0" />
+                {status.text(r)}
+              </span>
+            )}
           </span>
           <span className="flex items-center gap-3">
-            <span className="text-sm tabular-nums text-muted-foreground">
-              {amount}
-              <span className="sr-only"> credits</span>
-            </span>
+            {r.status === "done" ? (
+              <span className={cn("flex items-center gap-1.5 text-sm font-semibold", status.className)}>
+                <status.icon aria-hidden="true" className="size-4 shrink-0" />
+                Done
+              </span>
+            ) : (
+              <span className="text-sm tabular-nums text-muted-foreground">
+                {amount}
+                <span className="sr-only"> credits</span>
+              </span>
+            )}
             <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           </span>
           <CreditBlocks requirement={r} />
@@ -182,7 +203,7 @@ function RequirementRow({ requirement: r, onPutBack }: { requirement: BreakdownR
                 <li key={`${c.courseCode ?? c.label}-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5 text-sm">
                   <span className={cn(c.courseCode && "font-mono font-semibold")}>{c.courseCode ? formatCourseCode(c.courseCode) : c.label}</span>
                   <span className="text-muted-foreground">
-                    {c.state === "done" ? `Done${c.term ? `, ${c.term}` : ""}` : c.state === "now" ? "Taking now" : `Planned for ${c.term}`}, {c.credits} cr
+                    {c.state === "done" ? `Done${c.term ? `, ${c.term}` : ""}` : c.state === "now" ? "Taking now" : c.term ? `Planned for ${c.term}` : "Counted from your other program"}, {c.credits} cr
                   </span>
                 </li>
               ))}

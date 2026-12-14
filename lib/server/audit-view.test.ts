@@ -155,10 +155,19 @@ describe("termCredits", () => {
     ])
   })
 
-  it("adds in-progress credits, counts ungraded transfer credit, and is unknown for an ungraded UF course", () => {
+  it("adds in-progress credits and is unknown for an ungraded UF course", () => {
     expect(termCredits(record([attempt({ status: "in_progress", grade: undefined, credits: 4, term: at("fall", 2026) })]))).toEqual([{ term: "Fall 2026", passed: 0, inProgress: 4 }])
-    expect(termCredits(record([attempt({ source: "transfer", grade: undefined })]))[0].passed).toBe(3)
     expect(termCredits(record([attempt({}), attempt({ grade: undefined })]))[0].passed).toBeNull()
     expect(termCredits(record([attempt({ term: undefined })]))).toEqual([])
+  })
+
+  it("leaves AP, IB, dual enrollment and transfer credit out of the term UF posts it under", () => {
+    const posted = [
+      attempt({ source: "transfer", grade: undefined }),
+      attempt({ source: "transfer", grade: "A", credits: 4 }),
+      attempt({ source: "dual_enrollment", grade: "B" }),
+    ]
+    expect(termCredits(record(posted))).toEqual([])
+    expect(termCredits(record([...posted, attempt({ credits: 4 }), attempt({ credits: 2 })]))).toEqual([{ term: "Fall 2025", passed: 6, inProgress: 0 }])
   })
 })

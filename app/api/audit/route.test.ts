@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeDb, type Query, type Result } from "@/lib/server/__tests__/fake-db"
+import { argsOf, fakeDb, type Query, type Result } from "@/lib/server/__tests__/fake-db"
 import { warmEngine } from "@/lib/server/__tests__/warm-engine"
 
 const clerk = vi.hoisted(() => ({ userId: "user_a" as string | null }))
@@ -8,6 +8,7 @@ vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.user
 vi.mock("@/lib/server/db", () => ({ db: () => fakeDb((q) => database.respond(q), database.queries).client }))
 
 const audit = await import("./route")
+const dismissals = await import("./dismissals/route")
 const tracking = await import("../tracking/route")
 
 warmEngine()
@@ -41,6 +42,37 @@ describe("GET /api/audit and /api/tracking", () => {
     expect(a.credits.inProgress).toBe(4)
     const t = await (await tracking.GET()).json()
     expect(t.milestones.length).toBeGreaterThan(0)
+  })
+
+  it("cover the main plan's minor and second major", { timeout: 30_000 }, async () => {
+    const base = student("ugeng-cps_bscs")
+    database.respond = (q) =>
+      q.table === "plans"
+        ? { data: [{ id: "p1", name: "Plan", is_primary: true, extra_programs: ["uglas-sta_umn", "uglas-eco_ba"], record_version: 1, version: 1 }] }
+        : base(q)
+    const a = await (await audit.GET()).json()
+    expect(a.programs.map((p: { kind: string }) => p.kind)).toEqual(["major", "minor", "major"])
+    expect(a.requirements.some((r: { category: string; programId: string }) => r.category === "minor" && r.programId === "uglas-sta_umn")).toBe(true)
+    const gened = a.requirements.filter((r: { category: string }) => r.category === "gen_ed").map((r: { id: string }) => r.id)
+    expect(new Set(gened).size).toBe(gened.length)
+    const t = await (await tracking.GET()).json()
+    expect(t.programs.length).toBeGreaterThan(1)
+  })
+
+  it("save and restore a dismissed note", async () => {
+    const saved = new Set<string>()
+    database.respond = (q) => {
+      const upsert = argsOf(q, "upsert")
+      if (upsert) saved.add((upsert[0] as { item_key: string }).item_key)
+      if (argsOf(q, "delete")) saved.clear()
+      return { data: [...saved].map((item_key) => ({ item_key })) }
+    }
+    const put = (body: unknown) => dismissals.PUT(new Request("http://test/api/audit/dismissals", { method: "PUT", body: JSON.stringify(body) }))
+    expect(await (await put({ key: "warning:p1:core:0123456789", dismissed: true })).json()).toEqual({ keys: ["warning:p1:core:0123456789"] })
+    expect(await (await put({ key: "warning:p1:core:0123456789", dismissed: false })).json()).toEqual({ keys: [] })
+    expect((await put({ key: "x".repeat(201), dismissed: true })).status).toBe(400)
+    clerk.userId = null
+    expect((await dismissals.GET()).status).toBe(401)
   })
 
   it("ask an undeclared student to declare a major", async () => {

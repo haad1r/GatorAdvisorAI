@@ -65,6 +65,19 @@ select pg_temp.must_fail('a colour for a bad course code',
 select pg_temp.must_fail('a colour for a user without a profile',
   $$insert into course_colors (user_id, course_code, color) values ('user_nobody', 'MAC2311', 'teal')$$);
 
+-- The new palette, with the old names still allowed for a copy of the app from before it.
+insert into course_colors (user_id, course_code, color) values ('user_A', 'PHY2048', 'orange'), ('user_A', 'PHY2049', 'violet');
+
+insert into audit_dismissals (user_id, item_key) values ('user_A', 'warning::aa:0123456789');
+select pg_temp.must_fail('the same note dismissed twice',
+  $$insert into audit_dismissals (user_id, item_key) values ('user_A', 'warning::aa:0123456789')$$);
+select pg_temp.must_fail('an empty dismissal key',
+  $$insert into audit_dismissals (user_id, item_key) values ('user_A', '')$$);
+select pg_temp.must_fail('a dismissal key over 200 characters',
+  $$insert into audit_dismissals (user_id, item_key) values ('user_A', repeat('x', 201))$$);
+select pg_temp.must_fail('a dismissal for a user without a profile',
+  $$insert into audit_dismissals (user_id, item_key) values ('user_nobody', 'warning::aa:0123456789')$$);
+
 -- Ownership: B can't hang rows off A's schedule / conversation / plan.
 select pg_temp.must_fail('B adds a section to A''s schedule',
   $$insert into schedule_sections (schedule_id, user_id, course_code) values ('00000000-0000-0000-0000-00000000000a', 'user_B', 'MAC2313')$$);

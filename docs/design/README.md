@@ -16,20 +16,20 @@
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, past and planned term bars, highlights |
+| `--primary` / `--brand-orange` | `#FA4616` | `#FF5A2A` | Primary buttons, planned term bars, highlights |
 | `--brand-orange-text` | `#C2370F` | `#FF8A63` | Orange text and links (meets 4.5:1) |
 | `--brand-blue` | `#0021A5` | `#8EA7FF` | Page titles, headings, "in progress" tint, the current term's bar |
 | `--foreground` / `--background` | `#0E1525` / `#FFFFFF` | `#ECEDF0` / `#16171B` | Body text and surfaces |
 | `--canvas` | `#F3F4F7` | `#0D0E11` | Page background behind cards |
 | `--muted-foreground` | `#596173` | `#A2A6B0` | Secondary text (6.2:1 light, 7.3:1 dark) |
 | `--border` | `#E6E9EF` | `#2A2D34` | Dividers and card outlines (decorative) |
-| `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines (3:1 on the page) |
+| `--input` | `#80889B` | `#6B7180` | Field borders, switch track, dashed "unknown" outlines, finished terms' bars on the dashboard (3:1 on the page) |
 | `--attention` | `#FCF3E1` | `#2A2112` | "Couldn't check" panels and at-risk badges |
 | `--event-lab` | `#16794A` | `#4BD293` | Met tint, lab meetings |
 | `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Progress bar track and fill; the empty slot of an unplanned term |
 | `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
 | `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring`, 3:1 or more) |
-| `--course-*` | blue `#0021A5`, violet `#6D28D9`, sky `#0369A1`, teal `#0F766E`, green `#16794A`, slate `#475569` | `#8EA7FF`, `#C4B5FD`, `#7DD3FC`, `#5EEAD4`, `#4BD293`, `#CBD5E1` | Course colours a student picks for a class (`lib/course-colors.ts`). Cool hues only: red, orange and amber mean problems. A block is the colour at 12%; exams stay orange |
+| `--course-*` | blue `#2F6BFF`, green `#1FA85B`, yellow `#A87B00`, orange `#E0590B`, purple `#8B5CF6`, grey `#6B7280` | `#8EB4FF`, `#5EDB94`, `#FACC15`, `#FB923C`, `#C4A5FD`, `#A1A8B5` | Course colours a student picks for a class (`lib/course-colors.ts`). No red, which means a problem. A block is the colour at 20%; exams keep their orange tint, with an orange outline and an "Exam" tag |
 
 ### Status
 
@@ -65,8 +65,8 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 
 | Page | Route | Main parts |
 | --- | --- | --- |
-| Dashboard | `/dashboard` | Expected graduation, requirement credits, term bars (hover or focus for each term's credits), Next up, Today, Top recommendations, Continue planning |
-| Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
+| Dashboard | `/dashboard` | Programs, expected graduation, credits done, term bars (hover, focus or tap for each term's classes), Next up, Today, Top recommendations, Continue planning |
+| Degree audit | `/audit` | Each program's requirements done and UF GPA, "Needs you" (things to fix and dismissible notes), tabs per program, Gen Ed and Critical Tracking, a "?" walkthrough |
 | Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
 | New plan | `/plan/new` | Programs with what each adds, pace (credits per term, start, graduation, summers), name; a summary with the total and Create plan |
@@ -92,8 +92,8 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
 
-- Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
-- One bar per term, all solid: now in blue, past and planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it, in a strip kept clear so the hover details (which sit above the whole chart) never cover a number. Hover or focus shows the details; a click or tap opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Each class has a thin rail in its bar's colour instead of a box.
+- The programs (short names, no degree letters), then the graduation term, then "X of Z credits done": UF credits finished plus this term's, out of the plan's UF total.
+- One bar per fall and spring term, no summers, all solid: done in grey (`--input`), now in blue, planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it. Hovering a bar (or focusing it from the keyboard, or tapping it) dims the others and opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Leaving the chart and the classes, or Escape, goes back to normal. Each class has a thin rail in its bar's colour instead of a box.
 - Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
 
 ### Degree audit
@@ -102,8 +102,11 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Audit, desktop](screens/audit-1280.png) | ![Audit, phone](screens/audit-375.png) |
 
-- The "couldn't check" panel sits above the requirements so Unknown is never buried.
-- Requirement cards are `<details>`: the summary shows the status badge, the body shows progress, counted courses, what's left and sources.
+- Top to bottom: each program's requirements done (with a bar) and UF GPA, "Needs you", then the requirements. Credit totals live on the dashboard, not here.
+- "Needs you" holds everything the student can act on. A fix has a button to where it's fixed and leaves on its own once done; only fixes are counted, and the dashboard counts the same list (`lib/audit-plan-items.ts`). A note can't be fixed here, so it can be dismissed (saved to the account), with Show and Undo to bring it back. With nothing left, one line says they're in good shape. Titles are short; the engine's full sentence opens under them.
+- Tabs: one per program (majors, then minors), Gen Ed, Critical Tracking. "Hide done" replaces a status filter. A finished requirement shows a tick and "Done" instead of its amounts; the rest show "x of y", a small bar and the status badge.
+- Unknown is never green and never only colour: the dashed badge on the row, and its note under "Needs you".
+- The "?" opens a four-step walkthrough with the student's own numbers. It never opens by itself.
 
 ### Plan
 
@@ -160,6 +163,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 - One semester at a time, as the week that repeats: a semester switch, no week-by-week navigation and no dates on the day columns. Calendar grid on desktop, list on phones; today's column is marked only in the current semester.
 - Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
 - Summer says that A, B and C classes show together: the data we keep has no section dates.
+- On a laptop the week fits without scrolling inside itself: hours stretch to fill the screen but never get shorter than 40px. A one-period block that short puts its course and time on one line.
 - In the builder, Your week is drawn at full height, never scrolling inside itself. Classes side by side split the column only while they overlap. The registration check is a switch; while on it rechecks each save. Overlapping classes sit in one red box with a warning icon at its top; any other finding is an icon on the class (red problem, orange couldn't check, grey worth knowing). Icons have no words: each opens a focus card saying what and why. The panel shows one tile per kind of finding with the classes as chips, and the credits; nothing else.
 - A class's colour is picked while editing it (the builder's class panel, or Edit in the class dialog): a dot in the current colour, ringed in a lighter shade of it, and a chevron that drops the other colours down one after another. It saves at once and colours that course on the week everywhere.
 

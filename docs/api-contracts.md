@@ -427,9 +427,17 @@ Response:
 
 ### GET /api/audit
 
-`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress credits for the dashboard's bars; `passed` is null when a UF course there finished without a grade. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
+`credits.earned` is every passed credit on the record; `counted` is what the audit applied to a requirement, and `percentComplete` is counted / required. `notCounted` (earned minus counted, at least 0) is credit no requirement uses, such as extra transfer, exam or elective credit. Show counted against required, and explain notCounted, so the numbers agree. `terms` gives each dated term's passed and in-progress UF credits for the dashboard's bars (AP, IB, dual enrollment and transfer credit is left out); `passed` is null when a UF course there finished without a grade. `credits.uf` is `{ taken, now }`, UF credits counted the way the plan counts them, and `currentTerm` is UF's current term. `genEd` is UF Gen Ed credit by area (composition, humanities, mathematics, biological, physical, social, international), from each course's catalog designation, including transfer and exam credit, with in-progress work apart, writing-requirement words, and whether a Florida AA meets Gen Ed. UF's per-area totals aren't in the data yet, so it reports credit, not a verdict.
 
 Engine degree audit. Statuses: met, in_progress, not_met, unknown. 404 without a profile or declared major.
+
+It runs over every program on the student's main plan (majors and minors), else the declared major. `program`, `credits` and `percentComplete` describe the first; `programs` lists each one with `requirementsDone` of `requirementsTotal`; every requirement carries its `programId` (`category` is `"minor"` for a minor's own), and Gen Ed rows shared by programs appear once.
+
+`items` is what the student should look at, fixes first: `{ key, kind, title, detail, programId, requirementId, action }`. A `fix` has an `action` (`{ label, href }`) and goes away once done; a `warning` can only be dismissed (below). `key` stays the same across loads. `unknowns` is unchanged.
+
+### GET /api/audit/dismissals, PUT /api/audit/dismissals
+
+The warnings the student dismissed, as `{ keys }`. `PUT { key, dismissed }` dismisses (true) or restores (false) one and returns every dismissed key. `key` is at most 200 characters. Errors: 400, 401, 500. Kept in `audit_dismissals`; until that migration is applied nothing reads as dismissed.
 
 `credits.required`, `credits.remaining` and `percentComplete` are `null` when the engine can't total the program (some programs have no stated credit total). Show "unknown", never 0, and hide any progress bar that needs the percentage.
 Errors: 401, 500, 404.
@@ -452,8 +460,10 @@ Response:
     "remaining": 76,
     "counted": 31,
     "countedInProgress": 13,
-    "notCounted": 3
+    "notCounted": 3,
+    "uf": { "taken": 22, "now": 13 }
   },
+  "currentTerm": "Fall 2026",
   "terms": [
     { "term": "Fall 2025", "passed": 11, "inProgress": 0 },
     { "term": "Spring 2026", "passed": 11, "inProgress": 0 },
@@ -521,6 +531,7 @@ Response:
 ### GET /api/tracking
 
 Critical Tracking: met, at_risk, not_met, upcoming, unknown. `upcoming` is a milestone whose term hasn't come yet: not "not met", just not due.
+`milestones` and `nextDeadline` are the first program's; `programs` has `{ programId, programName, milestones, nextDeadline }` for each program on the main plan that has tracking.
 Errors: 401, 500, 404.
 
 Response:
@@ -784,7 +795,7 @@ What the student entered about a class they're planning, kept by term and course
 - Each detail has `instructor` (the typed name, or null); `instructors` lists the section's teachers, or the typed one, with ratings where they match.
 - `GET /api/class-details/teachers?term=2258&courseCode=MAC2311` returns `{ term, courseCode, inTerm, otherTerms }`: the teachers UF listed for that course in that term, then up to 12 from other terms (newest first, no repeats), each `{ name, rating }`. The typed Teacher field suggests them, so a picked name matches its rating.
 - `DELETE /api/class-details?term=&courseCode=` clears it and returns the term's remaining details.
-- `GET /api/course-colors` returns `{ colors }`, the colour picked for each course by course code (`blue`, `violet`, `sky`, `teal`, `green` or `slate`); unlisted courses keep the default colours. `PUT /api/course-colors` `{ courseCode, color | null }` sets one (null resets it) and returns `{ colors }`. Kept per student and course in `course_colors`, apart from class details. `GET /api/schedule` meetings carry `color` when one is picked; until the migration is applied every course reads as unset.
+- `GET /api/course-colors` returns `{ colors }`, the colour picked for each course by course code (`blue`, `green`, `yellow`, `orange`, `purple` or `grey`); unlisted courses keep the default colours. `PUT /api/course-colors` `{ courseCode, color | null }` sets one (null resets it) and returns `{ colors }`. Kept per student and course in `course_colors`, apart from class details. `GET /api/schedule` meetings carry `color` when one is picked; until the migration is applied every course reads as unset.
 - Saving a schedule (`PUT /api/schedules/:id`) writes its sections' class numbers and meetings back, so the most recent edit wins.
 
 In plan responses, each `PlanTerm` has `code` (the schedule term code, or null when no schedule is published) and each course in such a term has `details`. `PlanView.credits.uf` is `{ taken, now, planned, total }`: credits from UF classes only (exam and transfer credit are left out), measured in the app against 120. Each `PlanTab.credits` is that total, refreshed when the plan is saved or opened (null before totals were kept).

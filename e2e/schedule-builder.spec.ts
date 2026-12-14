@@ -102,7 +102,7 @@ test("the registration check finds an overlap the student entered, and rechecks 
   await expect(check.getByText("Save your changes to check again.")).toBeVisible()
   await page.getByRole("button", { name: "Save schedule" }).click()
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
-  await expect(check.getByText("Time conflict")).toBeVisible()
+  await expect(check.getByText("Time conflict", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: /^(COT 3100 and PHY 2048|PHY 2048 and COT 3100) overlap/ }).first().click()
   await expect(page.getByText("COT3100 and PHY2048 meet at the same time.")).toBeVisible()
 })

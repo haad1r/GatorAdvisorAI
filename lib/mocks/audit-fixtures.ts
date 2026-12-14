@@ -62,7 +62,8 @@ const current = (courseCode: string, credits: number): CountedCourse => ({
   inProgress: true,
 })
 
-const req = (r: Omit<RequirementResult, "sources"> & { sources?: SourceReference[] }): RequirementResult => ({
+const req = (r: Omit<RequirementResult, "sources" | "programId"> & { sources?: SourceReference[] }): RequirementResult => ({
+  programId: "ugeng-cps_bscs",
   sources: [r.category === "gen_ed" ? GEN_ED : CATALOG],
   ...r,
 })
@@ -247,7 +248,8 @@ export const auditFixture: DegreeAudit = {
   program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
   recordVersion: 1,
   generatedAt: "2026-11-17T14:00:00Z",
-  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3 },
+  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3, uf: { taken: 22, now: 13, passed: 22 } },
+  currentTerm: "Fall 2026",
   // Matches courseworkFixture: Fall 2025 and Spring 2026 passed; this term's courses aren't in the mock's list.
   terms: [
     { term: "Fall 2025", passed: 11, inProgress: 0 },
@@ -282,6 +284,44 @@ export const auditFixture: DegreeAudit = {
     { requirementId: "required-foundational-coursework-2", message: "Whether an S grade in MAC 2312 meets the C-or-better rule." },
     { requirementId: "clas-foreign-language", message: "Whether high school language credit covers the foreign language requirement." },
   ],
+  programs: [
+    {
+      id: "ugeng-cps_bscs",
+      name: "Computer Science",
+      kind: "major",
+      requirementsDone: requirements.filter((r) => r.category !== "gen_ed" && r.status === "met").length,
+      requirementsTotal: requirements.filter((r) => r.category !== "gen_ed").length,
+    },
+  ],
+  items: [
+    {
+      key: "fix:::mock-language",
+      kind: "fix",
+      title: "Have you met the foreign language requirement?",
+      detail: "The record doesn't say whether you have foreign-language proficiency, which would waive this requirement.",
+      programId: null,
+      requirementId: null,
+      action: { label: "Answer it", href: "/import#import-facts" },
+    },
+    {
+      key: "warning:ugeng-cps_bscs:required-foundational-coursework-2:mock-grade",
+      kind: "warning",
+      title: "Ask your advisor: does an S in MAC 2312 count?",
+      detail: "Whether an S grade in MAC 2312 meets the C-or-better rule.",
+      programId: "ugeng-cps_bscs",
+      requirementId: "required-foundational-coursework-2",
+      action: null,
+    },
+    {
+      key: "warning:ugeng-cps_bscs::mock-grades",
+      kind: "warning",
+      title: "Minimum course grades aren't checked",
+      detail: "Minimum grades for requirement courses are not in the program data yet, so passing grades are counted as they are.",
+      programId: "ugeng-cps_bscs",
+      requirementId: null,
+      action: null,
+    },
+  ],
 }
 
 const milestone = (m: Omit<TrackingMilestone, "sources">): TrackingMilestone => ({ ...m, sources: [CATALOG] })
@@ -302,4 +342,5 @@ export const trackingFixture: TrackingResult = {
   milestones,
   /* The earliest milestone that isn't met: MAC 2312, this term, unknown. */
   nextDeadline: milestones[2],
+  programs: [{ programId: "ugeng-cps_bscs", programName: "Computer Science", milestones, nextDeadline: milestones[2] }],
 }

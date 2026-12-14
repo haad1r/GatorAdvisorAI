@@ -66,13 +66,13 @@ export function ScheduleView() {
   return (
     /*
      * data-wide widens AppShell's content to 100rem. On desktop the calendar
-     * is exactly the space left inside the content sheet (sheet margins, title
-     * block, main padding, footer: 17.2rem, measured); the grid shrinks to fit
-     * and scrolls inside itself if it must. The list takes its own height.
+     * fills at least the space left inside the content sheet (sheet margins,
+     * title block, main padding, footer: 17.2rem, measured) and grows past it
+     * rather than scrolling inside itself. The list takes its own height.
      * Exam dates follow either one.
      */
     <div data-wide className="flex flex-col gap-8">
-      <div className={cn("flex flex-col gap-4", view === "grid" && timed.length > 0 && "lg:h-[calc(100dvh-17.2rem)] lg:min-h-[32rem]")}>
+      <div className={cn("flex flex-col gap-4", view === "grid" && timed.length > 0 && "lg:min-h-[calc(100dvh-17.2rem)]")}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {switcher && <TermSwitcher terms={switcher.terms} value={term ?? switcher.first} onChange={goTo} className="max-w-full" />}
           <p aria-live="polite" className="sr-only">
@@ -149,7 +149,7 @@ export function ScheduleView() {
                   <AgendaList days={WEEK} meetings={meetings} today={todayColumn} onSelect={setOpen} />
                 </div>
                 {view === "grid" && (
-                  <WeekGrid days={WEEK} meetings={meetings} today={todayColumn} onSelect={setOpen} className="hidden min-h-0 flex-1 lg:block" />
+                  <WeekGrid days={WEEK} meetings={meetings} today={todayColumn} onSelect={setOpen} className="hidden flex-1 lg:block" />
                 )}
               </>
             )}

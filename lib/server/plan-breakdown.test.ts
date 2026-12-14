@@ -42,6 +42,12 @@ describe("the plan by requirement", () => {
     }
   })
 
+  it("counts a minor's courses toward the interdisciplinary electives", { timeout: 30_000 }, () => {
+    const electives = build({ programs: ["uglas-sta_umn"], targetTerm: "Spring 2032" }).breakdown.programs[0].areas.flatMap((a) => a.requirements).find((r) => r.id.endsWith("/interdisciplinary-electives"))!
+    expect(electives.courses.some((c) => c.label === "Courses from your minor")).toBe(true)
+    expect(electives).toMatchObject({ status: "covered", short: 0 })
+  })
+
   it("shows Gen Ed once, apart from the programs", () => {
     expect(view.breakdown.genEd.length).toBeGreaterThan(0)
     expect(cs.areas.flatMap((a) => a.requirements).some((r) => r.id.includes("gened-"))).toBe(false)

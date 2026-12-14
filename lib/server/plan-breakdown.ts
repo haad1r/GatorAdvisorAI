@@ -27,9 +27,11 @@ type Inputs = {
   removedFrom: Map<string, string[]>
   /** Every course the student removed, as course ids. */
   removed: string[]
+  /** Hours another program's courses fill, so the planner left them out. */
+  shared?: { credits: number; needsApproval: boolean; slotIds: string[] } | null
 }
 
-function requirement(r: RequirementResult, plan: Plan, removedFrom: Inputs["removedFrom"]): BreakdownRequirement {
+function requirement(r: RequirementResult, plan: Plan, removedFrom: Inputs["removedFrom"], shared?: Inputs["shared"]): BreakdownRequirement {
   const prefix = `${r.programId}/${r.requirementKey}`
   const inGroup = (slotId: string) => slotId === prefix || slotId.startsWith(`${prefix}#`)
   const planned = plan.terms.flatMap((t) =>
@@ -39,7 +41,10 @@ function requirement(r: RequirementResult, plan: Plan, removedFrom: Inputs["remo
   )
   const done = r.appliedCourses.map((c) => ({ courseCode: code(c.courseId), label: c.code, credits: c.credits, state: "done" as const, term: c.term ? termName(c.term) : null }))
   const now = r.pendingCourses.map((c) => ({ courseCode: code(c.courseId), label: c.code, credits: c.credits, state: "now" as const, term: c.term ? termName(c.term) : null }))
-  const plannedCredits = planned.reduce((n, c) => n + c.credits, 0)
+  const elsewhere = shared?.slotIds.some(inGroup)
+    ? [{ courseCode: null, label: shared.needsApproval ? "Your second major's 3000+ courses (advisor approval)" : "Courses from your minor", credits: shared.credits, state: "planned" as const, term: null }]
+    : []
+  const plannedCredits = [...planned, ...elsewhere].reduce((n, c) => n + c.credits, 0)
   const needed = r.required.credits
   const have = r.completed.credits + r.inProgress.credits + plannedCredits
   const short = needed === null ? null : Math.max(0, needed - have)
@@ -56,22 +61,23 @@ function requirement(r: RequirementResult, plan: Plan, removedFrom: Inputs["remo
     status,
     short: status === "done" ? 0 : short,
     note,
-    courses: [...done, ...now, ...planned],
+    courses: [...done, ...now, ...planned, ...elsewhere],
     removed: [...removedFrom].filter(([, slots]) => slots.some(inGroup)).map(([id]) => code(id)),
   }
 }
 
-export function planBreakdown({ plan, view, audit, tracking, catalog, removedFrom, removed }: Inputs): PlanBreakdown {
+export function planBreakdown({ plan, view, audit, tracking, catalog, removedFrom, removed, shared }: Inputs): PlanBreakdown {
   const programs = audit.programs.map((p) => {
     const reqs = p.requirements.filter((r) => r.countsTowardDegree)
     const own = reqs.filter((r) => r.section !== "geneed")
+    const mine = (slotId: string) => slotId.startsWith(`${p.programId}/`)
     const planned = plan.terms.reduce(
-      (n, t) => n + t.courses.filter((c) => c.slotIds.some((s) => s.startsWith(`${p.programId}/`))).reduce((m, c) => m + c.credits, 0),
-      0
+      (n, t) => n + t.courses.filter((c) => c.slotIds.some(mine)).reduce((m, c) => m + c.credits, 0),
+      shared?.slotIds.some(mine) ? shared.credits : 0
     )
     const area = (kind: "major" | "college") => ({
       kind,
-      requirements: own.filter((r) => (kind === "college" ? r.section === "college" : r.section !== "college")).map((r) => requirement(r, plan, removedFrom)),
+      requirements: own.filter((r) => (kind === "college" ? r.section === "college" : r.section !== "college")).map((r) => requirement(r, plan, removedFrom, shared)),
     })
     return {
       id: p.programId,

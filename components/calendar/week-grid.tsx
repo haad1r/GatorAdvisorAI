@@ -6,9 +6,9 @@ import { CalendarEvent, OpenClass } from "./calendar-event"
 import { IssueButton } from "./issue-button"
 import { NowLine } from "./now-line"
 
-/* Below this the grid scrolls inside itself instead of squashing meetings. 72px/hour gives a
-   50-minute class room for course and time on two lines. */
-const MIN_PX_PER_HOUR = 72
+/* Hours never get shorter than this: low enough that a laptop screen shows 8 AM to 6 PM without
+   scrolling. Short blocks put course and time on one line. */
+const MIN_PX_PER_HOUR = 40
 
 /**
  * Desktop grid of a typical week. It fills the height it is given (pass one via
