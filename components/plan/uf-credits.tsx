@@ -40,7 +40,6 @@ export function UfCredits({ plan, editing = true }: { plan: PlanView; editing?: 
           </li>
         ))}
       </ul>
-      {plan.earlier && <p className="text-xs text-muted-foreground">{plan.earlier.credits} AP and transfer credits aren&apos;t counted.</p>}
     </section>
   )
 }
