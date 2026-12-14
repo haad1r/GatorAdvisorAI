@@ -50,7 +50,7 @@ export function MeetingFields({
     )
   return (
     <>
-      <PeriodFill id={`${pre}.periods`} code={code} termCode={termCode} meetings={meetings} onChange={onChange} />
+      <PeriodFill id={`${pre}.periods`} code={code} termCode={termCode} meetings={meetings} online={online} onChange={onChange} />
 
       {meetings.length === 0 ? (
         <p className="text-sm text-muted-foreground">No times yet.</p>

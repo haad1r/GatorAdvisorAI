@@ -76,7 +76,7 @@ export function periodTimes(table: PeriodTable, from: string, through = ""): Per
   return { ok: true, start: list[a].start, end: list[b].end }
 }
 
-export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[]; from: string; through?: string; location?: string }
+export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[]; from: string; through?: string; location?: string; online?: boolean }
 
 /**
  * Adds one meeting per chosen day. Existing meetings stay (exact duplicates are
@@ -93,9 +93,10 @@ export function addPeriodMeetings(existing: MeetingEntry[], fill: PeriodFill): {
   const same = (m: MeetingEntry, day: Weekday | null) => m.kind === fill.kind && m.day === day && m.start === t.start && m.end === t.end
   const fresh = days
     .filter((day) => !kept.some((m) => same(m, day)))
-    .map((day): MeetingEntry => ({ ...emptyMeeting(), kind: fill.kind, day, start: t.start, end: t.end, location }))
-  // A time that's already listed takes the room instead of being added twice.
-  const placed = location ? kept.map((m) => (days.some((day) => same(m, day)) ? { ...m, location } : m)) : kept
+    .map((day): MeetingEntry => ({ ...emptyMeeting(), kind: fill.kind, day, start: t.start, end: t.end, location, online: !!fill.online }))
+  // A time that's already listed takes the room (and online) instead of being added twice.
+  const placed =
+    location || fill.online ? kept.map((m) => (days.some((day) => same(m, day)) ? { ...m, ...(location && { location }), ...(fill.online && { online: true }) } : m)) : kept
   if (kept.length + fresh.length > MAX_MEETINGS) return { ok: false, error: `A class can have up to ${MAX_MEETINGS} meeting times. Remove one first.` }
   return { ok: true, meetings: [...placed, ...fresh] }
 }
