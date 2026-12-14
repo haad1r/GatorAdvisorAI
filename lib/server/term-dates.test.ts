@@ -28,12 +28,19 @@ describe("key dates for the advisor", () => {
   })
 
   it("read as short facts, the coming ones marked upcoming", () => {
-    const facts = calendarFacts({ ...found, current: termName(found.current) }, source)
-    expect(facts[0].text).toBe("The current term is Fall 2026, by UF's academic calendar.")
+    const facts = calendarFacts({ ...found, current: termName(found.current), missing: found.missing.map(termName) }, source)
+    expect(facts[0].text).toMatch(/^The current term is Fall 2026, by UF's academic calendar\. These dates are a copy: check the UF catalog/)
     const dropAdd = facts.find((f) => f.text.startsWith("Spring 2027: drop/add"))
     expect(dropAdd).toMatchObject({ status: "upcoming", text: "Spring 2027: drop/add and late registration (assigned start time), Mon, Jan 11, 2027 to Fri, Jan 15, 2027." })
     expect(facts.find((f) => f.text.startsWith("Labor Day"))).toMatchObject({ status: "info", text: "Labor Day (Fall 2026), Mon, Sep 7, 2026." })
     expect(facts.every((f) => f.sources?.[0] === source)).toBe(true)
+  })
+
+  it("say when the next term has no dates, instead of giving only this one's", () => {
+    const partial = keyDates(now, dates.filter((d) => d.term !== "Spring 2027"))
+    expect(partial.missing.map(termName)).toEqual(["Spring 2027"])
+    const facts = calendarFacts({ ...partial, current: termName(partial.current), missing: partial.missing.map(termName) }, source)
+    expect(facts[1]).toMatchObject({ status: "unknown", text: expect.stringContaining("UF's dates for Spring 2027 aren't on file") })
   })
 
   it("say so when no dates are on file", () => {

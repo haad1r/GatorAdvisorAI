@@ -124,8 +124,9 @@ export async function runTools(userId: string, calls: ToolCall[]): Promise<{ fac
         continue
       }
       if (call.name === "get_key_dates") {
-        const { today, current, dates } = keyDates(new Date())
-        facts.push(...calendarFacts({ today, current: termName(current), dates }, { label: "UF dates and deadlines", url: OFFICIAL_DATES_URL, fetchedAt: termDatesFetchedAt() }))
+        const { today, current, dates, missing } = keyDates(new Date())
+        const source = { label: "UF dates and deadlines (copied from vincevatter.com)", url: OFFICIAL_DATES_URL, fetchedAt: termDatesFetchedAt() }
+        facts.push(...calendarFacts({ today, current: termName(current), dates, missing: missing.map(termName) }, source))
         continue
       }
       if (call.name === "check_course_eligibility") {

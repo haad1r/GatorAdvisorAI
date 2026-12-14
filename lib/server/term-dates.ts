@@ -89,9 +89,10 @@ export function termInSession(now: Date, dates: TermDate[] = termDates()): Term 
 }
 
 /** The dates of this term and the next one, for the advisor. */
-export function keyDates(now: Date, dates: TermDate[] = termDates()): { today: string; current: Term; dates: TermDate[] } {
+export function keyDates(now: Date, dates: TermDate[] = termDates()): { today: string; current: Term; dates: TermDate[]; missing: Term[] } {
   const current = termInSession(now, dates)
   const next: Term = current.season === "spring" ? { season: "summer", year: current.year } : current.season === "summer" ? { season: "fall", year: current.year } : { season: "spring", year: current.year + 1 }
   const wanted = (t: TermDate) => [current, next].some((c) => compareTerms(c, toTerm(t.term)) === 0)
-  return { today: ufDay(now), current, dates: dates.filter(wanted) }
+  const missing = [current, next].filter((c) => !dates.some((t) => compareTerms(c, toTerm(t.term)) === 0))
+  return { today: ufDay(now), current, dates: dates.filter(wanted), missing }
 }
