@@ -144,7 +144,7 @@ test("class periods fill in meeting times, and times can still be typed", async 
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(fill.getByRole("status")).toHaveText("Added 2 meeting times to COP 3502C.")
   await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
-  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveValue("WED")
+  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveText("Wednesday")
   await expect(page.locator("[id='sections.0.meetings.1.end']")).toHaveValue("12:35")
 
   await page.locator("[id='sections.0.meetings.0.start']").fill("10:45")
