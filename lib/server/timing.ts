@@ -47,6 +47,8 @@ export async function withTiming(handler: () => Promise<Response>): Promise<Resp
   const marks: Marks = new Map()
   const start = performance.now()
   const response = await store.run(marks, handler)
+  // The step names are for us while developing, not for every visitor.
+  if (process.env.VERCEL_ENV === "production") return response
   try {
     response.headers.set("Server-Timing", serverTiming(marks, performance.now() - start))
   } catch {

@@ -27,6 +27,7 @@ import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
 import { dropCard, holdOf, moveAll } from "@/lib/plan-optimistic"
 import { fixRequest } from "@/lib/plan-fix"
+import { drainSaves } from "@/lib/plan-saves"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
 const SAVE_DELAY_MS = 400
@@ -112,7 +113,9 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [undoable, setUndoable] = React.useState<{ message: string; before: PlanRequest } | null>(null)
 
   const version = React.useRef(initial.saved?.version ?? 0)
-  const [lastSaved, setLastSaved] = React.useState<PlanRequest | null>(initial.saved?.request ?? null)
+  const [rebuilt, setRebuilt] = React.useState(!!initial.saved?.stale)
+  const savedRequest = React.useRef<PlanRequest | null>(initial.saved?.request ?? null)
+  const unsaved = React.useRef<PlanRequest | null>(null)
   const queued = React.useRef<PlanRequest | null>(null)
   const running = React.useRef(false)
   const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -121,32 +124,47 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     if (running.current) return
     running.current = true
     try {
-      while (queued.current) {
-        const next = queued.current
-        queued.current = null
-        setStatus("saving")
-        const result = await api.savePlan(version.current, next, planId.current)
-        if (!result.ok) {
-          setError(result.error)
+      await drainSaves<PlanRequest, PlanResponse>({
+        take: () => {
+          const next = queued.current
+          queued.current = null
+          if (next) setStatus("saving")
+          return next
+        },
+        send: (next) => api.savePlan(version.current, next, planId.current),
+        confirm: (next, data) => {
+          version.current = data.saved?.version ?? version.current
+          planId.current = data.saved?.id ?? planId.current
+          setActiveId(planId.current ?? null)
+          setPlans(data.plans)
+          confirmed.current = data.plan
+          savedRequest.current = next
+          unsaved.current = null
+        },
+        done: (data) => {
+          setError(null)
+          setPlan(data.plan)
+          setStatus("saved")
+        },
+        // Show what the server has again, settings included; "Try saving again" resends the change.
+        fail: (next, failure) => {
+          unsaved.current = queued.current ?? next
+          // Nothing below still describes what's on screen.
+          setUndoable(null)
+          setJustRemoved(null)
+          setRegistration(null)
+          queued.current = null
+          clearTimeout(timer.current)
+          setError(failure)
           setStatus("failed")
           setPlan(confirmed.current)
-          return
-        }
-        version.current = result.data.saved?.version ?? version.current
-        planId.current = result.data.saved?.id ?? planId.current
-        setActiveId(planId.current ?? null)
-        setPlans(result.data.plans)
-        setLastSaved(next)
-        if (queued.current) continue
-        setError(null)
-        confirmed.current = result.data.plan
-        setPlan(result.data.plan)
-        setStatus("saved")
-      }
+          setRequest(savedRequest.current ?? initial.defaults)
+        },
+      })
     } finally {
       running.current = false
     }
-  }, [api])
+  }, [api, initial])
 
   const save = React.useCallback(
     (next: PlanRequest, wait = SAVE_DELAY_MS) => {
@@ -236,15 +254,28 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
       }
     : undefined
 
+  const banner = React.useRef<HTMLDivElement>(null)
+  const movingCode = moving?.course.courseCode
+  React.useEffect(() => {
+    // After the menu that started the move has put focus back on its button.
+    if (movingCode) requestAnimationFrame(() => banner.current?.focus())
+  }, [movingCode])
+  const stopMoving = React.useCallback(() => {
+    if (!movingCode) return
+    setMoving(null)
+    const label = `Change ${formatCourseCode(movingCode)}`
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus())
+  }, [movingCode])
+
   // Esc leaves move mode, unless a dialog is open (it closes first).
   React.useEffect(() => {
     if (!moving) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !dialog) setMoving(null)
+      if (e.key === "Escape" && !dialog) stopMoving()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [moving, dialog])
+  }, [moving, dialog, stopMoving])
 
   const fix = plan ? fixRequest(request, plan) : null
   function runFix() {
@@ -254,10 +285,13 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     setUndoable({ message: fix.message, before })
   }
 
-  function undo() {
-    if (!lastSaved) return
+  function retry() {
+    // No unsaved change: the error came from loading where a class could move.
+    const next = unsaved.current ?? request
     setError(null)
-    change(lastSaved, "Back to your last saved plan.")
+    setRequest(next)
+    setStatus("saving")
+    save(next, 0)
   }
 
   // Moving a course chosen for credits to choose keeps it counted for them.
@@ -269,6 +303,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const actions: CourseActions = {
     onAdd: (term, forHours) => setDialog({ kind: "add", term, forHours }),
     onMove: (course, term) => startMoving(course, term),
+    onUnpin: (code) => keep({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, [code], `The planner will place ${formatCourseCode(code)}.`),
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
     onClass: (course, term) => setDialog({ kind: "class", course, term: { code: term.code!, name: term.term } }),
@@ -327,7 +362,18 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         <LoadingBlock />
       )}
 
-      {error && <SaveError error={error} onRetry={() => save(request, 0)} onUndo={lastSaved ? undo : null} onReload={onReload} />}
+      {error && <SaveError error={error} onRetry={retry} onDismiss={() => setError(null)} onReload={onReload} />}
+      {rebuilt && !error && (
+        <Alert>
+          <AlertTitle>Your plan was out of date, so it was planned again</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <p>Classes you placed yourself stayed. Check where the others landed.</p>
+            <Button variant="outline" onClick={() => setRebuilt(false)}>
+              Dismiss
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {plan && (
         <>
@@ -384,12 +430,12 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
             <>
               {editing && <PlanSettings request={request} plan={plan} termOptions={termOptions} onChange={replan} />}
               {moving && (
-                <div className="sticky top-[4.5rem] z-30 -mb-4 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-md lg:top-2">
+                <div ref={banner} tabIndex={-1} className="outline-none focus-visible:ring-3 focus-visible:ring-ring sticky top-[4.5rem] z-30 -mb-4 flex items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-md lg:top-2">
                   <p className="flex-1">
                     <span className="font-semibold">Moving {formatCourseCode(moving.course.courseCode!)}.</span>{" "}
                     {moving.choices ? "Tap a class to swap, or Add here. Outlined spots break nothing." : "Finding good spots…"}
                   </p>
-                  <Button variant="secondary" className="h-10" onClick={() => setMoving(null)}>
+                  <Button variant="secondary" className="h-10" onClick={stopMoving}>
                     <XIcon aria-hidden="true" />
                     Cancel
                   </Button>
@@ -526,7 +572,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => 
   )
 }
 
-function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRetry: () => void; onUndo: (() => void) | null; onReload: () => void }) {
+function SaveError({ error, onRetry, onDismiss, onReload }: { error: ApiError; onRetry: () => void; onDismiss: () => void; onReload: () => void }) {
   if (error.code === "STALE_WRITE")
     return (
       <Alert>
@@ -550,11 +596,9 @@ function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRe
               <li key={m}>{m}</li>
             ))}
           </ul>
-          {onUndo && (
-            <Button variant="outline" onClick={onUndo}>
-              Undo the change
-            </Button>
-          )}
+          <Button variant="outline" onClick={onDismiss}>
+            Dismiss
+          </Button>
         </AlertDescription>
       </Alert>
     )
