@@ -47,7 +47,10 @@ export function cachedGets(transport: Transport, cache: GetCache = newCache(), {
     if (waiting) return waiting
     const generation = cache.generation
     const result = transport(request).then((r) => {
-      if (r.ok && cache.generation === generation) cache.done.set(key, { at: now(), result: r })
+      if (r.ok && cache.generation === generation) {
+        for (const [old, { at }] of cache.done) if (now() - at >= ttlMs) cache.done.delete(old)
+        cache.done.set(key, { at: now(), result: r })
+      }
       return r
     })
     const tracked = result.finally(() => {
