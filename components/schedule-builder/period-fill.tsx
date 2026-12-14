@@ -60,7 +60,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
             <Select {...p} value={kind} onValueChange={(v) => setKind(v as MeetingKind)} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
           )}
         </FormField>
-        <FormField id={`${id}.from`} label="Period">
+        <FormField id={`${id}.from`} label="Period" className="col-span-2 sm:col-span-1">
           {(p) => (
             <Select
               {...p}
@@ -74,7 +74,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
             />
           )}
         </FormField>
-        <FormField id={`${id}.through`} label="Through">
+        <FormField id={`${id}.through`} label="Through" className="col-span-2 sm:col-span-1">
           {(p) => (
             <Select
               {...p}
