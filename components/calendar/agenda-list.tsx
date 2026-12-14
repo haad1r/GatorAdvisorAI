@@ -1,10 +1,10 @@
 import { cn } from "cn"
 import type { ScheduleMeeting, Weekday } from "@/lib/api/types"
-import { type CalendarDay, meetingsOn } from "@/lib/schedule"
+import { type CalendarDay, type ClassFlag, meetingsOn } from "@/lib/schedule"
 import { CalendarEvent, OpenClass } from "./calendar-event"
 
 /** The list alternative to the grid (#21), and the only view on phones. Empty days stay visible. */
-export function AgendaList({ days, meetings, today, onSelect }: { days: CalendarDay[]; meetings: ScheduleMeeting[]; today?: Weekday | null; onSelect?: (m: ScheduleMeeting) => void }) {
+export function AgendaList({ days, meetings, today, onSelect, flags }: { days: CalendarDay[]; meetings: ScheduleMeeting[]; today?: Weekday | null; onSelect?: (m: ScheduleMeeting) => void; flags?: Map<string, ClassFlag> }) {
   return (
     <ol className="flex flex-col gap-5">
       {days.map((day) => {
@@ -24,7 +24,7 @@ export function AgendaList({ days, meetings, today, onSelect }: { days: Calendar
               <ul className="flex flex-col gap-2">
                 {dayMeetings.map((m) => (
                   <li key={m.id} className="relative">
-                    <CalendarEvent meeting={m} className="text-[15px]" />
+                    <CalendarEvent meeting={m} flag={flags?.get(m.id)} className="text-[15px]" />
                     {onSelect && <OpenClass meeting={m} onSelect={onSelect} />}
                   </li>
                 ))}

@@ -1,6 +1,7 @@
 import { cn } from "cn"
+import { AlertTriangleIcon, HelpCircleIcon } from "lucide-react"
 import type { MeetingKind, ScheduleMeeting } from "@/lib/api/types"
-import { KIND_LABEL, dayName, formatTimeRange, isOffGrid, meetingLabel } from "@/lib/schedule"
+import { type ClassFlag, KIND_LABEL, dayName, formatTimeRange, isOffGrid, meetingLabel } from "@/lib/schedule"
 
 /* Kind is always shown as text; color only reinforces it. */
 const KIND_STYLE: Record<MeetingKind, string> = {
@@ -18,6 +19,7 @@ export function CalendarEvent({
   meeting,
   compact = false,
   fixedHeight = false,
+  flag,
   className,
 }: {
   meeting: ScheduleMeeting
@@ -25,13 +27,17 @@ export function CalendarEvent({
   compact?: boolean
   /** Set by the grid, where blocks have a fixed height: short blocks switch to one line. */
   fixedHeight?: boolean
+  /** A registration-check problem: ringed, with an icon and a word in place of the kind tag. */
+  flag?: ClassFlag
   className?: string
 }) {
   const { time } = meeting
+  const label = flag ? `${meetingLabel(meeting)}. ${flag.messages.join(" ")}` : meetingLabel(meeting)
+  const FlagIcon = flag?.severity === "error" ? AlertTriangleIcon : HelpCircleIcon
   return (
     <article
-      aria-label={meetingLabel(meeting)}
-      title={meetingLabel(meeting)}
+      aria-label={label}
+      title={label}
       className={cn(
         "min-w-0 overflow-hidden rounded-md text-xs",
         fixedHeight ? "px-1.5" : "px-2",
@@ -39,6 +45,8 @@ export function CalendarEvent({
         /* Size containment needs a set height, so only fixed-height grid blocks get it. */
         fixedHeight ? "[container-type:size]" : "@container",
         KIND_STYLE[meeting.kind],
+        flag && "ring-2 ring-inset",
+        flag && (flag.severity === "error" ? "ring-destructive" : "ring-brand-orange"),
         className
       )}
     >
@@ -55,17 +63,24 @@ export function CalendarEvent({
       >
         <p className="flex shrink-0 items-baseline gap-1.5">
           <span className="shrink-0 font-semibold text-foreground">{meeting.courseCode}</span>
-          {/* Narrow or short blocks drop the tag (screen readers still get it); exams always keep theirs. */}
-          <span
-            className={cn(
-              "ml-auto hidden shrink-0 rounded px-1 text-[0.85em] font-medium @min-[8.5rem]:inline",
-              meeting.kind === "exam"
-                ? "bg-brand-orange text-primary-foreground"
-                : "text-muted-foreground [@container(max-height:2.95rem)]:hidden"
-            )}
-          >
-            {KIND_LABEL[meeting.kind]}
-          </span>
+          {/* A problem replaces the kind tag. Narrow or short blocks drop the tag (screen readers still get it); exams always keep theirs. */}
+          {flag ? (
+            <span className={cn("ml-auto flex min-w-0 items-center gap-1 font-semibold", flag.severity === "error" ? "text-destructive" : "text-brand-orange-text")}>
+              <FlagIcon className="size-3.5 shrink-0 self-center" />
+              <span className="hidden truncate @min-[7rem]:inline">{flag.label}</span>
+            </span>
+          ) : (
+            <span
+              className={cn(
+                "ml-auto hidden shrink-0 rounded px-1 text-[0.85em] font-medium @min-[8.5rem]:inline",
+                meeting.kind === "exam"
+                  ? "bg-brand-orange text-primary-foreground"
+                  : "text-muted-foreground [@container(max-height:2.95rem)]:hidden"
+              )}
+            >
+              {KIND_LABEL[meeting.kind]}
+            </span>
+          )}
         </p>
         {/* Time at the left, room at the right, in every view; the time never truncates, the room does. */}
         <p className="flex min-w-0 items-baseline gap-1 text-muted-foreground">

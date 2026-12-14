@@ -1,4 +1,4 @@
-import type { MeetingKind, ScheduleMeeting, Weekday } from "@/lib/api/types"
+import type { BlockedTime, MeetingKind, ScheduleCheck, ScheduleMeeting, Weekday } from "@/lib/api/types"
 
 /* Display helpers for the schedule calendar. No academic logic: times come from the API as-is. */
 
@@ -68,20 +68,35 @@ export function meetingsOn(day: Weekday, meetings: ScheduleMeeting[]) {
 }
 
 /**
- * Side-by-side lanes for overlapping meetings on one day. Each meeting gets
- * the first lane that is free at its start; all share the day's lane count.
+ * Side-by-side lanes for overlapping meetings on one day (sorted by start).
+ * Only meetings that overlap, directly or through each other, share width:
+ * a class alone at its time keeps the full column even if an earlier one
+ * that day was split. `count` is the lanes of each meeting's own group.
  */
 export function layoutLanes(dayMeetings: ScheduleMeeting[]) {
-  const laneEnds: number[] = []
   const lane = new Map<string, number>()
+  const count = new Map<string, number>()
+  let group: string[] = []
+  let laneEnds: number[] = []
+  let groupEnd = -1
+  const close = () => group.forEach((id) => count.set(id, Math.max(1, laneEnds.length)))
   for (const m of dayMeetings) {
     const start = toMinutes(m.time!.start)
-    let i = laneEnds.findIndex((end) => end <= start)
+    const end = toMinutes(m.time!.end)
+    if (start >= groupEnd) {
+      close()
+      group = []
+      laneEnds = []
+    }
+    let i = laneEnds.findIndex((e) => e <= start)
     if (i === -1) i = laneEnds.push(0) - 1
-    laneEnds[i] = toMinutes(m.time!.end)
+    laneEnds[i] = end
     lane.set(m.id, i)
+    group.push(m.id)
+    groupEnd = Math.max(start >= groupEnd ? end : groupEnd, end)
   }
-  return { lane, count: Math.max(1, laneEnds.length) }
+  close()
+  return { lane, count }
 }
 
 /** Saturday and Sunday meetings have no column, so they're listed instead of dropped. */
@@ -106,4 +121,57 @@ export function meetingLabel(m: ScheduleMeeting) {
   if (!m.time) return `${what}, ${m.online ? "online, no set meeting time" : "time to be announced"}`
   const when = `${DAY_NAMES[m.time.day]} ${formatTime(m.time.start)} to ${formatTime(m.time.end)}`
   return `${what}, ${when}, ${m.location ?? (m.online ? "online" : "location to be announced")}`
+}
+
+/** A registration-check problem shown on a class block: one word on the block, the full messages in its label. */
+export type ClassFlag = { severity: "error" | "unknown"; label: string; messages: string[] }
+
+const FLAG_LABEL: Record<string, string> = {
+  time_conflict: "Conflict",
+  blocked_time: "Blocked",
+  possible_conflict: "Conflict?",
+  meeting_time_unknown: "No time",
+  not_eligible: "Prereqs",
+  eligibility_unknown: "Prereqs?",
+  not_offered: "Not offered",
+  offering_unconfirmed: "Offered?",
+  duplicate_course: "Duplicate",
+  unknown_course: "Unknown",
+  term_mismatch: "Wrong term",
+  credits_unknown: "Credits?",
+  credits_out_of_range: "Credits",
+}
+
+type Slot = { day: Weekday; start: string; end: string }
+const overlaps = (a: Slot, b: Slot) => a.day === b.day && toMinutes(a.start) < toMinutes(b.end) && toMinutes(b.start) < toMinutes(a.end)
+const sameCode = (a: string, b: string) => a.replace(/\s/g, "").toUpperCase() === b.replace(/\s/g, "").toUpperCase()
+
+/**
+ * The check's class-level problems by meeting id; warnings stay in the panel.
+ * Overlaps mark only the meetings that overlap, falling back to every meeting
+ * of the class (an exam clash has no weekly block).
+ */
+export function classFlags(meetings: ScheduleMeeting[], check: ScheduleCheck | null, blocks: BlockedTime[] = []) {
+  const flags = new Map<string, ClassFlag>()
+  for (const issue of check?.issues ?? []) {
+    if (issue.severity === "warning") continue
+    const mine = meetings.filter((m) =>
+      issue.classNumbers.length ? !!m.classNumber && issue.classNumbers.includes(m.classNumber) : issue.courseCodes.some((c) => sameCode(c, m.courseCode))
+    )
+    let hit = mine
+    if (issue.code === "time_conflict")
+      hit = mine.filter((m) => m.time && mine.some((o) => o.classNumber !== m.classNumber && o.time && overlaps(m.time!, o.time)))
+    else if (issue.code === "blocked_time") hit = mine.filter((m) => m.time && blocks.some((b) => overlaps(m.time!, b)))
+    if (!hit.length) hit = mine
+    const label = FLAG_LABEL[issue.code] ?? "Check"
+    for (const m of hit) {
+      const f = flags.get(m.id)
+      if (!f) flags.set(m.id, { severity: issue.severity, label, messages: [issue.message] })
+      else {
+        f.messages.push(issue.message)
+        if (issue.severity === "error" && f.severity !== "error") Object.assign(f, { severity: "error", label })
+      }
+    }
+  }
+  return flags
 }

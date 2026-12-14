@@ -683,6 +683,7 @@ Errors: 401, 404, 500.
 ### POST /api/schedules/:id/check
 
 Runs the registration check on a saved schedule. The credit limit is UF's university maximum of 18 credits per term (UF catalog, Course Load Requirements). Over 18 is an `error` issue `credit_cap` whose message says going over needs college approval (a petition) and that some colleges differ; a `caveats` entry says the check doesn't know the student's college. This is separate from the plan's `creditCap` (6-18, default 15), which is a planning choice.
+Each issue carries `courseCodes` and `classNumbers`, the classes it is about (both empty for schedule-wide ones such as `credit_cap`), so the builder can mark them in Your week.
 Errors: 401, 404, 500.
 
 ### POST /api/schedules/:id/primary

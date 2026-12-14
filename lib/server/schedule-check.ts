@@ -31,7 +31,7 @@ export function checkSchedule(catalog: Catalog, record: AcademicRecord, s: Saved
       eligibility: c.eligibility ? ELIGIBILITY[c.eligibility] : null,
       times: c.times,
     })),
-    issues: r.issues.map((i) => ({ severity: i.severity, code: i.code, message: i.message })),
+    issues: r.issues.map((i) => ({ severity: i.severity, code: i.code, message: i.message, courseCodes: (i.courseIds ?? []).map(code), classNumbers: i.classNumbers ?? [] })),
     caveats: r.caveats.map((c) => c.message),
   }
 }

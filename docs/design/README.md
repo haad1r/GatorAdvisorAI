@@ -159,6 +159,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 - One semester at a time, as the week that repeats: a semester switch, no week-by-week navigation and no dates on the day columns. Calendar grid on desktop, list on phones; today's column is marked only in the current semester.
 - Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
 - Summer says that A, B and C classes show together: the data we keep has no section dates.
+- In the builder, Your week is drawn at full height, never scrolling inside itself. Classes side by side split the column only while they overlap. The registration check marks problems on the classes themselves: a red ring, icon and word (Conflict, Prereqs…) for problems, orange for what couldn't be checked; the panel keeps the verdict, schedule-wide issues and folded lists.
 
 ### Advisor
 

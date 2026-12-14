@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import type { ScheduleMeeting, Weekday } from "@/lib/api/types"
-import { type CalendarDay, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
+import { type CalendarDay, type ClassFlag, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
 import { CalendarEvent, OpenClass } from "./calendar-event"
 import { NowLine } from "./now-line"
 
@@ -21,9 +21,12 @@ export function WeekGrid({
   today,
   className,
   onSelect,
+  flags,
 }: {
   days: CalendarDay[]
   meetings: ScheduleMeeting[]
+  /** Registration-check problems by meeting id. */
+  flags?: Map<string, ClassFlag>
   /** Today's weekday, when the semester shown is the current one. */
   today?: Weekday | null
   className?: string
@@ -109,11 +112,11 @@ export function WeekGrid({
                       style={{
                         top: pct(start),
                         height: pct(length),
-                        left: `${(lane.get(m.id)! / count) * 100}%`,
-                        width: `${100 / count}%`,
+                        left: `${(lane.get(m.id)! / count.get(m.id)!) * 100}%`,
+                        width: `${100 / count.get(m.id)!}%`,
                       }}
                     >
-                      <CalendarEvent meeting={m} compact fixedHeight className="h-full text-[15px] leading-tight" />
+                      <CalendarEvent meeting={m} flag={flags?.get(m.id)} compact fixedHeight className="h-full text-[15px] leading-tight" />
                       {onSelect && <OpenClass meeting={m} onSelect={onSelect} />}
                     </li>
                   )
