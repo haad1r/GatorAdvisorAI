@@ -61,12 +61,6 @@ function calendarTerm(date: Date): Term {
   return { season, year: date.getFullYear() }
 }
 
-function termAfter(t: Term): Term {
-  if (t.season === "spring") return { season: "summer", year: t.year }
-  if (t.season === "summer") return { season: "fall", year: t.year }
-  return { season: "spring", year: t.year + 1 }
-}
-
 /** source defaults to "uf" so callers that only know status and term still work. */
 type Dated = { status: string; grade?: string; term?: Term; source?: string }
 
@@ -75,26 +69,16 @@ const isUf = (a: Dated) => (a.source ?? "uf") === "uf"
 
 /**
  * The engine never reads the clock, so "now" is decided here: the calendar
- * term, moved past any term the student has finished at UF (a fall course
- * finished in December is completed while the calendar still says fall), or
- * the earliest term they're enrolled in after that, whichever is later.
- *
- * A term counts as finished only if it has a UF grade and nothing still in
- * progress. A W doesn't finish a term (a student can withdraw from one class
- * and keep taking the others); nor does an early grade beside courses still in
- * progress; nor does transfer credit, whose term can be the one UF posted it
- * in. Enrollment never pulls "now" back before the calendar: an in-progress
- * row from a term that has ended is stale, not current.
+ * term, or the earliest term the student is enrolled in after it, whichever is
+ * later. Grades never move "now" on: a fall term graded in December is still
+ * the current term until January, so the plan keeps the spring after it (the
+ * engine only plans terms after the current one). Its grades show at once and
+ * count once the calendar moves past it (see `early` in prepareRecord).
+ * Enrollment never pulls "now" back before the calendar: an in-progress row
+ * from a term that has ended is stale, not current.
  */
 export function currentTermFor(attempts: Dated[], now: Date): Term {
-  const enrolledIn = new Set(attempts.filter((a) => a.status === "in_progress" && a.term).map((a) => termName(a.term!)))
-  const done = attempts
-    .filter((a) => a.status === "completed" && !isWithdrawal(a) && isUf(a) && a.term && !enrolledIn.has(termName(a.term)))
-    .map((a) => a.term!)
-
-  let current = calendarTerm(now)
-  for (const t of [...done].sort(compareTerms)) if (compareTerms(t, current) >= 0) current = termAfter(t)
-
+  const current = calendarTerm(now)
   const enrolled = attempts
     .filter((a) => a.status === "in_progress" && a.term && compareTerms(a.term, current) >= 0)
     .map((a) => a.term!)

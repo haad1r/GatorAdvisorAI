@@ -10,6 +10,8 @@ import { ClassCard } from "@/components/classes/class-card"
 import { CourseFlag } from "@/components/classes/course-flag"
 import { Tooltip } from "@/components/ui/tooltip"
 import type { PlanCheckItem, PlanCourse, PlanHistoryTerm, PlanMoveOption, PlanSwapOption, PlanTerm, PlanView } from "@/lib/api/types"
+import { emptySummer } from "@/lib/plan-optimistic"
+import { codeOfTerm } from "@/lib/terms"
 import { lastName } from "@/lib/class-summary"
 import { formatCourseCode } from "@/lib/format"
 import { courseProblems, termProblems } from "@/lib/plan-checks"
@@ -69,7 +71,10 @@ type Slot = { kind: "history"; term: PlanHistoryTerm } | { kind: "plan"; term: P
  * side by side; one column on phones.
  */
 export function PlanYears({ plan, actions, editing = true, moving }: { plan: PlanView; actions?: CourseActions; editing?: boolean; moving?: MoveMode }) {
-  const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...plan.terms.map((term): Slot => ({ kind: "plan", term }))]
+  // While moving, every summer the class could go to shows, including ones the plan doesn't use yet.
+  const unused = moving?.terms ? [...moving.terms.keys()].filter((t) => t.startsWith("Summer") && !plan.terms.some((p) => p.term === t)) : []
+  const terms = unused.length ? [...plan.terms, ...unused.map(emptySummer)].sort((a, b) => codeOfTerm(a.term).localeCompare(codeOfTerm(b.term))) : plan.terms
+  const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...terms.map((term): Slot => ({ kind: "plan", term }))]
   const withSummer = slots.some((s) => s.term.term.startsWith("Summer"))
   const columns = withSummer ? SEASONS : SEASONS.slice(0, 2)
   const years = new Map<number, { label: string; slots: Slot[] }>()

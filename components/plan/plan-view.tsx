@@ -25,7 +25,7 @@ import type { ApiError, PlanCourse, PlanHistoryTerm, PlanMoveChoices, PlanReques
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
-import { dropCard, holdOf, moveAll } from "@/lib/plan-optimistic"
+import { dropCard, holdOf, moveAll, withSummer } from "@/lib/plan-optimistic"
 import { fixRequest } from "@/lib/plan-fix"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
@@ -194,7 +194,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   /** Pin these classes where they go, keep the rest in place, and show it at once. */
   function place(locks: Lock[], message: string, course: PlanCourse, from: string) {
     const before = request
-    const next = locks.reduce((r, l) => withLock(r, l.courseCode, l.term), request)
+    const next = locks.reduce((r, l) => withSummer(withLock(r, l.courseCode, l.term), l.term), request)
     keep(next, locks.map((l) => l.courseCode), message)
     preview((p) => moveAll(p, locks))
     setMoving(null)

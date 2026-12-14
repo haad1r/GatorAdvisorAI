@@ -12,7 +12,7 @@ import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
 import { createCache } from "@/lib/server/rate-limit"
 import { termName } from "@/lib/server/audit-view"
-import { codeOfTerm } from "@/lib/terms"
+import { allTermsBetween, codeOfTerm } from "@/lib/terms"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MAX_HOLD, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
 import { compareTerms, nextRegularTerm, toCourseId, type Term } from "@/lib/engines/schemas/common"
@@ -553,7 +553,8 @@ function takenWith(catalog: Catalog, id: string, others: string[]) {
 
 /**
  * Where one course could go, for move mode: each term it could join, and each
- * planned class it could trade places with. Each is checked by changing the
+ * planned class it could trade places with (every summer within the plan is a
+ * term it could join, used or not). Each is checked by changing the
  * plan as it stands and validating that draft once, not by planning again, so
  * this is quick. Everything can be chosen; a choice that would break something
  * lists what. `locks` is exactly what to pin for it: labs travel with their class.
@@ -565,7 +566,9 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   const before = termOf(now.view)
   const from = before.get(courseCode)
   if (!from) return { response: fail("VALIDATION_ERROR", `${courseCode} isn't in your plan.`) }
-  const terms = now.view.terms.map((t) => t.term)
+  const planned = now.view.terms.map((t) => t.term)
+  // Every summer within the plan too, even one it doesn't use: moving a class there adds that summer.
+  const terms = planned.length ? allTermsBetween(planned[0], planned[planned.length - 1]).filter((t) => planned.includes(t) || t.startsWith("Summer")) : planned
   const id = courseCode.toLowerCase()
   const draft = draftOf(now.plan)
   const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
