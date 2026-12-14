@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertTriangleIcon, ArrowLeftRightIcon, BanIcon, CalendarCheckIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PlusIcon, WaypointsIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftRightIcon, BanIcon, CalendarCheckIcon, ChevronDownIcon, EllipsisIcon, FlagIcon, LinkIcon, PinIcon, PlusIcon, WaypointsIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
@@ -21,6 +21,8 @@ export type CourseActions = {
   onDetails: (course: PlanCourse, term: string) => void
   /** The course comes out of the plan and nothing replaces it. */
   onRemove: (course: PlanCourse, term: string) => void
+  /** Release a class the student put in a term, so the planner places it again. */
+  onUnpin: (courseCode: string) => void
   /** Open the section and times for a class in a term with a published schedule. */
   onClass: (course: PlanCourse, term: PlanTerm) => void
 }
@@ -294,6 +296,8 @@ function CourseLine({ course: c, term, plannedTerm, problems = [], actions }: { 
   if (c.takeWith.length) flags.push({ icon: LinkIcon, text: `Take with ${c.takeWith.map(formatCourseCode).join(", ")}` })
   if (c.unlocks >= KEY_PREREQUISITE) flags.push({ icon: WaypointsIcon, text: `${c.unlocks} later courses need this` })
   if (c.registered) flags.push({ icon: CalendarCheckIcon, text: "Registered" })
+  const added = c.locked && c.requirement === "Your pick"
+  if (c.locked) flags.push({ icon: PinIcon, text: added ? "You added this" : "You placed this here" })
   const blocked = c.blockedBy.length ? `Needs ${c.blockedBy.map(formatCourseCode).join(" and ")} first, which you removed.` : null
   const link = (
     <Link
@@ -325,6 +329,7 @@ function CourseLine({ course: c, term, plannedTerm, problems = [], actions }: { 
       <MenuContent>
         {plannedTerm.code && <MenuItem onClick={() => actions.onClass(c, plannedTerm)}>Class and times…</MenuItem>}
         <MenuItem onClick={() => actions.onMove(c, term)}>Move…</MenuItem>
+        {c.locked && !added && <MenuItem onClick={() => actions.onUnpin(c.courseCode!)}>Let the planner place it</MenuItem>}
         {c.options.length > 0 && <MenuItem onClick={() => actions.onSwap(c, term)}>Replace with another course…</MenuItem>}
         {c.removable && <MenuItem onClick={() => actions.onRemove(c, term)}>Remove from plan</MenuItem>}
         <MenuItem onClick={() => actions.onDetails(c, term)}>Why it&apos;s here</MenuItem>
@@ -444,6 +449,7 @@ function AddHere({ term, moving }: { term: string; moving: MoveMode }) {
           {option.issues.join(" ")}
         </span>
       )}
+      {moving.terms && !option && <span className="px-3 text-xs text-muted-foreground">{formatCourseCode(moving.courseCode)} can&apos;t go in this term.</span>}
     </>
   )
 }
