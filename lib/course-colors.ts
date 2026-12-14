@@ -8,12 +8,12 @@ export const isCourseColor = (v: unknown): v is CourseColor => COURSE_COLORS.inc
 
 /* Literal class names, so Tailwind sees them. */
 export const COLOR_BLOCK: Record<CourseColor, string> = {
-  blue: "bg-course-blue/12 border-l-3 border-course-blue",
-  violet: "bg-course-violet/12 border-l-3 border-course-violet",
-  sky: "bg-course-sky/12 border-l-3 border-course-sky",
-  teal: "bg-course-teal/12 border-l-3 border-course-teal",
-  green: "bg-course-green/12 border-l-3 border-course-green",
-  slate: "bg-course-slate/12 border-l-3 border-course-slate",
+  blue: "bg-course-blue/12",
+  violet: "bg-course-violet/12",
+  sky: "bg-course-sky/12",
+  teal: "bg-course-teal/12",
+  green: "bg-course-green/12",
+  slate: "bg-course-slate/12",
 }
 
 /** The dot, ringed in a lighter shade of itself. */
