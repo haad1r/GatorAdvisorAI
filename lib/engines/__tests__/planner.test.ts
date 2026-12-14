@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NOT_LISTED } from "@/lib/coursework";
 import { createAcademicEngine } from "..";
 import { loadCatalog } from "../catalog/load";
 import { previousTerm, recordAtStartOf } from "../hypothetical";
@@ -96,7 +97,7 @@ describe("generatePlan", () => {
     const placed = plan.terms.flatMap((t) => t.courses.map((c) => c.courseId)).filter((id): id is string => !!id);
     const first = placed[0];
     const credit = structuredClone(AcademicRecord.parse(psy));
-    credit.attempts.push({ attemptId: "p1", courseId: first, status: "completed", credits: 3, source: "transfer", institution: "Not listed on the audit" });
+    credit.attempts.push({ attemptId: "p1", courseId: first, status: "completed", credits: 3, source: "transfer", institution: NOT_LISTED });
     const after = engine.generatePlan(AcademicRecord.parse(credit), options);
     expect(after.terms.flatMap((t) => t.courses.map((c) => c.courseId))).not.toContain(first);
   });

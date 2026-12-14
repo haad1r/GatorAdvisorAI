@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NOT_LISTED } from "@/lib/coursework";
 import { createAcademicEngine, toScoringFlags } from "..";
 import { loadCatalog } from "../catalog/load";
 import { CourseHistory } from "../history";
@@ -120,10 +121,24 @@ describe("eligibility: already taken, offered, default term", () => {
     const noGrade = withRecord((r) => r.attempts.push({ attemptId: "a99", courseId: "chm2045", status: "completed", credits: 3, source: "uf", term: { season: "spring", year: 2026 } }));
     expect(new CourseHistory(noGrade, catalog).taken("chm2045").status).toBe("no_grade");
     // UF lists AP, IB and transfer credit it has posted as "P", with no grade: earned, like exam credit.
-    const posted = withRecord((r) => r.attempts.push({ attemptId: "a98", courseId: "chm2045", status: "completed", credits: 3, source: "transfer", institution: "Not listed on the audit" }));
+    const posted = withRecord((r) => r.attempts.push({ attemptId: "a98", courseId: "chm2045", status: "completed", credits: 3, source: "transfer", institution: NOT_LISTED }));
     const history = new CourseHistory(posted, catalog)
     expect(history.taken("chm2045")).toEqual({ status: "passed", evidenceIds: ["a98"] });
     expect(history.earnedByCourse().completed.find((h) => h.courseId === "chm2045")?.credits).toBe(3);
+  });
+
+  it("keeps ungraded non-UF rows unknown where a grade could be missing or too low", () => {
+    const history = (extra: { source?: "transfer" | "dual_enrollment"; credits?: number }) =>
+      new CourseHistory(
+        withRecord((r) => r.attempts.push({ attemptId: "a97", courseId: "chm2045", status: "completed", credits: 3, source: "transfer", institution: NOT_LISTED, ...extra })),
+        catalog,
+      );
+    // A requirement of "C or better" has no grade to compare.
+    expect(history({}).holdings("chm2045", "C").map((h) => h.value)).toEqual(["unknown"]);
+    // Dual enrollment carries real grades, so a blank one is missing.
+    expect(history({ source: "dual_enrollment" }).taken("chm2045").status).toBe("no_grade");
+    // No hours posted: nothing was earned.
+    expect(history({ credits: 0 }).taken("chm2045").status).toBe("no_grade");
   });
 
   it("defaults to the next fall/spring term and accepts any spelling", () => {
