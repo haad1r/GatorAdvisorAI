@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Select } from "@base-ui/react/select"
-import { ChevronDownIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon } from "lucide-react"
 import { cn } from "cn"
 import { useApi } from "@/lib/api/use-api"
 import { COLOR_DOT, COLOR_LABEL, COURSE_COLORS, type CourseColor } from "@/lib/course-colors"
@@ -68,21 +68,28 @@ export function ColorPicker({
           className="group flex h-9 cursor-pointer items-center gap-1.5 rounded-full pr-1.5 pl-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring data-popup-open:bg-muted"
         >
           <Dot color={current} ringed />
+          {/* The name too: hue alone doesn't tell every colour apart. */}
+          <span className="ml-1 text-sm">{COLOR_LABEL[current]}</span>
           <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-data-popup-open:rotate-180 motion-reduce:transition-none" />
         </Select.Trigger>
         <Select.Portal>
           <Select.Positioner alignItemWithTrigger={false} align="start" sideOffset={6} className="z-50 outline-none">
-            <Select.Popup className="origin-top rounded-full bg-popover p-1 shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,transform] duration-150 data-ending-style:-translate-y-1 data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none">
+            <Select.Popup className="origin-top rounded-xl bg-popover p-1 shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,transform] duration-150 data-ending-style:-translate-y-1 data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none">
               <Select.List className="flex flex-col gap-0.5">
-                {COURSE_COLORS.filter((c) => c !== current).map((c, i) => (
+                {COURSE_COLORS.map((c, i) => (
                   <Select.Item
                     key={c}
                     value={c}
                     style={{ animationDelay: `${i * 35}ms` }}
-                    className="flex size-9 cursor-pointer items-center justify-center rounded-full outline-none animate-in fill-mode-backwards fade-in-0 slide-in-from-top-2 duration-200 data-highlighted:bg-muted motion-reduce:animate-none"
+                    className="flex h-10 cursor-pointer items-center gap-2 rounded-lg pr-2 pl-3 outline-none animate-in fill-mode-backwards fade-in-0 slide-in-from-top-2 duration-200 data-highlighted:bg-muted motion-reduce:animate-none"
                   >
                     <Dot color={c} />
-                    <Select.ItemText className="sr-only">{COLOR_LABEL[c]}</Select.ItemText>
+                    <Select.ItemText className="flex-1 pr-2 text-sm">{COLOR_LABEL[c]}</Select.ItemText>
+                    <span className="flex size-4 shrink-0 items-center">
+                      <Select.ItemIndicator>
+                        <CheckIcon aria-hidden="true" className="size-4" />
+                      </Select.ItemIndicator>
+                    </span>
                   </Select.Item>
                 ))}
               </Select.List>
