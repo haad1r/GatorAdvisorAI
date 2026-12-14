@@ -105,3 +105,22 @@ export async function dismissedCourses(userId: string): Promise<{ courseCodes: s
   }
   return { courseCodes: [...latest].filter(([, { event }]) => event === "not_interested").map(([code]) => code).sort() }
 }
+
+/** Courses whose latest feedback is a like. A later dislike or "not interested" takes it back; on a tie the like loses. */
+export async function likedCourses(userId: string): Promise<{ courseCodes: string[] } | { error: { code?: string } }> {
+  const { data, error } = await db()
+    .from("recommendation_events")
+    .select("course_code, event, created_at")
+    .eq("user_id", userId)
+    .in("event", ["liked", "disliked", "not_interested"])
+    .order("created_at", { ascending: false })
+    .limit(1000)
+  if (error) return { error }
+  const latest = new Map<string, { event: string; at: number }>()
+  for (const row of (data ?? []) as { course_code: string; event: string; created_at: string }[]) {
+    const at = Date.parse(row.created_at)
+    const seen = latest.get(row.course_code)
+    if (!seen || at > seen.at || (at === seen.at && seen.event === "liked")) latest.set(row.course_code, { event: row.event, at })
+  }
+  return { courseCodes: [...latest].filter(([, { event }]) => event === "liked").map(([code]) => code).sort() }
+}
