@@ -14,12 +14,12 @@ const outer = (v: string) => (v === BLANK ? "" : v)
 
 /**
  * The app's dropdown. The trigger takes `id`, so `<label htmlFor>` and
- * FormField work as with a native select, and `name` submits with a form.
- * A value with no matching option shows the placeholder.
+ * FormField work as with a native select. A value with no matching option shows
+ * the placeholder. It takes no `name`, so a native form post can't send BLANK;
+ * `required` only tells assistive tech, since "" counts as a choice.
  */
 function Select({
   id,
-  name,
   value,
   onValueChange,
   options,
@@ -32,7 +32,6 @@ function Select({
   "aria-label": label,
 }: {
   id?: string
-  name?: string
   value: string
   onValueChange: (value: string) => void
   options: readonly SelectOption[]
@@ -49,7 +48,6 @@ function Select({
   return (
     <SelectPrimitive.Root
       id={id}
-      name={name}
       value={chosen}
       onValueChange={(v) => v !== null && onValueChange(outer(v))}
       items={items}

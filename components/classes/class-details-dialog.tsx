@@ -97,6 +97,8 @@ export function ClassDetailsDialog({
           <>
             <div className="flex flex-col gap-3 text-sm">
               {detail?.instructors.map((i) => <InstructorRating key={i.name} instructor={i} />)}
+              {/* A typed name is looked up as written, so the rating could be a namesake's. */}
+              {detail && !detail.classNumber && detail.instructors.some((i) => i.rating) && <p className="text-xs text-muted-foreground">Rating matched by name.</p>}
               {detail?.classNumber && (
                 <p className="flex items-baseline justify-between gap-3">
                   <span className="text-muted-foreground">Class number</span>
@@ -248,9 +250,11 @@ function GradeRow({ grade, divided }: { grade: GradeField; divided: boolean }) {
   const [value, setValue] = React.useState(grade.value ?? "")
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<ApiError | null>(null)
+  /** What the grade was before the last change, to put back. */
+  const [previous, setPrevious] = React.useState<string | null>(null)
   const save = grade.save
 
-  async function pick(next: string) {
+  async function pick(next: string, undoing = false) {
     if (!save || next === value) return
     const before = value
     setValue(next)
@@ -261,7 +265,7 @@ function GradeRow({ grade, divided }: { grade: GradeField; divided: boolean }) {
     if (!result.ok) {
       setValue(before)
       setError(result.error)
-    }
+    } else setPrevious(undoing ? null : before)
   }
 
   return (
@@ -277,13 +281,23 @@ function GradeRow({ grade, divided }: { grade: GradeField; divided: boolean }) {
             )}
             value={value}
             disabled={pending}
-            onValueChange={pick}
+            onValueChange={(next) => pick(next)}
             options={GRADE_CHOICES}
           />
         ) : (
           <span className={value ? "text-base font-semibold tabular-nums" : "text-muted-foreground"}>{value || "No grade yet"}</span>
         )}
       </div>
+      {save && (
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">Changes your GPA, degree audit and plan.</p>
+          {previous !== null && (
+            <Button type="button" variant="ghost" className="h-9" disabled={pending} onClick={() => pick(previous, true)}>
+              Undo
+            </Button>
+          )}
+        </div>
+      )}
       {error && <ErrorPanel {...toErrorPanel(error)} />}
     </div>
   )
