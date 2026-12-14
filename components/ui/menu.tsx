@@ -33,7 +33,7 @@ function MenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
     <MenuPrimitive.Item
       data-slot="menu-item"
       className={cn(
-        "flex min-h-10 cursor-default items-center gap-2 rounded-md px-2.5 outline-none select-none data-highlighted:bg-muted data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+        "flex min-h-10 cursor-default items-center gap-2 rounded-md px-2.5 outline-none select-none data-highlighted:bg-muted data-disabled:opacity-50 dark:data-highlighted:bg-track [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
         className
       )}
       {...props}

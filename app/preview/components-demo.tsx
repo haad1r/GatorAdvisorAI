@@ -13,6 +13,8 @@ import { TermTimeline, type TermBar } from "@/components/dashboard/dashboard-vie
 import { PlanYears } from "@/components/plan/plan-years"
 import { RecommendationCard, RecommendationNotices } from "@/components/recommendations/recommendations-view"
 import { Button } from "@/components/ui/button"
+import { Select } from "@/components/ui/select"
+import { FormField } from "@/components/forms/form-field"
 import type { AdvisorMeta, ApiErrorCode, ChatMessage, CourseSummary } from "@/lib/api/types"
 import { advisorQuotesFixture } from "@/lib/mocks/advisor-fixtures"
 import { auditFixture } from "@/lib/mocks/audit-fixtures"
@@ -67,6 +69,26 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
+const GRADE_CHOICES = ["A", "A-", "B+", "B", "B-"].map((g) => ({ value: g, label: g }))
+
+function DropdownDemo() {
+  const [grade, setGrade] = React.useState("B+")
+  const [term, setTerm] = React.useState("")
+  return (
+    <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+      <FormField id="demo-grade" label="Grade">
+        {(p) => <Select {...p} value={grade} onValueChange={setGrade} options={GRADE_CHOICES} />}
+      </FormField>
+      <FormField id="demo-term" label="First term at UF" error={term ? undefined : "Choose your first term."} required>
+        {(p) => <Select {...p} value={term} onValueChange={setTerm} placeholder="Select…" options={["Fall 2025", "Spring 2026"].map((t) => ({ value: t, label: t }))} />}
+      </FormField>
+      <FormField id="demo-disabled" label="Grade (in progress)">
+        {(p) => <Select {...p} value="" disabled onValueChange={noop} options={[{ value: "", label: "In progress" }]} />}
+      </FormField>
+    </div>
+  )
+}
+
 const failed = (code: ApiErrorCode) => <LoadFailed error={{ code, message: "" }} onRetry={noop} />
 const empty = (title: string, description: string) => <EmptyState title={title} description={description} />
 
@@ -106,6 +128,10 @@ export function ComponentsDemo() {
           {/* In the app the title is the page's <h1> and the line below it comes from the saved profile. */}
           <PageHeader title={<p className={titleClass}>Degree audit</p>} subtitle={<p className={subtitleClass}>Computer Science · 2026-2027 catalog</p>} />
         </div>
+      </Block>
+
+      <Block title="Dropdown (chosen, placeholder, error, disabled)">
+        <DropdownDemo />
       </Block>
 
       <Block title="Stat card">

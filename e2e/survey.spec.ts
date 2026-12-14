@@ -1,20 +1,21 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
+import { choose } from "./choose"
 
 /* #19 part A: the interest survey, as the last onboarding step and as a retake from Settings. */
 
 const Q1 = "#interests"
 const Q2 = "#lower_interest_topics"
 
-async function finishProfile(page: Page, major = "ugeng-cps_bscs") {
+async function finishProfile(page: Page, major = "Computer Science (BSCS, Engineering)") {
   await page.goto("/onboarding")
   await page.locator("#preferredName").fill("Test Student")
-  await page.locator("#classStanding").selectOption("sophomore")
+  await choose(page.locator("#classStanding"), "Sophomore")
   await page.getByRole("button", { name: "Continue" }).click()
-  await page.locator("#major").selectOption(major)
-  await page.locator("#catalogYear").selectOption("2026-2027")
-  await page.locator("#entryTerm").selectOption("Fall 2025")
-  await page.locator("#expectedGraduation").selectOption("Spring 2029")
+  await choose(page.locator("#major"), major)
+  await choose(page.locator("#catalogYear"), "2026-2027")
+  await choose(page.locator("#entryTerm"), "Fall 2025")
+  await choose(page.locator("#expectedGraduation"), "Spring 2029")
   await page.getByRole("button", { name: "Continue" }).click()
   await page.getByRole("button", { name: "Save and continue" }).click()
   await expect(page.getByRole("heading", { name: "Interests" })).toBeFocused()
@@ -53,7 +54,7 @@ test("a topic picked in one list is turned off in the other, with a reason", asy
 })
 
 test("undeclared students don't see Q3, start at 'exploring', and can skip", async ({ page }) => {
-  await finishProfile(page, "undeclared")
+  await finishProfile(page, "Undeclared / exploring")
   await expect(page.locator("#major_scope")).toHaveCount(0)
   await expect(page.getByRole("radio", { name: "Yes, still exploring" })).toBeChecked()
 

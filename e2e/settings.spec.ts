@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { choose } from "./choose"
 
 const CATALOG = /· \d{4}-\d{4} catalog/
 
@@ -15,7 +16,7 @@ test.describe("top bar", () => {
     await page.goto("/settings")
     const header = page.locator("header")
     await expect(header.getByText("Computer Science · 2026-2027 catalog")).toBeVisible()
-    await page.locator("#major").selectOption("ugeng-ele_bsee")
+    await choose(page.locator("#major"), "Electrical Engineering (BSEE, Engineering)")
     await page.getByRole("button", { name: "Save profile" }).click()
     await expect(page.getByText("Profile saved.")).toBeVisible()
     await expect(header.getByText("Electrical Engineering · 2026-2027 catalog")).toBeVisible()
@@ -31,12 +32,12 @@ test.describe("top bar", () => {
 
 test("changing the first term clears the graduation-order error", async ({ page }) => {
   await page.goto("/settings")
-  await page.locator("#entryTerm").selectOption("Spring 2027")
-  await page.locator("#expectedGraduation").selectOption("Spring 2027")
+  await choose(page.locator("#entryTerm"), "Spring 2027")
+  await choose(page.locator("#expectedGraduation"), "Spring 2027")
   await page.getByRole("button", { name: "Save profile" }).click()
   const orderError = page.getByText("Graduation has to come after your first term.").first()
   await expect(orderError).toBeVisible()
-  await page.locator("#entryTerm").selectOption("Fall 2026")
+  await choose(page.locator("#entryTerm"), "Fall 2026")
   await expect(page.getByText("Graduation has to come after your first term.")).toHaveCount(0)
 })
 

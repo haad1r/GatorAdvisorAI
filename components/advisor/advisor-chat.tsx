@@ -6,7 +6,7 @@ import { cn } from "cn"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -160,14 +160,13 @@ function Chat({ initial }: { initial: Conversation[] }) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex min-w-0 flex-1 basis-52 flex-col gap-2">
             <Label htmlFor="advisor-conversation">Conversation</Label>
-            <NativeSelect id="advisor-conversation" value={current ?? ""} disabled={!!pending} onChange={(e) => open(e.target.value || null)}>
-              <option value="">New conversation</option>
-              {conversations.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title || "Untitled"}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              id="advisor-conversation"
+              value={current ?? ""}
+              disabled={!!pending}
+              onValueChange={(v) => open(v || null)}
+              options={[{ value: "", label: "New conversation" }, ...conversations.map((c) => ({ value: c.id, label: c.title || "Untitled" }))]}
+            />
           </div>
           <Button variant="outline" size="lg" disabled={!!pending || !current} onClick={() => open(null)}>
             <PlusIcon aria-hidden="true" />

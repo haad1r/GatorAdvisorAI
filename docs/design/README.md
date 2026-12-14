@@ -77,7 +77,9 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 
 ## Shared components
 
-All on `/preview` with their states, rendered by the real components: status badges, loading, empty and error blocks, confirm dialog, calendar events, week grid and exam dates, stat card, progress bar, requirement card, source chip, course card, recommendation card, dashboard term bars, term column, chat messages (student, advisor with and without AI, unknown, catalog quotes), and the page header (`components/nav/page-header.tsx`, the app shell's top bar). The #21 components each have a "Loading, empty and error" section there.
+All on `/preview` with their states, rendered by the real components: dropdowns, status badges, loading, empty and error blocks, confirm dialog, calendar events, week grid and exam dates, stat card, progress bar, requirement card, source chip, course card, recommendation card, dashboard term bars, term column, chat messages (student, advisor with and without AI, unknown, catalog quotes), and the page header (`components/nav/page-header.tsx`, the app shell's top bar).
+
+Dropdowns are always `Select` (`components/ui/select.tsx`), never a native `<select>`: its list matches the ⋯ menus (popover surface, 40px rows, muted highlight, a brand-blue check on the chosen one), and its trigger matches the text fields. Give it `id` for its `<label>`, or use it inside `FormField`. The #21 components each have a "Loading, empty and error" section there.
 
 ## Wireframes
 

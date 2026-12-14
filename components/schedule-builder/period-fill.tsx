@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { FormField } from "@/components/forms/form-field"
 import type { MeetingEntry, MeetingKind, Weekday } from "@/lib/api/types"
 import { KIND_LABEL } from "@/lib/schedule"
@@ -55,45 +55,31 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
       <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_7rem_7rem_minmax(8rem,12rem)]">
         <FormField id={`${id}.kind`} label="Type" className="col-span-2 sm:col-span-1">
           {(p) => (
-            <NativeSelect {...p} value={kind} onChange={(e) => setKind(e.target.value as MeetingKind)}>
-              {KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select {...p} value={kind} onValueChange={(v) => setKind(v as MeetingKind)} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
           )}
         </FormField>
         <FormField id={`${id}.from`} label="Period">
           {(p) => (
-            <NativeSelect
+            <Select
               {...p}
               aria-describedby={error ? errorId : undefined}
               value={from}
-              onChange={(e) => {
-                setFrom(e.target.value)
-                if (through && periods.findIndex((x) => x.period === through) < periods.findIndex((x) => x.period === e.target.value)) setThrough("")
+              onValueChange={(v) => {
+                setFrom(v)
+                if (through && periods.findIndex((x) => x.period === through) < periods.findIndex((x) => x.period === v)) setThrough("")
               }}
-            >
-              <option value="">Choose</option>
-              {periods.map((x) => (
-                <option key={x.period} value={x.period}>
-                  {x.period}
-                </option>
-              ))}
-            </NativeSelect>
+              options={[{ value: "", label: "Choose" }, ...periods.map((x) => ({ value: x.period, label: x.period }))]}
+            />
           )}
         </FormField>
         <FormField id={`${id}.through`} label="Through">
           {(p) => (
-            <NativeSelect {...p} value={through} onChange={(e) => setThrough(e.target.value)}>
-              <option value="">Same</option>
-              {periods.slice(Math.max(fromIndex + 1, 0)).map((x) => (
-                <option key={x.period} value={x.period}>
-                  {x.period}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              {...p}
+              value={through}
+              onValueChange={setThrough}
+              options={[{ value: "", label: "Same" }, ...periods.slice(Math.max(fromIndex + 1, 0)).map((x) => ({ value: x.period, label: x.period }))]}
+            />
           )}
         </FormField>
         <FormField id={`${id}.room`} label="Room" className="col-span-2 sm:col-span-1">

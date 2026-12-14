@@ -8,7 +8,7 @@ import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
@@ -230,14 +230,12 @@ function Form({ setup }: { setup: Setup }) {
 
               <div className="flex flex-col gap-1.5 sm:col-span-2 sm:max-w-xs">
                 <Label htmlFor="new-graduate">Graduate</Label>
-                <NativeSelect id="new-graduate" value={graduate} onChange={(e) => setGraduate(e.target.value)}>
-                  <option value={EARLIEST}>As soon as possible</option>
-                  {base.termOptions.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select
+                  id="new-graduate"
+                  value={graduate}
+                  onValueChange={setGraduate}
+                  options={[{ value: EARLIEST, label: "As soon as possible" }, ...base.termOptions.map((t) => ({ value: t, label: t }))]}
+                />
               </div>
 
               <div className="flex flex-col gap-2 sm:col-span-2">

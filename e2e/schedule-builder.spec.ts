@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { choose } from "./choose"
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/schedule/build?mock=off")
@@ -28,7 +29,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await expect(page.getByRole("button", { name: /Added: class 12909/ })).toBeDisabled()
 
   await page.getByRole("button", { name: "Add meeting time for COP 3502C" }).click()
-  await page.locator("#sections\\.0\\.meetings\\.0\\.day").selectOption("MON")
+  await choose(page.locator("#sections\\.0\\.meetings\\.0\\.day"), "Monday")
   await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("11:30")
   await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:40")
   await page.getByRole("button", { name: "Save schedule" }).click()
@@ -47,7 +48,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
 })
 
 test("duplicating, comparing and changing the primary schedule", async ({ page }) => {
-  await page.getByLabel("Term").selectOption("2268")
+  await choose(page.getByLabel("Term"), "Fall 2026")
   await expect(page.getByRole("button", { name: /My schedule \(primary\)/ })).toBeVisible()
   await expect(page.getByRole("group", { name: "PHY 2048 class 14332" })).toBeVisible()
 
@@ -72,7 +73,7 @@ test("duplicating, comparing and changing the primary schedule", async ({ page }
 })
 
 test("switching schedules waits for unsaved changes", async ({ page }) => {
-  await page.getByLabel("Term").selectOption("2268")
+  await choose(page.getByLabel("Term"), "Fall 2026")
   await page.getByLabel("Schedule name").fill("Renamed")
   await expect(page.getByText("Save or discard your changes to switch schedules.")).toBeVisible()
   await expect(page.getByLabel("Term")).toBeDisabled()
@@ -81,13 +82,13 @@ test("switching schedules waits for unsaved changes", async ({ page }) => {
 })
 
 test("the builder fits a phone screen", async ({ page }) => {
-  await page.getByLabel("Term").selectOption("2268")
+  await choose(page.getByLabel("Term"), "Fall 2026")
   await expect(page.getByRole("group", { name: "COT 3100 class 11529" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
 test("the registration check finds an overlap the student entered, and needs a save first", async ({ page }) => {
-  await page.getByLabel("Term").selectOption("2268")
+  await choose(page.getByLabel("Term"), "Fall 2026")
   const check = page.getByRole("region", { name: "Registration check" })
   await check.getByRole("button", { name: "Check this schedule" }).click()
   await expect(check.getByText("Some things couldn't be checked")).toBeVisible()
@@ -137,12 +138,12 @@ test("class periods fill in meeting times, and times can still be typed", async 
 
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Wednesday").check()
-  await fill.getByLabel("Period").selectOption("4")
-  await fill.getByLabel("Through").selectOption("5")
+  await choose(fill.getByLabel("Period"), "4")
+  await choose(fill.getByLabel("Through"), "5")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(fill.getByRole("status")).toHaveText("Added 2 meeting times to COP 3502C.")
   await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
-  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveValue("WED")
+  await expect(page.locator("[id='sections.0.meetings.1.day']")).toHaveText("Wednesday")
   await expect(page.locator("[id='sections.0.meetings.1.end']")).toHaveValue("12:35")
 
   await page.locator("[id='sections.0.meetings.0.start']").fill("10:45")
@@ -158,7 +159,7 @@ test("a class entered on the plan shows in the builder, and one tap adds it with
   const dialog = page.getByRole("dialog", { name: /MAS 3114/ })
   await dialog.getByRole("button", { name: /^class / }).first().click()
   await dialog.getByRole("button", { name: "Add meeting time for MAS 3114" }).click()
-  await dialog.locator("[id='class.meetings.0.day']").selectOption("MON")
+  await choose(dialog.locator("[id='class.meetings.0.day']"), "Monday")
   await dialog.locator("[id='class.meetings.0.start']").fill("10:40")
   await dialog.locator("[id='class.meetings.0.end']").fill("11:30")
   await dialog.locator("[id='class.meetings.0.location']").fill("CSE E119")
@@ -193,7 +194,7 @@ test("an online class needs no times, and sits above the calendar", async ({ pag
 })
 
 test("a class folds away, and tapping it on the calendar shows its card", async ({ page }) => {
-  await page.getByLabel("Term").selectOption("2268")
+  await choose(page.getByLabel("Term"), "Fall 2026")
   const details = page.getByRole("button", { name: "COT 3100 details" })
   await expect(details).toHaveAttribute("aria-expanded", "false")
   await expect(page.locator("#sections\\.0\\.meetings\\.0\\.start")).toBeHidden()
@@ -216,7 +217,7 @@ test("a room typed with the period goes on each day", async ({ page }) => {
   const fill = page.getByRole("group", { name: "Add times by class period" })
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Friday").check()
-  await fill.getByLabel("Period").selectOption("4")
+  await choose(fill.getByLabel("Period"), "4")
   await fill.getByLabel("Room").fill("CSE E119")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(page.locator("[id='sections.0.meetings.0.location']")).toHaveValue("CSE E119")
@@ -234,7 +235,7 @@ test("the semester schedule shows one weekly pattern, lists exam dates, and swit
   await page.clock.setFixedTime(new Date("2026-11-10T12:00:00-05:00"))
   await page.goto("/schedule")
   const semester = page.getByLabel("Semester")
-  await expect(semester).toHaveValue("2268")
+  await expect(semester).toHaveText("Fall 2026")
   await expect(page.getByRole("button", { name: /week/i })).toHaveCount(0)
   await expect(page.getByRole("list", { name: "Not on the calendar" }).getByRole("button", { name: /ENC 2210\s*Online/ })).toBeVisible()
 
@@ -246,10 +247,10 @@ test("the semester schedule shows one weekly pattern, lists exam dates, and swit
   await expect(page.getByRole("dialog", { name: /PHY 2048/ })).toBeVisible()
   await page.keyboard.press("Escape")
 
-  await semester.selectOption({ label: "Spring 2027" })
+  await choose(semester, "Spring 2027")
   await expect(page.getByText("No classes in Spring 2027")).toBeVisible()
   await expect(exams).toHaveCount(0)
-  await semester.selectOption({ label: "Fall 2026" })
+  await choose(semester, "Fall 2026")
   await expect(exams).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { choose } from "./choose"
 
 /* The mock keeps plans in memory, so each test starts from /plan (which saves the first plan) and moves on without a reload. */
 test.beforeEach(async ({ page }) => {
@@ -46,7 +47,7 @@ test("your declared major can be left out, and another program leads", async ({ 
 test("summers follow the graduation term", async ({ page }) => {
   const summers = page.getByRole("group", { name: "Summers" })
   await expect(summers.getByRole("button")).toHaveText(["Summer 2027", "Summer 2028"])
-  await page.getByLabel("Graduate").selectOption("Spring 2028")
+  await choose(page.getByLabel("Graduate"), "Spring 2028")
   await expect(summers.getByRole("button")).toHaveText(["Summer 2027"])
 })
 

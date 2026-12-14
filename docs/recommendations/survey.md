@@ -163,7 +163,7 @@ Display text can be reworded freely.
   `OnboardingProfile` (which only holds strings). Suggested home:
   `lib/survey.ts` with the schema and a pure `validateSurvey()`, so the server
   can reuse it, same as `validateProfile()`.
-- Needs checkbox/chip groups and radio groups; only `NativeSelect` exists today.
+- Needs checkbox/chip groups and radio groups; only `Select` exists today.
   22 chips is a lot for the onboarding card, so give the survey its own step.
 - `validateSurvey()` rejects the same interest in both Q1 and Q2 and unknown
   IDs or option values for the recorded survey and interest-list versions.

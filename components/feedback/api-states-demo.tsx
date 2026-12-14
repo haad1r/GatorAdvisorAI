@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { StatusBadge } from "@/components/feedback/status-badge"
@@ -89,15 +89,15 @@ export function ApiStatesDemo() {
         scenario to force an error, or use <code>?mock=&lt;scenario&gt;</code> in the URL.
       </p>
 
-      <label className="flex flex-col gap-1 text-sm">
-        Forced scenario
-        <NativeSelect value={scenario} onChange={(e) => changeScenario(e.target.value)}>
-          <option value="">None (normal responses)</option>
-          {MOCK_SCENARIOS.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </NativeSelect>
-      </label>
+      <div className="flex flex-col gap-1 text-sm">
+        <label htmlFor="mock-scenario">Forced scenario</label>
+        <Select
+          id="mock-scenario"
+          value={scenario}
+          onValueChange={changeScenario}
+          options={[{ value: "", label: "None (normal responses)" }, ...MOCK_SCENARIOS.map((s) => ({ value: s, label: s }))]}
+        />
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => run("Loaded", api.getCoursework)}>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { choose } from "./choose"
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/import?mock=off")
@@ -17,12 +18,12 @@ test("a course in progress has no grade", async ({ page }) => {
   const row = page.locator("fieldset").filter({ hasText: "CHM 2045" })
   await row.getByLabel(/I'm taking this now/).check()
   await expect(row.getByLabel("Grade")).toBeDisabled()
-  await expect(row.getByLabel("Grade")).toHaveValue("")
+  await expect(row.getByLabel("Grade")).toHaveText("In progress")
 })
 
 test("a transfer course needs its school before saving, then saves", async ({ page }) => {
   const row = page.locator("fieldset").filter({ hasText: "CHM 2045" })
-  await row.getByLabel("Taken at").selectOption("transfer")
+  await choose(row.getByLabel("Taken at"), "Another school (transfer)")
   await page.getByRole("button", { name: "Review and save" }).click()
   await expect(page.getByRole("link", { name: /school/i })).toBeVisible()
 
@@ -36,8 +37,8 @@ test("the first school typed fills the others that have none, and each can still
   const chm = page.locator("fieldset").filter({ hasText: "CHM 2045" })
   const rows = page.locator("li > fieldset")
   const other = rows.filter({ hasNot: page.getByText("CHM 2045") }).first()
-  await chm.getByLabel("Taken at").selectOption("transfer")
-  await other.getByLabel("Taken at").selectOption("dual_enrollment")
+  await choose(chm.getByLabel("Taken at"), "Another school (transfer)")
+  await choose(other.getByLabel("Taken at"), "Dual enrollment")
 
   await chm.getByLabel("School").fill("Pasco-Hernando State College")
   await chm.getByLabel("School").blur()
@@ -122,13 +123,13 @@ test("an upload that isn't a PDF explains why and keeps the list", async ({ page
 
 test("a failed save keeps every edit and says nothing was saved", async ({ page }) => {
   const row = page.locator("li > fieldset").filter({ hasText: "CHM 2045" })
-  await row.getByLabel("Grade").selectOption("A")
+  await choose(row.getByLabel("Grade"), "A")
   // The next request (the save) fails on the server.
   await page.evaluate(() => localStorage.setItem("api-mock-scenario", "server"))
   await page.getByRole("button", { name: "Review and save" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
   await expect(page.getByText("Nothing was saved. Your edits are still here.")).toBeVisible()
-  await expect(row.getByLabel("Grade")).toHaveValue("A")
+  await expect(row.getByLabel("Grade")).toHaveText("A")
   await expect(page.getByText("Unsaved changes. Press Review and save to keep them.")).toBeVisible()
 })
 
@@ -151,15 +152,15 @@ test("leaving with unsaved changes asks first, and staying keeps them", async ({
 test("a stale save keeps every edit, says why, and can load the latest", async ({ page }) => {
   await page.goto("/import?mock=stale")
   const row = page.locator("li > fieldset").filter({ hasText: "CHM 2045" })
-  await row.getByLabel("Grade").selectOption("A")
+  await choose(row.getByLabel("Grade"), "A")
   await page.getByRole("button", { name: "Review and save" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Save courses" }).click()
   await expect(page.getByText(/changed somewhere else since you opened this page/)).toBeVisible()
-  await expect(row.getByLabel("Grade")).toHaveValue("A")
+  await expect(row.getByLabel("Grade")).toHaveText("A")
 
   await page.evaluate(() => localStorage.removeItem("api-mock-scenario"))
   await page.getByRole("button", { name: "Discard my edits and load the latest" }).click()
-  await expect(page.locator("li > fieldset").filter({ hasText: "CHM 2045" }).getByLabel("Grade")).toHaveValue("B-")
+  await expect(page.locator("li > fieldset").filter({ hasText: "CHM 2045" }).getByLabel("Grade")).toHaveText("B-")
 })
 
 test("Import works by keyboard only", async ({ page }) => {

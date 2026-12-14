@@ -4,7 +4,7 @@ import * as React from "react"
 import { ChevronDownIcon, ExternalLinkIcon, HelpCircleIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { LoadFailed } from "@/components/feedback/load-failed"
@@ -94,14 +94,12 @@ export function AuditView() {
             <Label htmlFor="status-filter" className="text-muted-foreground">
               Show
             </Label>
-            <NativeSelect id="status-filter" value={filter} onChange={(e) => setFilter(e.target.value as ResultStatus | "all")}>
-              <option value="all">All statuses</option>
-              {statuses.map((s) => (
-                <option key={s} value={s}>
-                  {RESULT_STATUS_LABEL[s]}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              id="status-filter"
+              value={filter}
+              onValueChange={(v) => setFilter(v as ResultStatus | "all")}
+              options={[{ value: "all", label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: RESULT_STATUS_LABEL[s] }))]}
+            />
           </div>
         </div>
 

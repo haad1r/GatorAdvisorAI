@@ -14,7 +14,7 @@ test("ask a question: an engine answer with its notice and source, then an unkno
   await box.press("Enter")
   await expect(log.getByText("Advisor · Unknown")).toBeVisible()
   await expect(box).toHaveValue("")
-  await expect(page.getByRole("combobox", { name: "Conversation" })).toHaveValue("conversation-1")
+  await expect(page.getByRole("combobox", { name: "Conversation" })).not.toHaveText("New conversation")
 
   // With a conversation on screen, sources and notices stay accessible and nothing scrolls sideways.
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()

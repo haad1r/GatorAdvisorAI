@@ -6,7 +6,7 @@ import { CalendarDaysIcon, ListIcon, PencilIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -78,13 +78,13 @@ export function ScheduleView() {
           {switcher && (
             <div className="flex items-center gap-2">
               <Label htmlFor="schedule-term">Semester</Label>
-              <NativeSelect id="schedule-term" className="w-36 sm:w-44" value={term ?? switcher.first} onChange={(e) => goTo(e.target.value)}>
-                {switcher.terms.map((t) => (
-                  <option key={t.code} value={t.code}>
-                    {t.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select
+                id="schedule-term"
+                className="w-36 sm:w-44"
+                value={term ?? switcher.first}
+                onValueChange={goTo}
+                options={switcher.terms.map((t) => ({ value: t.code, label: t.name }))}
+              />
             </div>
           )}
           <p aria-live="polite" className="sr-only">

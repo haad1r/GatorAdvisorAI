@@ -20,7 +20,7 @@ export type FieldControlProps = {
  *
  * Usage:
  *   <FormField id="major" label="Major" error={fieldError(state, "major")}>
- *     {(p) => <NativeSelect {...p}>…</NativeSelect>}
+ *     {(p) => <Select {...p} value={major} onValueChange={setMajor} options={majors} />}
  *   </FormField>
  */
 export function FormField({

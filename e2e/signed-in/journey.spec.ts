@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import { clerk } from "@clerk/testing/playwright"
 import { auditPdf } from "./pdf"
 import { database, loadTestUser } from "./test-user"
+import { choose } from "../choose"
 
 /*
  * One new student, start to finish, on the real APIs and database:
@@ -33,12 +34,12 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
 
   await test.step("onboarding saves the profile and the interest survey", async () => {
     await page.getByLabel("Preferred name").fill("E2E Student")
-    await page.getByLabel("Class standing").selectOption("sophomore")
+    await choose(page.getByLabel("Class standing"), "Sophomore")
     await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByLabel("Major").selectOption("ugeng-cps_bscs")
-    await page.getByLabel("Catalog year").selectOption("2026-2027")
-    await page.getByLabel("First term at UF").selectOption("Fall 2025")
-    await page.getByLabel("Expected graduation").selectOption("Spring 2029")
+    await choose(page.getByLabel("Major"), "Computer Science (BSCS, Engineering)")
+    await choose(page.getByLabel("Catalog year"), "2026-2027")
+    await choose(page.getByLabel("First term at UF"), "Fall 2025")
+    await choose(page.getByLabel("Expected graduation"), "Spring 2029")
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("button", { name: "Save and continue" }).click()
     await expect(page.getByRole("heading", { name: "Interests" })).toBeFocused()
@@ -50,8 +51,8 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
 
   await test.step("settings saves a change", async () => {
     await page.goto("/settings")
-    await expect(page.getByLabel("Major")).toHaveValue("ugeng-cps_bscs")
-    await page.getByLabel("Class standing").selectOption("junior")
+    await expect(page.getByLabel("Major")).toHaveText("Computer Science (BSCS, Engineering)")
+    await choose(page.getByLabel("Class standing"), "Junior")
     await page.getByRole("button", { name: "Save profile" }).click()
     await expect(page.getByText("Profile saved.")).toBeVisible()
     await shot("02-settings")

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { formatCredits } from "@/components/courses/labels"
 import { SHOW_RMP } from "@/components/ratings/instructor-rating"
 import type { Instructor, SavedSchedule } from "@/lib/api/types"
@@ -51,17 +51,12 @@ export function CompareSchedules({ schedules }: { schedules: SavedSchedule[] }) 
         {[0, 1].map((i) => (
           <div key={i} className="flex flex-col gap-1.5">
             <Label htmlFor={`compare-${i}`}>{i === 0 ? "First schedule" : "Second schedule"}</Label>
-            <NativeSelect
+            <Select
               id={`compare-${i}`}
               value={pair[i].id}
-              onChange={(e) => setIds((cur) => (i === 0 ? [e.target.value, cur[1]] : [cur[0], e.target.value]))}
-            >
-              {schedules.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </NativeSelect>
+              onValueChange={(v) => setIds((cur) => (i === 0 ? [v, cur[1]] : [cur[0], v]))}
+              options={schedules.map((s) => ({ value: s.id, label: s.name }))}
+            />
           </div>
         ))}
       </div>

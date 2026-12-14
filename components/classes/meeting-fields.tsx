@@ -4,7 +4,7 @@ import * as React from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { FormField } from "@/components/forms/form-field"
 import { PeriodFill } from "@/components/schedule-builder/period-fill"
 import type { MeetingEntry, MeetingKind, Weekday } from "@/lib/api/types"
@@ -66,20 +66,15 @@ export function MeetingFields({
               <li key={j} className="grid grid-cols-2 items-start gap-3 border-t border-border pt-3 @md:grid-cols-3 @2xl:grid-cols-4 @3xl:grid-cols-[7rem_8rem_6.5rem_6.5rem_minmax(6rem,1fr)_auto_auto] @3xl:gap-2">
                 <FormField id={key("kind")} label="Type" error={err("kind")}>
                   {(p) => (
-                    <NativeSelect
+                    <Select
                       {...p}
                       value={m.kind}
-                      onChange={(e) => {
-                        const kind = e.target.value as MeetingKind
+                      onValueChange={(v) => {
+                        const kind = v as MeetingKind
                         update(j, kind === "exam" ? { kind, day: null } : { kind, examDate: null })
                       }}
-                    >
-                      {KINDS.map((k) => (
-                        <option key={k} value={k}>
-                          {KIND_LABEL[k]}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                      options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+                    />
                   )}
                 </FormField>
                 {exam ? (
@@ -89,21 +84,15 @@ export function MeetingFields({
                 ) : (
                   <FormField id={key("day")} label="Day" error={err("day")}>
                     {(p) => (
-                      <NativeSelect
+                      <Select
                         {...p}
                         value={m.day ?? ""}
-                        onChange={(e) => {
-                          const day = (e.target.value || null) as Weekday | null
+                        onValueChange={(v) => {
+                          const day = (v || null) as Weekday | null
                           update(j, day ? { day } : { day, start: null, end: null })
                         }}
-                      >
-                        <option value="">No set time</option>
-                        {DAYS.map((d) => (
-                          <option key={d} value={d}>
-                            {dayName(d)}
-                          </option>
-                        ))}
-                      </NativeSelect>
+                        options={[{ value: "", label: "No set time" }, ...DAYS.map((d) => ({ value: d, label: dayName(d) }))]}
+                      />
                     )}
                   </FormField>
                 )}
