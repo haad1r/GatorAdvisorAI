@@ -261,7 +261,19 @@ export type PlanHistoryTerm = {
   term: string
   status: "done" | "now"
   credits: number
-  courses: { courseCode: string; title: string | null; credits: number; grade: string | null; transfer: boolean }[]
+  /** The schedule data's term code ("2268"), for class details. */
+  code: string
+  /** Its sections are in the schedule data, so a section can be picked. */
+  published: boolean
+  courses: {
+    courseCode: string
+    title: string | null
+    credits: number
+    grade: string | null
+    transfer: boolean
+    /** What the student entered about the class; null when nothing yet. */
+    details: ClassDetail | null
+  }[]
 }
 
 /** One requirement's credits: done, being taken now, planned, and any gap left. */
@@ -782,10 +794,21 @@ export type ClassDetail = {
   delivery: Delivery | null
   instructors: Instructor[]
   meetings: MeetingEntry[]
+  /** The teacher as the student typed it, for a term whose sections aren't in the schedule data. */
+  instructor?: string | null
 }
 
-/** PUT /api/class-details: replaces what's saved for that term and course. */
-export type ClassDetailSave = { term: string; courseCode: string; classNumber: string | null; meetings: MeetingEntry[] }
+/**
+ * PUT /api/class-details: replaces what's saved for that term and course. Open
+ * terms and terms already under way or over; `instructor` only where no section is picked.
+ */
+export type ClassDetailSave = { term: string; courseCode: string; classNumber: string | null; meetings: MeetingEntry[]; instructor?: string | null }
+
+/** PUT /api/coursework/grade: the grade for a class this term, which counts once picked. null takes it back. */
+export type GradeSave = { term: string; courseCode: string; grade: string | null }
+
+/** GET /api/class-details/teachers: who UF listed for a course, suggested while typing a teacher. */
+export type TeacherSuggestions = { term: string; courseCode: string; inTerm: Instructor[]; otherTerms: Instructor[] }
 
 export type ClassDetailList = { details: ClassDetail[] }
 

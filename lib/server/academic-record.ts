@@ -61,12 +61,6 @@ function calendarTerm(date: Date): Term {
   return { season, year: date.getFullYear() }
 }
 
-function termAfter(t: Term): Term {
-  if (t.season === "spring") return { season: "summer", year: t.year }
-  if (t.season === "summer") return { season: "fall", year: t.year }
-  return { season: "spring", year: t.year + 1 }
-}
-
 /** source defaults to "uf" so callers that only know status and term still work. */
 type Dated = { status: string; grade?: string; term?: Term; source?: string }
 
@@ -75,26 +69,16 @@ const isUf = (a: Dated) => (a.source ?? "uf") === "uf"
 
 /**
  * The engine never reads the clock, so "now" is decided here: the calendar
- * term, moved past any term the student has finished at UF (a fall course
- * finished in December is completed while the calendar still says fall), or
- * the earliest term they're enrolled in after that, whichever is later.
- *
- * A term counts as finished only if it has a UF grade and nothing still in
- * progress. A W doesn't finish a term (a student can withdraw from one class
- * and keep taking the others); nor does an early grade beside courses still in
- * progress; nor does transfer credit, whose term can be the one UF posted it
- * in. Enrollment never pulls "now" back before the calendar: an in-progress
- * row from a term that has ended is stale, not current.
+ * term, or the earliest term the student is enrolled in after it, whichever is
+ * later. Grades never move "now" on: a fall term graded in December is still
+ * the current term until January, so the plan keeps the spring after it (the
+ * engine only plans terms after the current one). Its grades show at once and
+ * count once the calendar moves past it (see `early` in prepareRecord).
+ * Enrollment never pulls "now" back before the calendar: an in-progress row
+ * from a term that has ended is stale, not current.
  */
 export function currentTermFor(attempts: Dated[], now: Date): Term {
-  const enrolledIn = new Set(attempts.filter((a) => a.status === "in_progress" && a.term).map((a) => termName(a.term!)))
-  const done = attempts
-    .filter((a) => a.status === "completed" && !isWithdrawal(a) && isUf(a) && a.term && !enrolledIn.has(termName(a.term)))
-    .map((a) => a.term!)
-
-  let current = calendarTerm(now)
-  for (const t of [...done].sort(compareTerms)) if (compareTerms(t, current) >= 0) current = termAfter(t)
-
+  const current = calendarTerm(now)
   const enrolled = attempts
     .filter((a) => a.status === "in_progress" && a.term && compareTerms(a.term, current) >= 0)
     .map((a) => a.term!)
@@ -137,9 +121,10 @@ export function toAcademicRecord(input: RecordInput): AcademicRecord {
 /**
  * Like toAcademicRecord, plus the rows that were left out because the engine's
  * record can only hold the current term's enrollment (#40): a registration for
- * a later term, a stale in-progress row, a W in the current term.
+ * a later term, a stale in-progress row, a W in the current term. `early` has
+ * the grades of classes graded before the rest of the current term, by attempt.
  */
-export function prepareRecord(input: RecordInput): { record: AcademicRecord; leftOut: LeftOut[] } {
+export function prepareRecord(input: RecordInput): { record: AcademicRecord; leftOut: LeftOut[]; early: Record<string, string> } {
   const all: CourseAttempt[] = input.attempts.map((row) => ({
     attemptId: row.id,
     courseId: toCourseId(row.course_code),
@@ -154,12 +139,23 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
 
   const currentTerm = currentTermFor(all, input.now ?? new Date())
   const leftOut: LeftOut[] = []
+  const early: Record<string, string> = {}
   const attempts = all
     // Transfer credit already on the record counts even when it's dated this
     // term or later (the term UF posted it). The engine's record only allows
     // completed work before currentTerm, and it uses a transfer course's term
     // for display only, so the course is kept without its term.
     .map((a) => (a.source !== "uf" && a.status === "completed" && a.term && compareTerms(a.term, currentTerm) >= 0 ? withoutTerm(a) : a))
+    // A UF grade in before the rest of its term (an A-term class, or one the
+    // student entered): the engine only takes grades from finished terms, so it
+    // stays in progress until the term ends, and the grade is kept to show.
+    .map((a) => {
+      if (!isUf(a) || a.status !== "completed" || isWithdrawal(a) || !a.term || compareTerms(a.term, currentTerm) !== 0) return a
+      if (a.grade) early[a.attemptId] = a.grade
+      const pending: CourseAttempt = { ...a, status: "in_progress" }
+      delete pending.grade
+      return pending
+    })
     .filter((a, i) => {
       const reason = leftOutReason(a, currentTerm)
       if (reason) leftOut.push({ attemptId: a.attemptId, courseCode: input.attempts[i].course_code, term: input.attempts[i].term, reason })
@@ -202,5 +198,5 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
       ...(record?.language_proficiency != null && { languageProficiency: record.language_proficiency }),
     },
   })
-  return { record: parsed, leftOut }
+  return { record: parsed, leftOut, early }
 }

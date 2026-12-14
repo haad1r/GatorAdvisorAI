@@ -59,6 +59,18 @@ describe("the plan's timeline", () => {
     expect(view.history[0].credits).toBe(8)
   })
 
+  it("gives each term its schedule code, and shows a grade picked early beside the class still in progress", () => {
+    expect(view.history[0]).toMatchObject({ code: "2268", published: false })
+    const early = prepareRecord({ ...input, attempts: input.attempts.map((a) => (a.id === "a3" ? { ...a, status: "completed" as const, grade: "A-" } : a)) })
+    const graded = buildPlan(early.record, { targetTerm: "Spring 2030", targetMode: "earliest", creditCap: 15, summer: false, locks: [], prefer: [], removed: [] }, { leftOut: early.leftOut, early: early.early })
+    if ("response" in graded) throw new Error("no plan")
+    const courses = graded.view.history[0].courses
+    expect(courses.find((c) => c.courseCode === "COP3502C")?.grade).toBe("A-")
+    expect(courses.find((c) => c.courseCode === "MAC2313")?.grade).toBeNull()
+    // Still planned around as taken this term, not planned again.
+    expect(graded.view.terms.some((t) => t.courses.some((c) => c.courseCode === "COP3502C"))).toBe(false)
+  })
+
   it("sums what came before the first UF term", () => {
     expect(view.earlier).toEqual({ credits: 11, courses: 3 })
   })

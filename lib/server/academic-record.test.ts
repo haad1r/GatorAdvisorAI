@@ -79,8 +79,9 @@ describe("currentTermFor", () => {
     expect(currentTermFor([], new Date(2026, 10, 1))).toEqual({ season: "fall", year: 2026 })
   })
 
-  it("moves past a term the student already completed", () => {
-    expect(currentTermFor([{ status: "completed", term: fall25 }], new Date(2025, 11, 20))).toEqual({ season: "spring", year: 2026 })
+  it("keeps a fully graded term current until the calendar leaves it, so the next term can still be planned", () => {
+    expect(currentTermFor([{ status: "completed", grade: "A", term: fall25 }], new Date(2025, 11, 20))).toEqual(fall25)
+    expect(currentTermFor([{ status: "completed", grade: "A", term: fall25 }], new Date(2026, 0, 10))).toEqual({ season: "spring", year: 2026 })
   })
 
   it("picks the earliest enrolled term, and a W doesn't end it", () => {
@@ -163,16 +164,36 @@ describe("rows the engine's record can't hold (#40)", () => {
     expect(leftOut).toEqual([])
   })
 
-  it("doesn't end a term because one of its courses already has a grade", () => {
-    // A first-half (A-term) course graded while the rest of the term is still running.
-    const { record, leftOut } = prepareRecord({
+  it("doesn't end a term because one of its courses already has a grade, and keeps that course in progress", () => {
+    // A first-half (A-term) course graded, or a grade the student entered, while the rest of the term is still running.
+    const { record, leftOut, early } = prepareRecord({
       ...base,
       attempts: [uf("a1", "MAC2311", "Fall 2026", "completed", "B"), uf("a2", "PHY2048", "Fall 2026", "in_progress")],
       now: new Date(2026, 10, 30),
     })
     expect(record.currentTerm).toEqual({ season: "fall", year: 2026 })
-    expect(record.attempts.map((a) => a.attemptId)).toEqual(["a2"])
-    expect(leftOut).toEqual([expect.objectContaining({ attemptId: "a1", reason: expect.stringMatching(/hasn't finished yet/) })])
+    expect(record.attempts.map((a) => [a.attemptId, a.status, a.grade])).toEqual([
+      ["a1", "in_progress", undefined],
+      ["a2", "in_progress", undefined],
+    ])
+    expect(early).toEqual({ a1: "B" })
+    expect(leftOut).toEqual([])
+  })
+
+  it("keeps a fully graded term current until it ends, then counts every grade", () => {
+    const attempts = [uf("a1", "MAC2311", "Fall 2026", "completed", "B"), uf("a2", "PHY2048", "Fall 2026", "completed", "A")]
+    const graded = prepareRecord({ ...base, attempts, now: new Date(2026, 11, 14) })
+    expect(graded.record.currentTerm).toEqual({ season: "fall", year: 2026 })
+    expect(graded.record.attempts.map((a) => a.status)).toEqual(["in_progress", "in_progress"])
+    expect(graded.early).toEqual({ a1: "B", a2: "A" })
+
+    const ended = prepareRecord({ ...base, attempts, now: new Date(2027, 0, 10) })
+    expect(ended.record.currentTerm).toEqual({ season: "spring", year: 2027 })
+    expect(ended.record.attempts.map((a) => [a.attemptId, a.status, a.grade])).toEqual([
+      ["a1", "completed", "B"],
+      ["a2", "completed", "A"],
+    ])
+    expect(ended.early).toEqual({})
   })
 
   it("leaves nothing out of an ordinary record", () => {

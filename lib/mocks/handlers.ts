@@ -1,6 +1,7 @@
 import type {
   ClassDetail,
   ClassDetailSave,
+  GradeSave,
   PlanView,
   AdvisorMeta,
   ApiError,
@@ -21,7 +22,7 @@ import { hasErrors, type FieldErrors } from "@/lib/forms"
 import { emptyProfile, PLACEHOLDER_CATALOG_YEARS, PLACEHOLDER_MAJOR_OPTIONS } from "@/lib/onboarding"
 import { validateSurvey } from "@/lib/survey"
 import { profileErrors } from "@/lib/programs"
-import { emptyCoursework, validateCoursework } from "@/lib/coursework"
+import { gradeError, emptyCoursework, validateCoursework } from "@/lib/coursework"
 import {
   courseworkFixture,
   eligibilityFixture,
@@ -36,7 +37,7 @@ import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
 import { minorsFixture, mockEstimate, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
-import { getCourse, searchCourses } from "./courses"
+import { getCourse, searchCourses, teacherSuggestions } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, mockTermSchedule, seedSchedules } from "./schedules"
 import { classesFromSchedule, clearClass, listClasses, saveClass, type ClassStore } from "./class-details"
 
@@ -54,6 +55,8 @@ type Store = {
   schedules: SavedSchedule[] | null
   /** What's been entered about planned classes. */
   classes: ClassStore
+  /** Grades picked for this term's classes, keyed "Fall 2026|PHY2048". */
+  grades: Map<string, string | null>
 }
 
 let store: Store = freshStore()
@@ -69,6 +72,7 @@ function freshStore(): Store {
     conversations: [],
     schedules: null,
     classes: new Map<string, ClassDetail>(),
+    grades: new Map<string, string | null>(),
   })
 }
 
@@ -109,6 +113,12 @@ const mockPlanId = () => `00000000-0000-4000-8000-${String(++planCounter).padSta
 /** As the real plan response: each planned class in a term with a schedule carries what was entered about it. */
 function withClasses(view: PlanView): PlanView {
   for (const t of view.terms) if (t.code) for (const c of t.courses) c.details = store.classes.get(`${t.code}|${c.courseCode}`) ?? null
+  for (const t of view.history)
+    for (const c of t.courses) {
+      c.details = store.classes.get(`${t.code}|${c.courseCode}`) ?? null
+      const picked = store.grades.get(`${t.term}|${c.courseCode}`)
+      if (picked !== undefined) c.grade = picked
+    }
   return view
 }
 
@@ -154,6 +164,19 @@ export const routes: Record<string, Handler> = {
   },
   "GET /api/class-details": (_body, query) => ok({ details: listClasses(store.classes, query.get("term")) }),
   "PUT /api/class-details": (body) => saveClass(store.classes, body as ClassDetailSave),
+  "GET /api/class-details/teachers": (_body, query) => teacherSuggestions(query.get("term") ?? "", query.get("courseCode") ?? ""),
+  "PUT /api/coursework/grade": (body) => {
+    const save = body as GradeSave
+    const error = gradeError(save)
+    if (error) return invalid({ grade: [error] })
+    const taken = mockPlan(planDefaults).history.find((t) => t.term === save.term)
+    if (!taken) return invalid({ grade: ["That term hasn't started."] })
+    if (!taken.courses.some((c) => c.courseCode === save.courseCode && !c.transfer))
+      return fail({ code: "NOT_FOUND", message: "That class isn't on your record for this term." })
+    store.grades.set(`${save.term}|${save.courseCode}`, save.grade)
+    store.coursework = { ...store.coursework, version: store.coursework.version + 1 }
+    return ok(save)
+  },
   "DELETE /api/class-details": (_body, query) => ok({ details: clearClass(store.classes, query.get("term") ?? "", query.get("courseCode") ?? "") }),
   "DELETE /api/schedules/:id": async (_body, query) => mockDelete(await schedules(), query.get("id") ?? ""),
   "POST /api/schedules/:id/primary": async (_body, query) => mockMakePrimary(await schedules(), query.get("id") ?? ""),
@@ -204,6 +227,7 @@ export const routes: Record<string, Handler> = {
       conversations: [],
       schedules: [],
       classes: new Map(),
+      grades: new Map(),
     }
     return ok(null)
   },

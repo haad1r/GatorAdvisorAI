@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { CourseSearchBox } from "@/components/courses/course-search-box"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, CourseSummary, PlanCourse, PlanRequest, PlanView, PlanWhy } from "@/lib/api/types"
+import type { ApiError, CourseDetail, CourseSummary, PlanCourse, PlanRequest, PlanView, PlanWhy } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
+import { useLoad } from "@/lib/api/use-load"
+import { formatSeasons } from "@/components/courses/labels"
 import { formatCourseCode } from "@/lib/format"
 
 function PlanDialog({ title, description, onClose, children }: { title: string; description?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
@@ -160,10 +162,45 @@ const WHY: Record<PlanWhy, string> = {
   placeholder: "Your degree asks for these hours in words.",
 }
 
+/** A course in the plan: what it is (from the catalog), and why it's in this term. */
+function CatalogSummary({ courseCode, credits }: { courseCode: string; credits: number }) {
+  const api = useApi()
+  const { state, retry } = useLoad<CourseDetail>(React.useCallback(() => api.getCourse(courseCode.toLowerCase()), [api, courseCode]))
+  if (state.kind === "loading")
+    return (
+      <div className="flex flex-col gap-2" aria-busy="true">
+        <span className="sr-only">Loading the course description</span>
+        <div className="h-4 w-1/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+        <div className="h-4 w-full animate-pulse rounded bg-muted motion-reduce:animate-none" />
+        <div className="h-4 w-4/5 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+      </div>
+    )
+  if (state.kind === "error")
+    return (
+      <p className="text-sm text-muted-foreground">
+        The course description didn&apos;t load.{" "}
+        <button type="button" onClick={retry} className="font-medium text-brand-blue underline-offset-4 hover:underline">
+          Try again
+        </button>
+      </p>
+    )
+  const seasons = formatSeasons(state.data.seasons)
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted-foreground">
+        {credits} {credits === 1 ? "credit" : "credits"}
+        {seasons && `, usually ${seasons.toLowerCase().replace(/, ([^,]*)$/, " and $1")}`}
+      </p>
+      {state.data.description && <p className="line-clamp-6 text-[15px] leading-relaxed">{state.data.description}</p>}
+    </div>
+  )
+}
+
 export function CourseDetailsDialog({ course, term, onClose }: { course: PlanCourse; term: string; onClose: () => void }) {
   const code = formatCourseCode(course.courseCode ?? course.label)
   return (
     <PlanDialog title={`${code}${course.title ? `: ${course.title}` : ""}`} onClose={onClose}>
+      {course.courseCode && <CatalogSummary courseCode={course.courseCode} credits={course.credits} />}
       <dl className="grid gap-3 text-sm">
         <div>
           <dt className="font-medium">Why it&apos;s in {term}</dt>

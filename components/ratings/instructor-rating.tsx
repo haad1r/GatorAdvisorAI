@@ -59,3 +59,16 @@ function RmpLink({ href, label, name }: { href: string; label: string; name: str
     </a>
   )
 }
+
+/** Just the quality, for a list where the full summary won't fit. Nothing without a rating. */
+export function QualityStar({ instructor }: { instructor: Instructor }) {
+  const quality = instructor.rating?.quality
+  if (!SHOW_RMP || quality == null) return null
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+      <StarIcon aria-hidden="true" className="size-3.5" />
+      <span className="sr-only">rated </span>
+      {quality.toFixed(1)}
+    </span>
+  )
+}

@@ -1,5 +1,5 @@
 import type { FieldErrors } from "@/lib/forms"
-import type { Coursework, CourseworkRow, ImportPreview } from "@/lib/api/types"
+import type { Coursework, CourseworkRow, GradeSave, ImportPreview } from "@/lib/api/types"
 import { Grade } from "@/lib/engines/schemas/record"
 
 /*
@@ -166,4 +166,12 @@ export function mergeImport(current: Coursework, preview: ImportPreview, newId: 
     languageProficiency: current.facts.languageProficiency ?? preview.facts.languageProficiency ?? null,
   }
   return { coursework: { ...current, rows, electiveCredits, facts }, summary }
+}
+
+/** Why a PUT /api/coursework/grade body can't be saved, or null. */
+export function gradeError(body: Partial<GradeSave> | null): string | null {
+  if (typeof body?.term !== "string" || !/^(Spring|Summer|Fall) \d{4}$/.test(body.term)) return "Send the term, like Fall 2026."
+  if (typeof body.courseCode !== "string" || !/^[A-Z]{3}\d{4}[A-Z]?$/.test(body.courseCode)) return "Send the course code."
+  if (body.grade !== null && (typeof body.grade !== "string" || !GRADES.includes(body.grade))) return "Choose a UF grade from the list."
+  return null
 }

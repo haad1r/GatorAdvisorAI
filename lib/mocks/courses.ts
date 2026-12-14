@@ -15,6 +15,7 @@ import type {
   Instructor,
   ProfessorRating,
   Quest,
+  TeacherSuggestions,
 } from "@/lib/api/types"
 
 type FixtureGroup = { instructors: string[]; sections: [string, string, string][] }
@@ -181,4 +182,25 @@ export async function findSection(term: string, classNumber: string) {
             instructors: g.instructors.map((n) => instructor(f, n)),
           }
   return null
+}
+
+/** Teachers the fixture lists for a course: in this term, then the other terms, newest first. */
+export async function teacherSuggestions(term: string, courseCode: string): Promise<ApiResult<TeacherSuggestions>> {
+  const f = await load()
+  const sections = f.courses.find((c) => c.id === compact(courseCode))?.sections ?? {}
+  const names = (codes: string[]) => [...new Set(codes.flatMap((code) => (sections[code] ?? []).flatMap((g) => g.instructors)))]
+  const inTerm = names([term]).sort()
+  const others = Object.keys(sections)
+    .filter((code) => code !== term)
+    .sort()
+    .reverse()
+  const otherTerms = names(others)
+    .filter((n) => !inTerm.includes(n))
+    .slice(0, 12)
+  return { ok: true, data: { term, courseCode, inTerm: inTerm.map((n) => instructor(f, n)), otherTerms: otherTerms.map((n) => instructor(f, n)) } }
+}
+
+/** A typed teacher's rating, when the name matches one the fixture knows. */
+export async function typedInstructor(name: string): Promise<Instructor> {
+  return instructor(await load(), name)
 }

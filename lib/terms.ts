@@ -52,6 +52,14 @@ export function termsBetween(first: string, last: string, summers: string[] = []
   return terms
 }
 
+/** Every term from first to last, every summer included. */
+export function allTermsBetween(first: string, last: string): string[] {
+  const from = Number(first.split(" ")[1])
+  const to = Number(last.split(" ")[1])
+  const summers = Number.isInteger(from) && Number.isInteger(to) ? Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => `Summer ${from + i}`) : []
+  return termsBetween(first, last, summers)
+}
+
 /** "Fall 2025" -> "F25", "Summer 2026" -> "Su26". Anything else is returned unchanged. */
 export function shortTerm(term: string) {
   const m = term.match(/^(Spring|Summer|Fall) \d{2}(\d{2})$/)

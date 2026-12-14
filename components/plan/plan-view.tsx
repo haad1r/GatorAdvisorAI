@@ -21,11 +21,11 @@ import { AddCourseDialog, CourseDetailsDialog, MoveConfirmDialog, SwapDialog } f
 import { ProgramFit } from "@/components/plan/program-fit"
 import { PlanTabs, type TabActions } from "@/components/plan/plan-tabs"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, PlanCourse, PlanMoveChoices, PlanRequest, PlanResponse, PlanView as PlanData } from "@/lib/api/types"
+import type { ApiError, PlanCourse, PlanHistoryTerm, PlanMoveChoices, PlanRequest, PlanResponse, PlanView as PlanData } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
-import { dropCard, holdOf, moveAll } from "@/lib/plan-optimistic"
+import { dropCard, holdOf, moveAll, withSummer } from "@/lib/plan-optimistic"
 import { fixRequest } from "@/lib/plan-fix"
 import { drainSaves } from "@/lib/plan-saves"
 
@@ -71,6 +71,7 @@ type Dialog =
   | { kind: "class"; course: PlanCourse; term: { code: string; name: string } }
   | { kind: "add"; term: string; forHours?: { group: string; name: string } }
   | { kind: "swap" | "details"; course: PlanCourse; term: string }
+  | { kind: "taken"; course: PlanHistoryTerm["courses"][number]; term: PlanHistoryTerm }
   | { kind: "confirm"; title: string; issues: string[]; verb: string; locks: Lock[]; message: string }
   | null
 
@@ -97,6 +98,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [error, setError] = React.useState<ApiError | null>(null)
   const [announce, setAnnounce] = React.useState("")
   const [dialog, setDialog] = React.useState<Dialog>(null)
+  const graded = React.useRef(false)
+  const grading = React.useRef<Promise<unknown> | null>(null)
   // Mounted only after the plan loads in the browser, so the address bar can be read here.
   // Settings and the longer summary only show while editing; the choice is kept on this device.
   const [editing, setEditingState] = React.useState(() => window.localStorage.getItem(EDITING_KEY) === "true")
@@ -209,7 +212,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   /** Pin these classes where they go, keep the rest in place, and show it at once. */
   function place(locks: Lock[], message: string, course: PlanCourse, from: string) {
     const before = request
-    const next = locks.reduce((r, l) => withLock(r, l.courseCode, l.term), request)
+    const next = locks.reduce((r, l) => withSummer(withLock(r, l.courseCode, l.term), l.term), request)
     keep(next, locks.map((l) => l.courseCode), message)
     preview((p) => moveAll(p, locks))
     setMoving(null)
@@ -306,6 +309,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     onUnpin: (code) => keep({ ...request, locks: request.locks.filter((l) => l.courseCode !== code) }, [code], `The planner will place ${formatCourseCode(code)}.`),
     onSwap: (course, term) => setDialog({ kind: "swap", course, term }),
     onDetails: (course, term) => setDialog({ kind: "details", course, term }),
+    onTaken: (course, term) => setDialog({ kind: "taken", course, term }),
     onClass: (course, term) => setDialog({ kind: "class", course, term: { code: term.code!, name: term.term } }),
     onRemove: (course, term) => {
       const code = course.courseCode!
@@ -542,6 +546,51 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         />
       )}
       {dialog?.kind === "details" && <CourseDetailsDialog course={dialog.course} term={dialog.term} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "taken" && (
+        <ClassDetailsDialog
+          courseCode={dialog.course.courseCode}
+          title={dialog.course.title}
+          term={{ code: dialog.term.code, name: dialog.term.term }}
+          detail={dialog.course.details}
+          published={dialog.term.published}
+          grade={{
+            value: dialog.course.grade,
+            // Transfer credit has no UF grade to change.
+            save: !dialog.course.transfer
+              ? (grade) => {
+                  const run = api.saveGrade({ term: dialog.term.term, courseCode: dialog.course.courseCode, grade }).then((result) => {
+                    if (result.ok) graded.current = true
+                    return result
+                  })
+                  grading.current = run
+                  return run
+                }
+              : undefined,
+          }}
+          onClose={() => {
+            setDialog(null)
+            // A new grade changes the record, so the plan comes back from the server with it, once any save in flight is done.
+            void (grading.current ?? Promise.resolve()).then(() => {
+              grading.current = null
+              if (!graded.current) return
+              graded.current = false
+              tabAction(() => api.getPlan(planId.current), `${formatCourseCode(dialog.course.courseCode)} grade saved.`)
+            })
+          }}
+          onSaved={(detail) => {
+            const { course, term } = dialog
+            setDialog(null)
+            const withDetail = (p: PlanData) => ({ ...p, history: p.history.map((t) => (t.term === term.term ? { ...t, courses: t.courses.map((c) => (c.courseCode === course.courseCode ? { ...c, details: detail } : c)) } : t)) })
+            preview(withDetail)
+            if (confirmed.current) confirmed.current = withDetail(confirmed.current)
+            // A new grade changes the record, so the plan comes back from the server with it.
+            if (graded.current) {
+              graded.current = false
+              tabAction(() => api.getPlan(planId.current), `${formatCourseCode(course.courseCode)} saved.`)
+            } else setAnnounce(`${formatCourseCode(course.courseCode)} saved.`)
+          }}
+        />
+      )}
     </div>
   )
 }

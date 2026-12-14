@@ -1,7 +1,7 @@
 import type { ApiResult, ClassDetail, ClassDetailSave, SavedSchedule } from "@/lib/api/types"
 import { hasErrors } from "@/lib/forms"
 import { validateClassDetail } from "@/lib/schedules"
-import { findSection } from "./courses"
+import { findSection, typedInstructor } from "./courses"
 
 /* Mock /api/class-details, the same rules as lib/server/class-details.ts. `all` is keyed "2271|COP3503C". */
 
@@ -25,8 +25,9 @@ export async function saveClass(all: ClassStore, save: ClassDetailSave): Promise
     section: found?.section ?? null,
     credits: found?.credits ?? null,
     delivery: found?.delivery ?? null,
-    instructors: found?.instructors ?? [],
+    instructors: found?.instructors ?? (save.instructor?.trim() ? [await typedInstructor(save.instructor.trim())] : []),
     meetings: save.meetings,
+    instructor: save.instructor?.trim() || null,
   }
   all.set(key(save.term, save.courseCode), detail)
   return { ok: true, data: structuredClone(detail) }

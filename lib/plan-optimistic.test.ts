@@ -1,3 +1,4 @@
+import { codeOfTerm } from "@/lib/terms"
 import { describe, expect, it } from "vitest"
 import { mockPlan, planDefaults } from "@/lib/mocks/plan-fixtures"
 import { dropCard, holdOf, moveAll, moveCards } from "./plan-optimistic"
@@ -16,8 +17,12 @@ describe("moveCards", () => {
     expect(moved.terms[1].credits).toBe(second.credits + credits)
   })
 
-  it("leaves the plan alone for a term that isn't shown", () => {
-    expect(moveCards(plan, [code], "Summer 2031")).toBe(plan)
+  it("leaves the plan alone for a fall or spring that isn't shown, and adds a summer it doesn't use yet", () => {
+    expect(moveCards(plan, [code], "Fall 2031")).toBe(plan)
+    const moved = moveCards(plan, [code], "Summer 2031")
+    expect(moved.terms.find((t) => t.term === "Summer 2031")?.courses.map((c) => c.courseCode)).toEqual([code])
+    const codes = moved.terms.map((t) => codeOfTerm(t.term))
+    expect(codes).toEqual([...codes].sort())
   })
 
   it("leaves the plan alone when the card is already there", () => {

@@ -73,6 +73,8 @@ function meetingErrors(meetings: MeetingEntry[], key: string, add: (key: string,
   })
 }
 
+export const MAX_INSTRUCTOR = 80
+
 export function validateClassDetail(d: Partial<ClassDetailSave> | null | undefined): FieldErrors {
   const errors: FieldErrors = {}
   const add = (key: string, msg: string) => (errors[key] ??= []).push(msg)
@@ -81,6 +83,9 @@ export function validateClassDetail(d: Partial<ClassDetailSave> | null | undefin
   if (d?.classNumber !== null && (typeof d?.classNumber !== "string" || !CLASS_NUMBER.test(d.classNumber))) add("classNumber", "Choose a section from the schedule.")
   if (!Array.isArray(d?.meetings)) add("meetings", "Send the meetings as a list.")
   else meetingErrors(d.meetings, "meetings", add)
+  const teacher = d?.instructor
+  if (teacher != null && (typeof teacher !== "string" || !teacher.trim() || teacher.trim().length > MAX_INSTRUCTOR)) add("instructor", `Keep the teacher's name to ${MAX_INSTRUCTOR} characters.`)
+  else if (teacher && d?.classNumber) add("instructor", "The section you picked already names the teacher.")
   return errors
 }
 
