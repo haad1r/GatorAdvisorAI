@@ -6,7 +6,7 @@ import { dbError } from "@/lib/server/route"
 import { openTerms } from "@/lib/server/schedules"
 import { toCourseId } from "@/lib/engines/schemas/common"
 import { codeOfTerm, termForDate } from "@/lib/terms"
-import type { ClassDetail, ClassDetailSave, Delivery, MeetingEntry, SavedSection } from "@/lib/api/types"
+import type { ClassDetail, ClassDetailSave, Delivery, MeetingEntry, SavedSection, TeacherSuggestions } from "@/lib/api/types"
 
 /* What a student entered about a class they're planning, kept by term and course. */
 
@@ -96,6 +96,24 @@ export async function saveDetail(userId: string, save: ClassDetailSave): Promise
     .upsert({ user_id: userId, ...row }, { onConflict: "user_id,term,course_code" })
   if (written.error) return dbError(written.error, "We couldn't save that class.")
   return (await toDetails([row]))[0]
+}
+
+const MAX_OTHER_TEACHERS = 12
+
+/** Who UF listed for a course: in this term, then other terms newest first, each with their rating. */
+export async function teacherSuggestions(term: string, courseCode: string): Promise<TeacherSuggestions> {
+  const sections = () => db().schema("catalog").from("sections").select("instructors").eq("course_id", toCourseId(courseCode))
+  const [here, elsewhere] = await Promise.all([sections().eq("term", term), sections().neq("term", term).order("term", { ascending: false }).limit(500)])
+  if (here.error) throw here.error
+  if (elsewhere.error) throw elsewhere.error
+  const names = (rows: unknown) => [...new Set((rows as { instructors: string[] }[]).flatMap((r) => r.instructors))]
+  const inTerm = names(here.data).sort()
+  const otherTerms = names(elsewhere.data)
+    .filter((n) => !inTerm.includes(n))
+    .slice(0, MAX_OTHER_TEACHERS)
+  const ratings = await ratingsFor([...inTerm, ...otherTerms])
+  const rated = (name: string) => ({ name, rating: ratings.get(name) ?? null })
+  return { term, courseCode, inTerm: inTerm.map(rated), otherTerms: otherTerms.map(rated) }
 }
 
 export async function clearDetail(userId: string, term: string, courseCode: string): Promise<Response | null> {

@@ -37,7 +37,7 @@ import { advisorQuotesFixture } from "./advisor-fixtures"
 import { recommendationsFixture } from "./recommendation-fixtures"
 import { minorsFixture, mockEstimate, mockMoveOptions, mockPlan, mockWhatIf, planDefaults, planTermOptions } from "./plan-fixtures"
 import { validatePlanRequest } from "@/lib/plan"
-import { getCourse, searchCourses } from "./courses"
+import { getCourse, searchCourses, teacherSuggestions } from "./courses"
 import { mockCheck, mockCreate, mockDelete, mockList, mockMakePrimary, mockSave, mockTermSchedule, seedSchedules } from "./schedules"
 import { classesFromSchedule, clearClass, listClasses, saveClass, type ClassStore } from "./class-details"
 
@@ -164,6 +164,7 @@ export const routes: Record<string, Handler> = {
   },
   "GET /api/class-details": (_body, query) => ok({ details: listClasses(store.classes, query.get("term")) }),
   "PUT /api/class-details": (body) => saveClass(store.classes, body as ClassDetailSave),
+  "GET /api/class-details/teachers": (_body, query) => teacherSuggestions(query.get("term") ?? "", query.get("courseCode") ?? ""),
   "PUT /api/coursework/grade": (body) => {
     const save = body as CurrentGradeSave
     const error = currentGradeError(save)

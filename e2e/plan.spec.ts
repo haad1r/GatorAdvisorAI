@@ -378,12 +378,32 @@ test("a finished class shows its grade, and opens to add the teacher and times",
   const dialog = page.getByRole("dialog", { name: /MAC 2311/ })
   await expect(dialog.getByText("B+", { exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "Edit" }).click()
-  // Fall 2025's sections aren't in the schedule data, so the teacher is typed; the grade comes from Import.
-  await dialog.getByRole("textbox", { name: "Teacher" }).fill("Kevin Knudson")
+  // Fall 2025 is over, so the teacher is typed (any name works).
+  await dialog.getByRole("combobox", { name: "Teacher" }).fill("Kevin Knudson")
   await expect(dialog.getByRole("link", { name: "Change it on Import" })).toBeVisible()
   await dialog.getByRole("button", { name: "Save" }).click()
   await expect(dialog).toBeHidden()
   await expect(row.getByText("Knudson", { exact: true })).toBeVisible()
+})
+
+test("a past class's teacher can be picked from UF's list, which brings their rating", async ({ page }) => {
+  await open(page, "Fall 2025")
+  await term(page, "Fall 2025").getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()
+  const dialog = page.getByRole("dialog", { name: /MAC 2311/ })
+  await dialog.getByRole("button", { name: "Edit" }).click()
+  const teacher = dialog.getByRole("combobox", { name: "Teacher" })
+  await teacher.click()
+  const list = page.getByRole("listbox")
+  await expect(list.getByRole("group", { name: "Taught it in other terms" })).toBeVisible()
+  await teacher.fill("shab")
+  await expect(list.getByRole("option")).toHaveCount(1)
+  await list.getByRole("option", { name: "Missy Shabazz rated 3.5" }).click()
+  await expect(teacher).toHaveValue("Missy Shabazz")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden()
+
+  await term(page, "Fall 2025").getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()
+  await expect(dialog.getByText("261 ratings on RateMyProfessors")).toBeVisible()
 })
 
 test("a grade picked for this term's class shows beside In progress, and can be taken back", async ({ page }) => {
@@ -410,7 +430,9 @@ for (const scheme of ["light", "dark"] as const)
     await open(page, "Fall 2025")
     await term(page, "Fall 2025").getByRole("button", { name: "MAC 2311 teacher, times and grade" }).click()
     await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click()
-    await expect(page.getByRole("textbox", { name: "Teacher" })).toBeVisible()
+    // With the teacher suggestions open, so they're checked too.
+    await page.getByRole("combobox", { name: "Teacher" }).click()
+    await expect(page.getByRole("listbox").getByRole("option").first()).toBeVisible()
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([])
   })

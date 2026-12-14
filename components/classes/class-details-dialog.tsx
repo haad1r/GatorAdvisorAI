@@ -2,18 +2,29 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { PencilIcon } from "lucide-react"
+import { PencilIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Autocomplete } from "@/components/ui/autocomplete"
 import { Select } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
-import { InstructorRating } from "@/components/ratings/instructor-rating"
+import { InstructorRating, SHOW_RMP } from "@/components/ratings/instructor-rating"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { ApiError, ApiResult, ClassDetail, ClassDetailSave, CourseDetail, Delivery, MeetingEntry, ScheduleTerm } from "@/lib/api/types"
+import type {
+  ApiError,
+  ApiResult,
+  ClassDetail,
+  ClassDetailSave,
+  CourseDetail,
+  Delivery,
+  Instructor,
+  MeetingEntry,
+  ScheduleTerm,
+  TeacherSuggestions,
+} from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { GRADES } from "@/lib/coursework"
@@ -189,18 +200,12 @@ function ClassForm({
       {!save && !published && (
         <section className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">
-            <label htmlFor="class-instructor">Teacher</label>
+            <label id="class-instructor-label" htmlFor="class-instructor">
+              Teacher
+            </label>
           </h3>
           <div className="flex flex-col gap-1.5 sm:max-w-sm">
-            <Input
-              id="class-instructor"
-              value={teacher}
-              maxLength={MAX_INSTRUCTOR}
-              autoComplete="off"
-              aria-invalid={fieldError(form, "class.instructor") ? true : undefined}
-              aria-describedby={fieldError(form, "class.instructor") ? "class-instructor-error" : undefined}
-              onChange={(e) => setTeacher(e.target.value)}
-            />
+            <TeacherField term={term} courseCode={courseCode} value={teacher} onChange={setTeacher} invalid={!!fieldError(form, "class.instructor")} />
             {fieldError(form, "class.instructor") && (
               <p id="class-instructor-error" className="text-xs font-medium text-destructive">
                 {fieldError(form, "class.instructor")}
@@ -274,6 +279,44 @@ function ClassForm({
         </Button>
       </div>
     </form>
+  )
+}
+
+/** A typed teacher, with the names UF listed for this course to pick from, so the rating can be found. */
+function TeacherField({ term, courseCode, value, onChange, invalid }: { term: ScheduleTerm; courseCode: string; value: string; onChange: (v: string) => void; invalid: boolean }) {
+  const api = useApi()
+  const { state } = useLoad<TeacherSuggestions>(React.useCallback(() => api.getTeacherSuggestions(term.code, courseCode), [api, term.code, courseCode]))
+  const groups = React.useMemo(() => {
+    if (state.kind !== "ok") return []
+    const item = (i: Instructor) => ({ value: i.name, detail: <Quality instructor={i} /> })
+    return [
+      { label: `Taught it in ${term.name}`, items: state.data.inTerm.map(item) },
+      { label: "Taught it in other terms", items: state.data.otherTerms.map(item) },
+    ]
+  }, [state, term.name])
+  return (
+    <Autocomplete
+      id="class-instructor"
+      aria-labelledby="class-instructor-label"
+      value={value}
+      onValueChange={onChange}
+      groups={groups}
+      maxLength={MAX_INSTRUCTOR}
+      aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? "class-instructor-error" : undefined}
+    />
+  )
+}
+
+function Quality({ instructor }: { instructor: Instructor }) {
+  const quality = instructor.rating?.quality
+  if (!SHOW_RMP || quality == null) return null
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+      <StarIcon aria-hidden="true" className="size-3.5" />
+      <span className="sr-only">rated </span>
+      {quality.toFixed(1)}
+    </span>
   )
 }
 

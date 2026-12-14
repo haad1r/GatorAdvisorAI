@@ -807,6 +807,9 @@ export type ClassDetailSave = { term: string; courseCode: string; classNumber: s
 /** PUT /api/coursework/grade: the grade for a class this term, which counts once picked. null takes it back. */
 export type CurrentGradeSave = { term: string; courseCode: string; grade: string | null }
 
+/** GET /api/class-details/teachers: who UF listed for a course, suggested while typing a teacher. */
+export type TeacherSuggestions = { term: string; courseCode: string; inTerm: Instructor[]; otherTerms: Instructor[] }
+
 export type ClassDetailList = { details: ClassDetail[] }
 
 export type SavedSchedule = {
