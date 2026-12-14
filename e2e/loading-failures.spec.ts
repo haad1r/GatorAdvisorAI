@@ -53,7 +53,7 @@ test("no request reaches /api while mocks are on", async ({ page }) => {
 test("the schedule opens on the current semester", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2027-02-10T12:00:00-05:00"))
   await page.goto("/schedule")
-  await expect(page.getByLabel("Semester")).toHaveText("Spring 2027")
+  await expect(page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Spring 2027" })).toHaveAttribute("aria-pressed", "true")
 })
 
 test("the footer shows the app's newest catalog", async ({ page }) => {

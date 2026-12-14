@@ -16,8 +16,8 @@ test("credit numbers agree with the percentage and say what doesn't count", asyn
 test("each term's bar shows its credits on hover or tap, and on keyboard focus", async ({ page, isMobile }) => {
   const terms = page.getByRole("list", { name: /Your terms/ })
   const spring = terms.getByLabel(/^Spring 2028:/)
-  // Touch has no hover: a tap focuses the bar.
-  await (isMobile ? spring.tap() : spring.hover())
+  if (isMobile) await spring.focus()
+  else await spring.hover()
   await expect(terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Not planned yet", { exact: true })).toBeVisible()
   await terms.getByLabel(/^Fall 2025:/).focus()
   await expect(terms.getByLabel(/^Fall 2025: \d+ credits passed\.$/)).toBeFocused()
@@ -33,6 +33,30 @@ test("planned terms show their credits once a plan is saved", async ({ page }) =
   await expect(plan.getByText(/\d+ credits/).first()).toBeVisible()
   await expect(plan.getByRole("link", { name: "Open plan" })).toBeVisible()
   await expect(page.getByRole("list", { name: /Your terms/ }).getByLabel(/^Spring 2027: \d+ credits planned/)).toBeVisible()
+})
+
+test("each bar shows its credits, and tapping one lists that term's classes", async ({ page }) => {
+  await page.goto("/plan?mock=off")
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: /^(Dashboard|Home)$/ }).locator("visible=true").first().click()
+  const terms = page.getByRole("list", { name: /Your terms/ })
+  const spring = terms.getByRole("button", { name: /^Spring 2027: \d+ credits planned/ })
+  const credits = (await spring.getAttribute("aria-label"))!.match(/(\d+) credits/)![1]
+  await expect(spring.getByText(credits, { exact: true })).toBeVisible()
+
+  await spring.click()
+  await expect(spring).toHaveAttribute("aria-pressed", "true")
+  const panel = page.getByRole("region", { name: "Spring 2027" })
+  await expect(panel.getByText(`${credits} credits`, { exact: false })).toBeVisible()
+  await expect(panel.getByRole("link", { name: "COT 3100" })).toBeVisible()
+  await expect(panel.getByText("No class or times yet").first()).toBeVisible()
+  // The details over the chart give way to the panel, so they never sit on the numbers.
+  await expect(terms.getByRole("listitem").filter({ has: spring }).getByText(/credits planned:/)).toBeHidden()
+
+  await page.getByRole("button", { name: "Close Spring 2027" }).click()
+  await expect(panel).toHaveCount(0)
+  await terms.getByRole("button", { name: /^Fall 2025:/ }).click()
+  await expect(page.getByRole("region", { name: "Fall 2025" }).getByText(/credits · \d+ class/)).toBeVisible()
 })
 
 test("top recommendations show three with eligibility in words, and no plan says where to start", async ({ page }) => {
@@ -51,7 +75,7 @@ test("the term bars are solid, and a key and ticks name them without colour", as
   const terms = page.getByRole("list", { name: /Your terms/ })
   await expect(terms.getByText("Now", { exact: true })).toBeVisible()
   const colours = await page.evaluate(() => {
-    const bar = (term: string) => getComputedStyle(document.querySelector(`[aria-label^="${term}:"] > div`)!)
+    const bar = (term: string) => getComputedStyle(document.querySelector(`[aria-label^="${term}:"] > div > div`)!)
     return { done: bar("Fall 2025").backgroundColor, now: bar("Fall 2026").backgroundColor, dashed: document.querySelectorAll('[aria-label^="Your terms"] .border-dashed').length }
   })
   expect(colours).toEqual({ done: "rgb(250, 70, 22)", now: "rgb(0, 33, 165)", dashed: 0 })

@@ -14,7 +14,7 @@ const saved = vi.hoisted(() => ({
   programId: "uglas-psy_bs01",
   attempts: [] as Record<string, unknown>[],
   survey: null as Record<string, unknown> | null,
-  events: [] as { course_code: string; event: string }[],
+  events: [] as { course_code: string; event: string; created_at?: string }[],
 }))
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: clerk.userId, sessionClaims: { email: "a@ufl.edu", email_verified: true } }) }))
 // The real loader and its switch have their own tests; null is the switch off or no artifact.
@@ -38,6 +38,7 @@ vi.mock("@/lib/server/record", () => ({
 
 const { GET } = await import("./route")
 const { POST: postEvents } = await import("./events/route")
+const { GET: getLiked } = await import("./liked/route")
 afterEach(() => vi.unstubAllEnvs())
 
 const attempt = (id: string, course_code: string, term: string, extra: object = {}) => ({
@@ -108,6 +109,32 @@ describe("GET /api/recommendations", { timeout: 30000 }, () => {
     const codes = (await list()).results.map((r) => r.courseCode)
     expect(codes).not.toContain(first.courseCode)
     expect(codes).not.toContain(second.courseCode)
+  })
+
+  it("leaves out courses already in the main plan", async () => {
+    const [first, second] = (await list()).results
+    const respond = database.respond
+    database.respond = (q) =>
+      q.table === "plans" ? { data: { id: "plan_1" } } : q.table === "plan_courses" ? { data: [{ course_code: first.courseCode }] } : respond(q)
+    const codes = (await list()).results.map((r) => r.courseCode)
+    expect(codes).not.toContain(first.courseCode)
+    expect(codes).toContain(second.courseCode)
+    const read = database.queries.find((q) => q.table === "plans")!
+    expect(has(read, "eq", "user_id", "user_a")).toBe(true)
+    expect(has(read, "eq", "is_primary", true)).toBe(true)
+  })
+
+  it("lists liked courses whose latest feedback is still a like", async () => {
+    saved.events = [
+      { course_code: "COP3530", event: "liked", created_at: "2026-11-02T00:00:00Z" },
+      { course_code: "STA3032", event: "disliked", created_at: "2026-11-03T00:00:00Z" },
+      { course_code: "STA3032", event: "liked", created_at: "2026-11-01T00:00:00Z" },
+    ]
+    const body = (await (await getLiked()).json()) as { courses: { courseCode: string; title: string | null }[] }
+    expect(body.courses.map((c) => c.courseCode)).toEqual(["COP3530"])
+    expect(body.courses[0].title).toBeTruthy()
+    clerk.userId = null
+    expect((await getLiked()).status).toBe(401)
   })
 
   it("applies saved answers, and a changed answer changes the ranking", async () => {

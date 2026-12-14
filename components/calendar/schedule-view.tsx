@@ -5,12 +5,11 @@ import Link from "next/link"
 import { CalendarDaysIcon, ListIcon, PencilIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { Select } from "@/components/ui/select"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { toErrorPanel } from "@/lib/api/errors"
+import { TermSwitcher } from "./term-switcher"
 import type { ApiError, ScheduleMeeting, ScheduleTerm, TermSchedule } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { WEEK, todayInGainesville, unscheduled } from "@/lib/schedule"
@@ -75,18 +74,7 @@ export function ScheduleView() {
     <div data-wide className="flex flex-col gap-8">
       <div className={cn("flex flex-col gap-4", view === "grid" && timed.length > 0 && "lg:h-[calc(100dvh-17.2rem)] lg:min-h-[32rem]")}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {switcher && (
-            <div className="flex items-center gap-2">
-              <Label htmlFor="schedule-term">Semester</Label>
-              <Select
-                id="schedule-term"
-                className="w-36 sm:w-44"
-                value={term ?? switcher.first}
-                onValueChange={goTo}
-                options={switcher.terms.map((t) => ({ value: t.code, label: t.name }))}
-              />
-            </div>
-          )}
+          {switcher && <TermSwitcher terms={switcher.terms} value={term ?? switcher.first} onChange={goTo} className="max-w-full" />}
           <p aria-live="polite" className="sr-only">
             {data ? `Showing ${data.term}` : ""}
           </p>

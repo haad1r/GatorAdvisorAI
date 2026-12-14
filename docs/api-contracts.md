@@ -1211,7 +1211,7 @@ Response (abridged; `currentPlan` and `scenarioPlan` are plan views as above):
 Local issue-51 addition: each result now also projects `components` (the scorer's weighted contributions before normalization) and `diversityPenalty` (its exact diversity deduction). These do not replace `score` or `adjustedScore`, and component values need not sum to the normalized score. See `docs/recommendations/advisor-output-contract.md`; no ranking weights or feedback storage contracts change.
 
 Up to 20 ranked courses for the next fall or spring. The academic engine filters (ineligible, held,
-registered, unscheduled, and anything it can't confirm are left out), then dismissed courses are
+registered, unscheduled, and anything it can't confirm are left out; so are courses in the main plan), then dismissed courses are
 removed and the scorer (`scoring_v11`, or `scoring_v12` below) ranks the rest, listing individually arranged courses (independent study, research, internships, co-ops; `versions.arranged`) after regular ones. Writes nothing: the page logs what it shows through
 `POST /api/recommendations/events`, using `requestId` for the "shown" events.
 
@@ -1352,6 +1352,25 @@ Response:
 }
 ```
 
+### GET /api/recommendations/liked
+
+Courses whose latest feedback is liked (a later disliked or not_interested takes it back), with catalog title and credits.
+Errors: 401, 500.
+
+Response:
+
+```json
+{
+  "courses": [
+    {
+      "courseCode": "COP3530",
+      "title": "Data Structures and Algorithm",
+      "credits": { "min": 3, "max": 3 }
+    }
+  ]
+}
+```
+
 ### GET /api/conversations
 
 Newest first, up to 100.
@@ -1392,6 +1411,32 @@ Response:
   "createdAt": "2026-11-29T13:07:37.141Z",
   "updatedAt": "2026-11-29T13:07:37.141Z"
 }
+```
+
+### PATCH /api/conversations/:id
+
+Renames the student's own conversation (1 to 120 characters).
+Errors: 401, 500, 400, 404.
+
+Request:
+
+```json
+{
+  "title": "Minor in statistics"
+}
+```
+
+Response: the conversation, as in `GET /api/conversations`.
+
+### DELETE /api/conversations/:id
+
+Deletes the student's own conversation and its messages. The daily AI limit is counted separately, so it isn't reset.
+Errors: 401, 500, 404.
+
+Response:
+
+```json
+null
 ```
 
 ### GET /api/conversations/:id/messages
