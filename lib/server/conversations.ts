@@ -83,3 +83,23 @@ export async function appendMessage(userId: string, conversationId: string, mess
   await db().from("chat_conversations").update({ updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", conversationId)
   return { message: toMessage(data as MessageRow) }
 }
+
+/** null when the conversation isn't this student's. */
+export async function renameConversation(userId: string, conversationId: string, title: string) {
+  const { data, error } = await db()
+    .from("chat_conversations")
+    .update({ title })
+    .eq("user_id", userId)
+    .eq("id", conversationId)
+    .select("id, title, created_at, updated_at")
+    .maybeSingle()
+  if (error) return { error }
+  return data ? { conversation: toConversation(data as ConversationRow) } : null
+}
+
+/** Its messages go with it (on delete cascade). null when it isn't this student's. */
+export async function deleteConversation(userId: string, conversationId: string) {
+  const { data, error } = await db().from("chat_conversations").delete().eq("user_id", userId).eq("id", conversationId).select("id")
+  if (error) return { error }
+  return (data ?? []).length ? { deleted: true } : null
+}

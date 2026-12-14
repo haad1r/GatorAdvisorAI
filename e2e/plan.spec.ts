@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 
 test.beforeEach(async ({ page }) => {
+  // These tests change settings, which show while editing.
+  await page.addInitScript(() => localStorage.setItem("plan-editing", "true"))
   await page.goto("/plan?mock=off")
   await expect(saved(page)).toBeVisible()
 })
@@ -128,7 +130,7 @@ test("a course you're registered for can be removed from the plan, which says to
 test("a link to a plan that's been deleted opens the main plan instead of an error", async ({ page }) => {
   await page.goto("/plan?plan=00000000-0000-4000-8000-000000000999")
   await expect(saved(page)).toBeVisible()
-  await expect(page.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Plans and options, open plan: My plan/ })).toBeVisible()
   await expect(page.getByText("Not found")).toHaveCount(0)
 })
 
@@ -206,29 +208,35 @@ test("a course can be chosen for credits described in words, and takes their pla
   expect(left.reduce((n, t) => n + Number(t.split(" ")[0]), 0)).toBeLessThan(before + 9)
 })
 
-test("a minor becomes its own plan tab; tabs can be switched, renamed and deleted", async ({ page }) => {
+test("a minor becomes its own plan; plans can be switched, renamed and deleted from the plan menu", async ({ page }) => {
   await showBreakdown(page)
   await page.getByLabel("Minor", { exact: true }).selectOption({ label: "Mathematics" })
   await page.getByRole("button", { name: "Check" }).click()
   await page.getByRole("button", { name: "Make a plan with Mathematics" }).click()
-  const tabs = page.getByRole("tablist", { name: "Your plans" })
-  await expect(tabs.getByRole("tab", { name: "Computer Science + Mathematics", selected: true })).toBeVisible()
+  const menu = page.getByRole("button", { name: /^Plans and options/ })
+  await expect(menu).toHaveAccessibleName("Plans and options, open plan: Computer Science + Mathematics")
   await expect(page.getByText(/This plan adds\s+Mathematics \(minor\)\s+to your major\./)).toBeVisible()
 
-  await tabs.getByRole("tab", { name: /My plan/ }).click()
-  await expect(tabs.getByRole("tab", { name: /My plan/, selected: true })).toBeVisible()
+  await menu.click()
+  await page.getByRole("group", { name: "Your plans" }).getByRole("menuitem", { name: /My plan/ }).click()
+  await expect(menu).toHaveAccessibleName(/open plan: My plan/)
   await expect(page.getByText(/This plan adds/)).toHaveCount(0)
 
-  await tabs.getByRole("tab", { name: "Computer Science + Mathematics" }).click()
-  await page.getByRole("button", { name: "Change the plan Computer Science + Mathematics" }).click()
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Computer Science + Mathematics" }).click()
+  await expect(menu).toHaveAccessibleName(/open plan: Computer Science \+ Mathematics/)
+  await menu.click()
   await page.getByRole("menuitem", { name: "Rename…" }).click()
   await page.getByLabel("Name", { exact: true }).fill("Math minor")
   await page.getByRole("button", { name: "Save name" }).click()
-  await expect(tabs.getByRole("tab", { name: "Math minor", selected: true })).toBeVisible()
+  await expect(menu).toHaveAccessibleName("Plans and options, open plan: Math minor")
 
-  await page.getByRole("button", { name: "Change the plan Math minor" }).click()
+  await menu.click()
   await page.getByRole("menuitem", { name: "Delete this plan" }).click()
-  await expect(tabs.getByRole("tab")).toHaveCount(1)
+  await expect(menu).toHaveAccessibleName(/open plan: My plan/)
+  await menu.click()
+  await expect(page.getByRole("group", { name: "Your plans" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
 })
 
 test("a graduation term that's too soon says so and offers a fix", async ({ page }) => {

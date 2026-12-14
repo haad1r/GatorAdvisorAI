@@ -1,12 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { ExternalLinkIcon, PlusIcon, SendHorizontalIcon } from "lucide-react"
+import { EllipsisIcon, ExternalLinkIcon, MessagesSquareIcon, PencilIcon, PlusIcon, SendHorizontalIcon, Trash2Icon } from "lucide-react"
 import { cn } from "cn"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
@@ -17,6 +19,7 @@ import { useLoad } from "@/lib/api/use-load"
 import { formatDate } from "@/lib/format"
 
 const MAX_QUESTION = 1000
+const MAX_TITLE = 120
 
 const EXAMPLES = ["What requirements do I have left?", "Am I on track with Critical Tracking?", "Can I take COP3530 next term?", "What is in my plan next semester?"]
 
@@ -82,7 +85,11 @@ function Chat({ initial }: { initial: Conversation[] }) {
   const [pending, setPending] = React.useState<string | null>(null)
   const [error, setError] = React.useState<ApiError | null>(null)
   const [recordVersion, setRecordVersion] = React.useState<number | null>(null)
-  const end = React.useRef<HTMLDivElement>(null)
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const question = React.useRef<HTMLTextAreaElement>(null)
+  const [editing, setEditing] = React.useState<Conversation | null>(null)
+  const [deleting, setDeleting] = React.useState<Conversation | null>(null)
+  const [announce, setAnnounce] = React.useState("")
   /* A conversation created by sending is already up to date: don't load over it. */
   const fresh = React.useRef<string | null>(null)
 
@@ -105,7 +112,9 @@ function Chat({ initial }: { initial: Conversation[] }) {
   }, [api, current, attempt])
 
   React.useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" })
+    // Scrolls the chat box, not the page, so the header stays in view.
+    const box = scroller.current
+    if (box) box.scrollTop = box.scrollHeight
   }, [history, pending])
 
   const loading = current !== null && history?.id !== current
@@ -149,114 +158,263 @@ function Chat({ initial }: { initial: Conversation[] }) {
     setPending(null)
   }
 
+  async function rename(c: Conversation, title: string) {
+    setEditing(null)
+    const r = await api.renameConversation(c.id, title)
+    if (!r.ok) return setError(r.error)
+    setConversations((list) => list.map((x) => (x.id === c.id ? { ...x, title: r.data.title } : x)))
+    setAnnounce(`Renamed to ${r.data.title}.`)
+  }
+
+  async function remove(c: Conversation) {
+    setDeleting(null)
+    const r = await api.deleteConversation(c.id)
+    if (!r.ok) return setError(r.error)
+    setConversations((list) => list.filter((x) => x.id !== c.id))
+    if (current === c.id) open(null)
+    setAnnounce(`Deleted ${c.title || "Untitled"}.`)
+    requestAnimationFrame(() => question.current?.focus())
+  }
+
+  const active = conversations.find((c) => c.id === current) ?? null
+  const actions = (c: Conversation) => ({ onRename: () => setEditing(c), onDelete: () => setDeleting(c) })
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Answers come from your degree audit, Critical Tracking, eligibility and plan. This is not an official UF service, so confirm decisions with an academic
-        advisor. Don&apos;t type your name, UFID or other personal details.
+        Answers come from your audit, Critical Tracking and plan. Not an official UF service: confirm decisions with your advisor, and leave out your name and UFID.
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {announce}
       </p>
 
-      {conversations.length > 0 && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex min-w-0 flex-1 basis-52 flex-col gap-2">
-            <Label htmlFor="advisor-conversation">Conversation</Label>
-            <NativeSelect id="advisor-conversation" value={current ?? ""} disabled={!!pending} onChange={(e) => open(e.target.value || null)}>
-              <option value="">New conversation</option>
-              {conversations.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title || "Untitled"}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-          <Button variant="outline" size="lg" disabled={!!pending || !current} onClick={() => open(null)}>
+      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <nav aria-label="Conversations" className="hidden min-h-0 flex-col gap-1 lg:flex">
+          <Button variant="outline" className="mb-2 h-10 justify-start" disabled={!!pending || !current} onClick={() => open(null)}>
             <PlusIcon aria-hidden="true" />
             New conversation
           </Button>
-        </div>
-      )}
-
-      {history?.error && history.id === current ? (
-        <LoadFailed
-          error={history.error}
-          onRetry={() => {
-            setHistory(null)
-            setAttempt((n) => n + 1)
-          }}
-        />
-      ) : loading ? (
-        <LoadingBlock />
-      ) : (
-        <section aria-labelledby="advisor-messages" className="flex flex-col gap-3">
-          <h2 id="advisor-messages" className="sr-only">
-            Messages
-          </h2>
-          {messages.length === 0 && !pending && (
-            <div className="flex flex-col gap-3 rounded-xl bg-muted px-5 py-4">
-              <p className="font-medium">Ask about your plan</p>
-              <ul className="flex flex-wrap gap-2">
-                {EXAMPLES.map((q) => (
-                  <li key={q}>
-                    <Button variant="outline" className="h-auto min-h-9 py-1.5 text-left whitespace-normal" onClick={() => send(q)}>
-                      {q}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div role="log" aria-label="Conversation" className="flex flex-col gap-3">
-            {messages
-              .filter((m) => m.role !== "tool")
-              .map((m) => (
-                <Message key={m.id} message={m} recordVersion={recordVersion} />
+          {conversations.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">Your conversations show here.</p>
+          ) : (
+            <ul className="flex max-h-[calc(100dvh-20rem)] flex-col gap-0.5 overflow-y-auto">
+              {conversations.map((c) => (
+                <li key={c.id} className="group relative">
+                  <button
+                    type="button"
+                    aria-current={c.id === current ? "true" : undefined}
+                    disabled={!!pending}
+                    onClick={() => c.id !== current && open(c.id)}
+                    className={cn(
+                      "flex min-h-10 w-full items-center rounded-lg py-2 pr-11 pl-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-60",
+                      c.id === current ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    )}
+                  >
+                    <span className="line-clamp-1">{c.title || "Untitled"}</span>
+                  </button>
+                  <ConversationMenu
+                    conversation={c}
+                    {...actions(c)}
+                    className={cn("absolute top-0 right-0", c.id !== current && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100")}
+                  />
+                </li>
               ))}
-            {pending && <Message message={{ id: "pending", role: "user", content: pending, sources: null, createdAt: "" }} recordVersion={null} />}
+            </ul>
+          )}
+        </nav>
+
+        <section
+          aria-labelledby="advisor-title"
+          className="flex h-[calc(100dvh-14rem)] min-h-[26rem] flex-col overflow-hidden rounded-2xl bg-background shadow-[0_1px_2px_rgba(14,21,37,0.05)] ring-1 ring-border lg:h-[calc(100dvh-17rem)]"
+        >
+          <header className="flex items-center gap-2 border-b border-border py-2 pr-2 pl-4">
+            <h2 id="advisor-title" className="line-clamp-1 min-w-0 flex-1 text-base font-semibold">
+              {active ? active.title || "Untitled" : "New conversation"}
+            </h2>
+            <div className="lg:hidden">
+              <Menu>
+                <MenuTrigger render={<Button variant="ghost" className="h-10 text-muted-foreground" disabled={!!pending} />}>
+                  <MessagesSquareIcon aria-hidden="true" />
+                  Conversations
+                </MenuTrigger>
+                <MenuContent className="max-h-80 w-72 overflow-y-auto">
+                  <MenuItem disabled={!current} onClick={() => open(null)}>
+                    <PlusIcon aria-hidden="true" />
+                    New conversation
+                  </MenuItem>
+                  {conversations.map((c) => (
+                    <MenuItem key={c.id} onClick={() => c.id !== current && open(c.id)} className={cn(c.id === current && "font-semibold")}>
+                      <span className="line-clamp-1">{c.title || "Untitled"}</span>
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
+            </div>
+            {active && <ConversationMenu conversation={active} {...actions(active)} />}
+          </header>
+
+          <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+            {history?.error && history.id === current ? (
+              <LoadFailed
+                error={history.error}
+                onRetry={() => {
+                  setHistory(null)
+                  setAttempt((n) => n + 1)
+                }}
+              />
+            ) : loading ? (
+              <LoadingBlock />
+            ) : (
+              <>
+                {messages.length === 0 && !pending && (
+                  <div className="m-auto flex max-w-md flex-col items-center gap-4 py-6 text-center">
+                    <p className="text-lg font-semibold text-brand-blue">Ask about your plan</p>
+                    <ul className="flex flex-wrap justify-center gap-2">
+                      {EXAMPLES.map((q) => (
+                        <li key={q}>
+                          <Button variant="outline" className="h-auto min-h-9 rounded-full py-1.5 text-left whitespace-normal" onClick={() => send(q)}>
+                            {q}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div role="log" aria-label="Conversation" className="flex flex-col gap-3">
+                  {messages
+                    .filter((m) => m.role !== "tool")
+                    .map((m) => (
+                      <Message key={m.id} message={m} recordVersion={recordVersion} />
+                    ))}
+                  {pending && <Message message={{ id: "pending", role: "user", content: pending, sources: null, createdAt: "" }} recordVersion={null} />}
+                </div>
+                <p role="status" className="pt-2 text-sm text-muted-foreground empty:hidden">
+                  {pending ? "Checking your records. This can take a few seconds." : ""}
+                </p>
+              </>
+            )}
           </div>
-          <p role="status" className="text-sm text-muted-foreground">
-            {pending ? "Checking your records. This can take a few seconds." : ""}
-          </p>
-        </section>
-      )}
 
-      {error && <ErrorPanel {...toErrorPanel(error)} />}
-
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          send(draft)
-        }}
-      >
-        <Label htmlFor="advisor-question">Your question</Label>
-        <div className="flex items-end gap-2">
-          <textarea
-            id="advisor-question"
-            rows={2}
-            maxLength={MAX_QUESTION}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                send(draft)
-              }
+          <form
+            className="flex flex-col gap-1.5 border-t border-border bg-canvas/60 px-3 pt-3 pb-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              send(draft)
             }}
-            aria-describedby="advisor-hint"
-            aria-invalid={error?.fieldErrors?.content ? true : undefined}
-            className="min-h-16 w-full min-w-0 flex-1 resize-y rounded-lg border border-input bg-card px-2.5 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
-          />
-          <Button type="submit" size="lg" disabled={!!pending || loading || !draft.trim()}>
-            <SendHorizontalIcon aria-hidden="true" />
-            Send
-          </Button>
-        </div>
-        <p id="advisor-hint" className="text-xs text-muted-foreground">
-          {error?.fieldErrors?.content?.[0] ?? "Enter sends. Shift and Enter adds a line."}
-        </p>
-        <div ref={end} className="scroll-mb-24" />
-      </form>
+          >
+            {error && <ErrorPanel {...toErrorPanel(error)} />}
+            <Label htmlFor="advisor-question" className="sr-only">
+              Your question
+            </Label>
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={question}
+                id="advisor-question"
+                rows={2}
+                maxLength={MAX_QUESTION}
+                placeholder="Ask about your degree…"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    send(draft)
+                  }
+                }}
+                aria-describedby="advisor-hint"
+                aria-invalid={error?.fieldErrors?.content ? true : undefined}
+                className="max-h-40 min-h-12 w-full min-w-0 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
+              />
+              <Button type="submit" size="icon-lg" className="size-12 shrink-0 rounded-xl" aria-label="Send" disabled={!!pending || loading || !draft.trim()}>
+                <SendHorizontalIcon aria-hidden="true" />
+              </Button>
+            </div>
+            <p id="advisor-hint" className="px-1 text-xs text-muted-foreground">
+              {error?.fieldErrors?.content?.[0] ?? "Enter sends. Shift and Enter adds a line."}
+            </p>
+          </form>
+        </section>
+      </div>
+
+      {editing && <RenameDialog conversation={editing} onClose={() => setEditing(null)} onSave={(title) => rename(editing, title)} />}
+      {deleting && <DeleteDialog conversation={deleting} onClose={() => setDeleting(null)} onDelete={() => remove(deleting)} />}
     </div>
+  )
+}
+
+function ConversationMenu({ conversation, onRename, onDelete, className }: { conversation: Conversation; onRename: () => void; onDelete: () => void; className?: string }) {
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="icon" className={cn("size-10 text-muted-foreground", className)} aria-label={`Change ${conversation.title || "Untitled"}`} />}>
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent>
+        <MenuItem onClick={onRename}>
+          <PencilIcon aria-hidden="true" />
+          Rename…
+        </MenuItem>
+        <MenuItem className="text-destructive" onClick={onDelete}>
+          <Trash2Icon aria-hidden="true" />
+          Delete…
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+function RenameDialog({ conversation, onClose, onSave }: { conversation: Conversation; onClose: () => void; onSave: (title: string) => void }) {
+  const [title, setTitle] = React.useState(conversation.title)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (title.trim()) onSave(title.trim())
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Rename conversation</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="conversation-title">Name</Label>
+            <Input id="conversation-title" value={title} maxLength={MAX_TITLE} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" className="h-10" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" className="h-10" disabled={!title.trim()}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DeleteDialog({ conversation, onClose, onDelete }: { conversation: Conversation; onClose: () => void; onDelete: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete this conversation?</DialogTitle>
+          <DialogDescription>
+            &ldquo;{conversation.title || "Untitled"}&rdquo; and its messages are deleted for good.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" className="h-10" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" className="h-10" onClick={onDelete}>
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -274,9 +432,9 @@ function Message({ message, recordVersion }: { message: ChatMessage; recordVersi
   return (
     <article
       className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-xl border px-4 py-3",
-        mine ? "max-w-[85%] self-end border-brand-blue/40 bg-brand-blue/10" : "self-stretch border-border bg-card",
-        meta?.kind === "unknown" && "border-dashed"
+        "flex min-w-0 flex-col gap-2 rounded-2xl px-4 py-3",
+        mine ? "max-w-[85%] self-end rounded-br-md bg-brand-blue/10" : "self-stretch rounded-bl-md bg-muted/60",
+        meta?.kind === "unknown" && "border border-dashed border-input bg-transparent"
       )}
     >
       <h3 className="text-xs font-medium text-muted-foreground">{mine ? "You" : `Advisor · ${kind}`}</h3>

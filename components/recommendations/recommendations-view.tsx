@@ -2,13 +2,14 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CheckIcon, HelpCircleIcon, PlusIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, HelpCircleIcon, InfoIcon, PlusIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/feedback/empty-state"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
 import { toErrorPanel } from "@/lib/api/errors"
-import type { Recommendation, RecommendationEventName, RecommendationList } from "@/lib/api/types"
+import type { LikedCourse, Recommendation, RecommendationEventName, RecommendationList } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
@@ -68,22 +69,74 @@ function useImpressions(list: RecommendationList) {
 }
 
 function Recommendations({ list, onReload }: { list: RecommendationList; onReload: () => void }) {
+  const api = useApi()
   const onSeen = useImpressions(list)
   const [dismissed, setDismissed] = React.useState<string[]>([])
   const [announce, setAnnounce] = React.useState("")
+  const [about, setAbout] = React.useState(false)
+  const [showLiked, setShowLiked] = React.useState(false)
+  // null until loaded; a failed read just leaves the button without a count.
+  const [liked, setLiked] = React.useState<LikedCourse[] | null>(null)
   const heading = React.useRef<HTMLHeadingElement>(null)
+  const aboutId = React.useId()
   const results = list.results.filter((r) => !dismissed.includes(r.courseCode))
 
+  // Feedback given before the list arrives wins over it.
+  const changed = React.useRef(new Map<string, LikedCourse | null>())
+  React.useEffect(() => {
+    let live = true
+    void api.getLikedCourses().then((r) => {
+      if (!live || !r.ok) return
+      const merged = new Map(r.data.courses.map((c) => [c.courseCode, c]))
+      for (const [code, c] of changed.current) {
+        if (c) merged.set(code, c)
+        else merged.delete(code)
+      }
+      setLiked([...merged.values()].sort((a, b) => a.courseCode.localeCompare(b.courseCode)))
+    })
+    return () => {
+      live = false
+    }
+  }, [api])
+
   function onDismissed(code: string) {
+    changed.current.set(code, null)
     setDismissed((d) => [...d, code])
+    setLiked((l) => l && l.filter((c) => c.courseCode !== code))
     setAnnounce(`${formatCourseCode(code)} removed. It won't be recommended again.`)
     // Its card, and the focused button with it, is about to go.
     heading.current?.focus()
   }
 
+  function onFeedback(item: Recommendation, action: Action) {
+    changed.current.set(item.courseCode, action === "liked" ? { courseCode: item.courseCode, title: item.title, credits: item.credits } : null)
+    setLiked((l) => {
+      const rest = (l ?? []).filter((c) => c.courseCode !== item.courseCode)
+      return action === "liked" ? [...rest, { courseCode: item.courseCode, title: item.title, credits: item.credits }].sort((a, b) => a.courseCode.localeCompare(b.courseCode)) : rest
+    })
+  }
+
   return (
     <div className="flex flex-col gap-6">
-      <Notices list={list} />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="h-10" aria-expanded={about} aria-controls={aboutId} onClick={() => setAbout((a) => !a)}>
+            <InfoIcon aria-hidden="true" />
+            About this list
+            <ChevronDownIcon aria-hidden="true" className={about ? "rotate-180 transition-transform motion-reduce:transition-none" : "transition-transform motion-reduce:transition-none"} />
+          </Button>
+          <Button variant="outline" className="h-10" aria-haspopup="dialog" onClick={() => setShowLiked(true)}>
+            <ThumbsUpIcon aria-hidden="true" />
+            Liked
+            {liked && <span className="rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums">{liked.length}</span>}
+          </Button>
+        </div>
+        <div id={aboutId} hidden={!about}>
+          <Notices list={list} />
+        </div>
+      </div>
+
+      {showLiked && <LikedDialog courses={liked} targetTerm={list.targetTerm} onClose={() => setShowLiked(false)} />}
 
       <p aria-live="polite" className="sr-only">
         {announce}
@@ -109,18 +162,87 @@ function Recommendations({ list, onReload }: { list: RecommendationList; onReloa
           </>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">
-              Without picked interests, or while you&apos;re exploring, similar topics are spread down the list. Ties are listed by course code.
-            </p>
+            <p className="text-sm text-muted-foreground">Courses already in your plan aren&apos;t listed.</p>
             <ol className="grid gap-3 lg:grid-cols-2">
               {results.map((item) => (
-                <Card key={item.courseCode} item={item} list={list} onSeen={onSeen} onDismissed={onDismissed} />
+                <Card
+                  key={item.courseCode}
+                  item={item}
+                  list={list}
+                  liked={liked?.some((c) => c.courseCode === item.courseCode)}
+                  onSeen={onSeen}
+                  onDismissed={onDismissed}
+                  onFeedback={onFeedback}
+                />
               ))}
             </ol>
           </>
         )}
       </section>
     </div>
+  )
+}
+
+function LikedDialog({ courses, targetTerm, onClose }: { courses: LikedCourse[] | null; targetTerm: string; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Liked courses</DialogTitle>
+          <DialogDescription>Courses you liked on this page.</DialogDescription>
+        </DialogHeader>
+        {courses === null ? (
+          <LoadingBlock />
+        ) : courses.length === 0 ? (
+          <EmptyState title="No liked courses yet" description="Like a course on the list to keep it here." />
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {courses.map((c) => (
+              <LikedRow key={c.courseCode} course={c} targetTerm={targetTerm} />
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function LikedRow({ course, targetTerm }: { course: LikedCourse; targetTerm: string }) {
+  const api = useApi()
+  const [planned, setPlanned] = React.useState<{ kind: "adding" } | { kind: "added" } | { kind: "failed"; message: string } | null>(null)
+  const code = formatCourseCode(course.courseCode)
+  async function add() {
+    setPlanned({ kind: "adding" })
+    const result = await api.addToPlan(course.courseCode, targetTerm)
+    setPlanned(result.ok ? { kind: "added" } : { kind: "failed", message: result.error.message })
+  }
+  return (
+    <li className="flex flex-col gap-1 py-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Link href={`/courses/${course.courseCode.toLowerCase()}`} className="font-code text-sm font-semibold text-brand-blue underline underline-offset-4">
+            {code}
+          </Link>
+          <p className="line-clamp-1 text-sm">{course.title ?? "Title not listed"}</p>
+          {course.credits && (
+            <p className="text-xs text-muted-foreground">
+              {course.credits.min === course.credits.max ? course.credits.min : `${course.credits.min} to ${course.credits.max}`} credits
+            </p>
+          )}
+        </div>
+        <Button variant="outline" className="h-10 shrink-0" disabled={planned?.kind === "adding" || planned?.kind === "added"} onClick={add}>
+          {planned?.kind === "added" ? <CheckIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
+          {planned?.kind === "added" ? "In your plan" : planned?.kind === "adding" ? "Adding…" : "Add to plan"}
+          <span className="sr-only">
+            {" "}
+            {code} for {targetTerm}
+          </span>
+        </Button>
+      </div>
+      <p role="status" className="text-sm text-destructive empty:hidden">
+        {planned?.kind === "failed" ? `${code} wasn't added. ${planned.message}` : ""}
+      </p>
+    </li>
   )
 }
 
@@ -139,6 +261,7 @@ function Notices({ list, title = "About this list" }: { list: RecommendationList
     !list.requirementProgress && "No major in the catalog is declared, so requirement progress isn't used. Choose your major in Settings.",
     list.excluded.needsCheck > 0 && `${list.excluded.needsCheck} courses are left out because eligibility or offering couldn't be confirmed.`,
     list.excluded.dismissed > 0 && `Courses you marked not interested are left out (${list.excluded.dismissed}).`,
+    "Without picked interests, or while you're exploring, similar topics are spread down the list. Ties are listed by course code.",
     ...list.caveats,
     "A recommendation doesn't register or plan a course. Confirm your choices with your advisor.",
   ].filter((n): n is string => !!n)
@@ -165,13 +288,17 @@ type Action = Extract<RecommendationEventName, "liked" | "disliked" | "not_inter
 function Card({
   item,
   list,
+  liked,
   onSeen,
   onDismissed,
+  onFeedback,
 }: {
   item: Recommendation
   list: RecommendationList
+  liked?: boolean
   onSeen: (item: Recommendation) => void
   onDismissed: (code: string) => void
+  onFeedback?: (item: Recommendation, action: Action) => void
 }) {
   const api = useApi()
   const ref = React.useRef<HTMLLIElement>(null)
@@ -181,6 +308,8 @@ function Card({
   const [planned, setPlanned] = React.useState<{ kind: "adding" } | { kind: "added" } | { kind: "failed"; message: string } | null>(null)
   const code = formatCourseCode(item.courseCode)
   const titleId = `rec-${item.courseCode}`
+  // Liked courses load after the list; a like from an earlier visit shows as pressed.
+  const pressed = saved ?? (liked ? "liked" : null)
 
   React.useEffect(() => {
     const observer = new IntersectionObserver(
@@ -194,7 +323,7 @@ function Card({
   }, [item, onSeen])
 
   async function send(action: Action) {
-    if (pending || saved === action) return
+    if (pending || pressed === action) return
     // Retrying the same choice reuses its id, so it is never counted twice.
     const requestId = failed?.action === action ? failed.requestId : crypto.randomUUID()
     setPending(action)
@@ -204,6 +333,7 @@ function Card({
     if (!result.ok) return setFailed({ action, requestId, message: toErrorPanel(result.error).description })
     if (action === "not_interested") return onDismissed(item.courseCode)
     setSaved(action)
+    onFeedback?.(item, action)
   }
 
   /* The server checks again: the planner must place the course in that term, or nothing is saved. */
@@ -279,11 +409,11 @@ function Card({
       </details>
 
       <div role="group" aria-label={`Feedback on ${code}`} className="mt-auto flex flex-wrap gap-2">
-        <Button variant={saved === "liked" ? "default" : "outline"} className="h-10" aria-pressed={saved === "liked"} aria-label={`Like ${code}`} disabled={pending !== null} onClick={() => send("liked")}>
+        <Button variant={pressed === "liked" ? "default" : "outline"} className="h-10" aria-pressed={pressed === "liked"} aria-label={`Like ${code}`} disabled={pending !== null} onClick={() => send("liked")}>
           <ThumbsUpIcon aria-hidden="true" />
           Like
         </Button>
-        <Button variant={saved === "disliked" ? "default" : "outline"} className="h-10" aria-pressed={saved === "disliked"} aria-label={`Dislike ${code}`} disabled={pending !== null} onClick={() => send("disliked")}>
+        <Button variant={pressed === "disliked" ? "default" : "outline"} className="h-10" aria-pressed={pressed === "disliked"} aria-label={`Dislike ${code}`} disabled={pending !== null} onClick={() => send("disliked")}>
           <ThumbsDownIcon aria-hidden="true" />
           Dislike
         </Button>
