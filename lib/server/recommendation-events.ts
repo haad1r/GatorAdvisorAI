@@ -114,6 +114,7 @@ export async function likedCourses(userId: string): Promise<{ courseCodes: strin
     .eq("user_id", userId)
     .in("event", ["liked", "disliked", "not_interested"])
     .order("created_at", { ascending: false })
+    // Newest first, so past 1,000 events an old like can drop out, or come back if what undid it does.
     .limit(1000)
   if (error) return { error }
   const latest = new Map<string, { event: string; at: number }>()

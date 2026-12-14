@@ -102,10 +102,19 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const grading = React.useRef<Promise<unknown> | null>(null)
   // Mounted only after the plan loads in the browser, so the address bar can be read here.
   // Settings and the longer summary only show while editing; the choice is kept on this device.
-  const [editing, setEditingState] = React.useState(() => window.localStorage.getItem(EDITING_KEY) === "true")
+  const [editing, setEditingState] = React.useState(() => {
+    // Storage can be blocked or full; the choice is only a convenience.
+    try {
+      return window.localStorage.getItem(EDITING_KEY) === "true"
+    } catch {
+      return false
+    }
+  })
   const setEditing = React.useCallback((on: boolean) => {
     setEditingState(on)
-    window.localStorage.setItem(EDITING_KEY, String(on))
+    try {
+      window.localStorage.setItem(EDITING_KEY, String(on))
+    } catch {}
   }, [])
   const [view, setView] = React.useState<View>(() => (new URLSearchParams(window.location.search).get("view") === "breakdown" ? "breakdown" : "schedule"))
   const [justRemoved, setJustRemoved] = React.useState<{ code: string; unlocks: number; registeredIn: string | null } | null>(null)

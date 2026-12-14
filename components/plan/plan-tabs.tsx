@@ -100,12 +100,10 @@ export function PlanTabs({
                 <PencilIcon aria-hidden="true" />
                 Rename…
               </MenuItem>
-              {plans.length < MAX_PLANS && (
-                <MenuItem onClick={actions.onDuplicate}>
-                  <CopyIcon aria-hidden="true" />
-                  Duplicate this plan
-                </MenuItem>
-              )}
+              <MenuItem onClick={actions.onDuplicate} disabled={plans.length >= MAX_PLANS}>
+                <CopyIcon aria-hidden="true" />
+                Duplicate this plan
+              </MenuItem>
               {!current.primary && (
                 <MenuItem onClick={() => actions.onMakeMain(current.id)}>
                   <StarIcon aria-hidden="true" />
