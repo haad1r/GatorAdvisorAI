@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, ChevronDownIcon } from "lucide-react"
+import { CheckIcon } from "lucide-react"
 import { cn } from "cn"
 import { Switch } from "@/components/ui/switch"
 import { ErrorPanel } from "@/components/feedback/error-panel"
@@ -134,19 +134,6 @@ export function RegistrationCheck({
         )}
       </div>
 
-      {on && result && !stale && (
-        <details className="group border-t border-border">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            <span className="flex-1">What this doesn&apos;t check</span>
-            <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-          </summary>
-          <ul className="list-disc pb-3 pl-5 text-sm text-muted-foreground">
-            {result.caveats.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        </details>
-      )}
     </section>
   )
 }
