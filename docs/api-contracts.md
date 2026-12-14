@@ -564,7 +564,7 @@ Response:
 
 ### GET /api/schedule?term=2268
 
-The primary schedule of one semester, as `TermSchedule`; without `term`, the current one (Jan-Apr spring, May-Jul summer, Aug-Dec fall, Gainesville time).
+The primary schedule of one semester, as `TermSchedule`; without `term`, the current one (by UF's official dates, as for the plan). With no saved schedule for the term, it lists the student's UF classes that term and any class with times entered from the plan (class details), with those times.
 Errors: 401, 400 (not a term code), 500.
 
 - `meetings` are the classes that repeat each week. Classes with no weekly meeting (online, or to be announced) have `time: null`.

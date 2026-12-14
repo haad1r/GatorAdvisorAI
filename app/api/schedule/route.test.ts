@@ -60,6 +60,33 @@ describe("GET /api/schedule", () => {
     })
   })
 
+  it("without a saved schedule, lists the classes with times entered from the plan", async () => {
+    database.respond = (q) =>
+      q.table === "class_details"
+        ? {
+            data: [
+              {
+                term: "2268",
+                course_code: "ECO2013",
+                class_number: null,
+                instructor: null,
+                meetings: [
+                  { kind: "lecture", day: "TUE", start: "09:35", end: "10:25", examDate: null, location: "MAT 18", online: false },
+                  { kind: "discussion", day: null, start: null, end: null, examDate: null, location: null, online: true },
+                ],
+              },
+            ],
+          }
+        : tables(q)
+    const term = await (await get()).json()
+    expect(term.meetings).toEqual([
+      expect.objectContaining({ courseCode: "ECO2013", title: "Principles of Macroeconomics", time: { day: "TUE", start: "09:35", end: "10:25" }, location: "MAT 18" }),
+      expect.objectContaining({ courseCode: "ECO2013", kind: "discussion", time: null, online: true }),
+    ])
+    const details = database.queries.find((q) => q.table === "class_details")!
+    expect(has(details, "eq", "user_id", "user_a") && has(details, "eq", "term", "2268")).toBe(true)
+  })
+
   it("reads the term's primary schedule, only the user's rows", async () => {
     const term = await (await get("2271")).json()
     const sections = database.queries.find((q) => q.table === "schedule_sections")!
