@@ -105,7 +105,6 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-prose">
             <h2 className="text-base font-semibold lg:text-lg">Build and compare schedules</h2>
-            <p className="text-sm text-muted-foreground">Times come from ONE.UF. Seats aren&apos;t checked.</p>
           </div>
           <Link href="/schedule" className={cn(buttonVariants({ variant: "outline" }), "h-10")}>
             <CalendarDaysIcon aria-hidden="true" />
