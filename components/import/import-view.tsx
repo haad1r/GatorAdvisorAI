@@ -229,6 +229,12 @@ type SaveState =
   | { kind: "failed"; error: ApiError }
 
 function CourseEditor({ saved, onReload }: { saved: Coursework; onReload: () => void }) {
+  // The degree audit links here ("#import-facts"); the section isn't there until the courses load.
+  React.useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView()
+  }, [])
+
   const api = useApi()
   const [draft, setDraft] = React.useState(() => sorted(saved))
   const [baseline, setBaseline] = React.useState(() => sorted(saved))
@@ -745,7 +751,7 @@ function Facts({ facts, onChange }: { facts: Coursework["facts"]; onChange: (fac
   const toValue = (v: boolean | null) => (v === null ? "unknown" : v ? "yes" : "no")
   const fromValue = (v: string) => (v === "unknown" ? null : v === "yes")
   return (
-    <section aria-labelledby="import-facts" className="flex flex-col gap-3 rounded-xl bg-muted px-5 py-5 lg:px-6">
+    <section aria-labelledby="import-facts" className="scroll-mt-32 flex flex-col gap-3 rounded-xl bg-muted px-5 py-5 lg:px-6">
       <h3 id="import-facts" className="text-sm font-semibold">
         About your record
       </h3>

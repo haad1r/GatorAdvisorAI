@@ -51,14 +51,14 @@ export function CalendarEvent({
       )}
     >
       {/* Container queries style children, not the container, hence this wrapper.
-          Grid blocks with under 2.95rem of space inside the padding (too little for two lines) put course and time on one line. Classes must be literal for Tailwind. */}
+          Grid blocks with under 2.95rem of space inside the padding (too little for two lines) put course and time on one line, dropping the time only if the column is too narrow for it. Classes must be literal for Tailwind. */}
       <div
         aria-hidden="true"
         className={cn(
           /* 12px fills a one-period grid block exactly, so the time sits at its bottom; larger blocks and the lists use the same spacing. */
           "flex min-w-0 flex-col gap-3",
           fixedHeight &&
-            "[@container(max-height:2.95rem)]:flex-row [@container(max-height:2.95rem)]:items-baseline [@container(max-height:2.95rem)]:gap-7"
+            "[@container(max-height:2.95rem)]:flex-row [@container(max-height:2.95rem)]:items-baseline [@container(max-height:2.95rem)]:gap-2"
         )}
       >
         <p className="flex shrink-0 items-baseline gap-1.5">
@@ -80,7 +80,13 @@ export function CalendarEvent({
           )}
         </p>
         {/* Time at the left, room at the right, in every view; the time never truncates, the room does. */}
-        <p className="flex min-w-0 items-baseline gap-1 text-muted-foreground">
+        <p
+          className={cn(
+            "flex min-w-0 items-baseline gap-1 text-muted-foreground",
+            fixedHeight &&
+              "[@container(max-height:2.95rem)]:flex-1 [@container(max-height:2.95rem)]:text-xs [@container(max-height:2.95rem)_and_(max-width:9.25rem)]:hidden"
+          )}
+        >
           <span className="shrink-0">
             {time
               ? `${isOffGrid(meeting) ? `${dayName(time.day)} ` : ""}${formatTimeRange(time.start, time.end, fixedHeight)}`
@@ -90,7 +96,7 @@ export function CalendarEvent({
           </span>
           {!(meeting.online && !meeting.location) && (
             /* A narrow grid column would cut the room to a letter or two: it stays in the title, the label and the list. */
-            <span className={cn("ml-auto min-w-0 truncate text-[0.8em]", fixedHeight && "hidden @min-[8.5rem]:inline")}>
+            <span className={cn("ml-auto min-w-0 truncate text-[0.8em]", fixedHeight && "hidden @min-[8.5rem]:inline [@container(max-height:2.95rem)_and_(max-width:13rem)]:hidden")}>
               {meeting.location ?? "Room TBA"}
             </span>
           )}

@@ -10,6 +10,7 @@ import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
 import { TermClasses } from "./term-classes"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
 import type { DegreeAudit, PlanResponse, PlanView, Profile } from "@/lib/api/types"
+import { planItems } from "@/lib/audit-plan-items"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { reviewCount } from "@/lib/coursework"
@@ -378,9 +379,11 @@ function NextUpSection() {
   const tracking = useLoad(React.useCallback(() => api.getTracking(), [api]))
   const audit = useLoad(React.useCallback(() => api.getAudit(), [api]))
   const courses = useLoad(React.useCallback(() => api.getCoursework(), [api]))
+  // Extra: adds what the plan leaves short to the audit's count.
+  const plan = useLoad(React.useCallback(() => api.getPlan(), [api]))
 
   // Each part shows on its own, so one failed request doesn't hide the others' results.
-  const loading = [tracking, audit, courses].some((l) => l.state.kind === "loading")
+  const loading = [tracking, audit, courses, plan].some((l) => l.state.kind === "loading")
   const failed = [tracking, audit, courses].some((l) => l.state.kind === "error")
   const deadline = tracking.state.kind === "ok" ? tracking.state.data.nextDeadline : null
   const noDeadline =
@@ -389,7 +392,8 @@ function NextUpSection() {
         ? "Your program has no Critical Tracking."
         : "You're caught up. No tracking deadlines left."
       : null
-  const unknowns = audit.state.kind === "ok" ? audit.state.data.unknowns.length : 0
+  const planned = plan.state.kind === "ok" ? planItems(plan.state.data.plan) : []
+  const toFix = audit.state.kind === "ok" && plan.state.kind !== "loading" ? [...planned, ...audit.state.data.items].filter((i) => i.kind === "fix").length : 0
   const toReview = courses.state.kind === "ok" ? reviewCount(courses.state.data) : 0
   const items: { key: string; urgent?: boolean; text: React.ReactNode; detail?: React.ReactNode; href: string; action: string }[] = []
 
@@ -413,10 +417,10 @@ function NextUpSection() {
       action: "Details",
     })
   }
-  if (unknowns > 0) {
+  if (toFix > 0) {
     items.push({
-      key: "unknowns",
-      text: `${unknowns === 1 ? "1 requirement" : `${unknowns} requirements`} we couldn't check`,
+      key: "audit",
+      text: `${toFix === 1 ? "1 thing" : `${toFix} things`} to fix in your degree audit`,
       href: "/audit",
       action: "See audit",
     })

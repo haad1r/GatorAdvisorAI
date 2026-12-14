@@ -92,7 +92,7 @@ test("a new student sets up, imports, plans, builds a schedule and deletes their
 
   await test.step("the dashboard agrees with the audit", async () => {
     await page.goto("/dashboard")
-    await expect(page.getByText(/\d+ of \d+ requirement credits done/)).toBeVisible()
+    await expect(page.getByText(/^\d+( of \d+)? credits done$/)).toBeVisible()
     await expect(page.getByRole("region", { name: "Continue planning" }).getByRole("link", { name: "Open plan" })).toBeVisible()
     await shot("06-dashboard")
   })

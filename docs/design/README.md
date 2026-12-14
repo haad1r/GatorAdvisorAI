@@ -66,7 +66,7 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 | Page | Route | Main parts |
 | --- | --- | --- |
 | Dashboard | `/dashboard` | Programs, expected graduation, credits done, term bars (hover, focus or tap for each term's classes), Next up, Today, Top recommendations, Continue planning |
-| Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
+| Degree audit | `/audit` | Each program's requirements done and UF GPA, "Needs you" (things to fix and dismissible notes), tabs per program, Gen Ed and Critical Tracking, a "?" walkthrough |
 | Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
 | New plan | `/plan/new` | Programs with what each adds, pace (credits per term, start, graduation, summers), name; a summary with the total and Create plan |
@@ -102,8 +102,11 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Audit, desktop](screens/audit-1280.png) | ![Audit, phone](screens/audit-375.png) |
 
-- The "couldn't check" panel sits above the requirements so Unknown is never buried.
-- Requirement cards are `<details>`: the summary shows the status badge, the body shows progress, counted courses, what's left and sources.
+- Top to bottom: each program's requirements done (with a bar) and UF GPA, "Needs you", then the requirements. Credit totals live on the dashboard, not here.
+- "Needs you" holds everything the student can act on. A fix has a button to where it's fixed and leaves on its own once done; only fixes are counted, and the dashboard counts the same list (`lib/audit-plan-items.ts`). A note can't be fixed here, so it can be dismissed (saved to the account), with Show and Undo to bring it back. With nothing left, one line says they're in good shape. Titles are short; the engine's full sentence opens under them.
+- Tabs: one per program (majors, then minors), Gen Ed, Critical Tracking. "Hide done" replaces a status filter. A finished requirement shows a tick and "Done" instead of its amounts; the rest show "x of y", a small bar and the status badge.
+- Unknown is never green and never only colour: the dashed badge on the row, and its note under "Needs you".
+- The "?" opens a four-step walkthrough with the student's own numbers. It never opens by itself.
 
 ### Plan
 
@@ -160,6 +163,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 - One semester at a time, as the week that repeats: a semester switch, no week-by-week navigation and no dates on the day columns. Calendar grid on desktop, list on phones; today's column is marked only in the current semester.
 - Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
 - Summer says that A, B and C classes show together: the data we keep has no section dates.
+- On a laptop the week fits without scrolling inside itself: hours stretch to fill the screen but never get shorter than 40px. A one-period block that short puts its course and time on one line.
 - In the builder, Your week is drawn at full height, never scrolling inside itself. Classes side by side split the column only while they overlap. The registration check is a switch; while on it rechecks each save. Overlapping classes sit in one red box with a warning icon at its top; any other finding is an icon on the class (red problem, orange couldn't check, grey worth knowing). Icons have no words: each opens a focus card saying what and why. The panel shows one tile per kind of finding with the classes as chips, and the credits; nothing else.
 - A class's colour is picked while editing it (the builder's class panel, or Edit in the class dialog): a dot in the current colour, ringed in a lighter shade of it, and a chevron that drops the other colours down one after another. It saves at once and colours that course on the week everywhere.
 

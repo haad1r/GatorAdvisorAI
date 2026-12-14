@@ -14,12 +14,12 @@ test("the summary names the programs and counts UF credits done, with no summer 
   await expect(path.getByRole("list", { name: /Your terms/ }).getByLabel(/^Summer /)).toHaveCount(0)
 })
 
-test("each term's bar shows its credits on hover or tap, and on keyboard focus", async ({ page, isMobile }) => {
+test("hovering, tapping or focusing a term's bar opens that term", async ({ page, isMobile }) => {
   const terms = page.getByRole("list", { name: /Your terms/ })
   const spring = terms.getByLabel(/^Spring 2028:/)
-  if (isMobile) await spring.focus()
+  if (isMobile) await spring.tap()
   else await spring.hover()
-  await expect(terms.getByRole("listitem").filter({ has: page.getByLabel(/^Spring 2028:/) }).getByText("Not planned yet", { exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Spring 2028" }).getByText("Nothing planned for this term yet.")).toBeVisible()
   await terms.getByLabel(/^Fall 2025:/).focus()
   await expect(terms.getByLabel(/^Fall 2025: \d+ credits passed\.$/)).toBeFocused()
 })
