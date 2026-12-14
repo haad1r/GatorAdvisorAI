@@ -52,7 +52,7 @@ type Props = {
   /** Terms already over have no sections to pick from: the teacher is typed instead. */
   published?: boolean
   grade?: GradeField
-  /** The course's colour on the schedule, picked while editing; saves on its own. */
+  /** The course's colour as the caller knows it, and what to do once a pick saves. Without it the picker loads the colour itself. */
   color?: { value: CourseColor | null; onSaved: (colors: Record<string, CourseColor>) => void }
 }
 
@@ -91,13 +91,17 @@ export function ClassDetailsDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={editing ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"}>
         <DialogHeader>
-          <DialogTitle className="pr-8 pl-0 text-left text-lg leading-snug">
-            <span className="font-mono">{code}</span> {title}
-          </DialogTitle>
+          {/* While editing, the course's colour sits right after its name. */}
+          <div className="flex items-center gap-1 pr-8">
+            <DialogTitle className="pl-0 text-left text-lg leading-snug">
+              <span className="font-mono">{code}</span> {title}
+            </DialogTitle>
+            {editing && <ColorPicker courseCode={courseCode} value={color?.value} onSaved={color?.onSaved} labelled={false} />}
+          </div>
           <p className="text-sm text-muted-foreground">{term.name}</p>
         </DialogHeader>
         {editing ? (
-          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} color={color} />
+          <ClassForm courseCode={courseCode} title={title} term={term} detail={detail} onClose={onClose} onSaved={onSaved} save={save} published={published} />
         ) : (
           <>
             <div className="flex flex-col gap-3 text-sm">
@@ -137,7 +141,6 @@ function ClassForm({
   onSaved,
   save,
   published = true,
-  color,
 }: Props & { onSaved?: (detail: ClassDetail | null) => void; save?: (meetings: MeetingEntry[]) => Promise<ApiResult<unknown>> }) {
   const api = useApi()
   const [classNumber, setClassNumber] = React.useState(detail?.classNumber ?? null)
@@ -189,7 +192,6 @@ function ClassForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-6">
-      {color && <ColorPicker courseCode={courseCode} value={color.value} onSaved={color.onSaved} />}
       {!save && !published && (
         <section className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">

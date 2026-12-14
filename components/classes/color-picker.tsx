@@ -14,17 +14,37 @@ function Dot({ color, ringed = false }: { color: CourseColor; ringed?: boolean }
 
 /**
  * The course's colour as a ringed dot; the chevron drops down the others. Saves
- * on pick. Unset shows Blue, the lecture default.
+ * on pick. Unset shows Blue, the lecture default. Without `value` it loads the
+ * saved colour itself.
  */
-export function ColorPicker({ courseCode, value, onSaved }: { courseCode: string; value: CourseColor | null; onSaved: (colors: Record<string, CourseColor>) => void }) {
+export function ColorPicker({
+  courseCode,
+  value,
+  onSaved,
+  labelled = true,
+}: {
+  courseCode: string
+  value?: CourseColor | null
+  onSaved?: (colors: Record<string, CourseColor>) => void
+  /** Show the word "Color" before the dot. */
+  labelled?: boolean
+}) {
   const api = useApi()
-  const [shown, setShown] = React.useState<CourseColor | null>(value)
+  const [shown, setShown] = React.useState<CourseColor | null>(value ?? null)
   const [failed, setFailed] = React.useState(false)
   const [seen, setSeen] = React.useState(value)
   if (value !== seen) {
     setSeen(value)
-    setShown(value)
+    if (value !== undefined) setShown(value)
   }
+  React.useEffect(() => {
+    if (value !== undefined) return
+    let live = true
+    void api.getCourseColors().then((r) => live && r.ok && setShown(r.data.colors[courseCode] ?? null))
+    return () => {
+      live = false
+    }
+  }, [api, courseCode, value])
   const current = shown ?? "blue"
 
   async function pick(color: CourseColor) {
@@ -32,7 +52,7 @@ export function ColorPicker({ courseCode, value, onSaved }: { courseCode: string
     setShown(color)
     setFailed(false)
     const r = await api.saveCourseColor({ courseCode, color })
-    if (r.ok) onSaved(r.data.colors)
+    if (r.ok) onSaved?.(r.data.colors)
     else {
       setShown(before)
       setFailed(true)
@@ -41,7 +61,7 @@ export function ColorPicker({ courseCode, value, onSaved }: { courseCode: string
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-sm font-medium">Color</span>
+      {labelled && <span className="text-sm font-medium">Color</span>}
       <Select.Root value={current} onValueChange={(v) => v && v !== current && void pick(v as CourseColor)}>
         <Select.Trigger
           aria-label={`${formatCourseCode(courseCode)} color: ${COLOR_LABEL[current]}`}
