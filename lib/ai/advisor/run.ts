@@ -33,12 +33,12 @@ const MAX_QUOTES = 3
 const FALLBACK_LINES = 24
 
 const UNKNOWN_ANSWER =
-  "I can't answer that from your records. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search and recommendations. " +
+  "I can't answer that from your records. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search, recommendations and UF's key dates. " +
   "No UF policy source is connected, so for policy questions check the UF catalog or ask an academic advisor."
 
 /* The same, when the retrieval index was there to be searched. */
 const NOTHING_FOUND =
-  "I can't answer that from your records or the UF catalog pages I can quote. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search and recommendations. " +
+  "I can't answer that from your records or the UF catalog pages I can quote. I can explain your degree audit, Critical Tracking, course eligibility (name the course, like COP3530), draft plan, saved schedules, course search, recommendations and UF's key dates. " +
   "For policy questions, check the UF catalog or ask an academic advisor."
 
 const QUOTES_ONLY =

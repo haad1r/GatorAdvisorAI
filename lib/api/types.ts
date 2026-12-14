@@ -432,6 +432,8 @@ export type PlanResponse = {
   defaults: PlanRequest
   /** Fall and spring terms that can still be planned, soonest first. */
   termOptions: string[]
+  /** The first term a plan can hold, summer included: the summers offered start here. */
+  firstTerm: string
 }
 
 export type ProgramOutlook = {
@@ -866,7 +868,8 @@ export type ScheduleCheck = {
     eligibility: "eligible" | "pending" | "not_eligible" | "unknown" | null
     times: "known" | "asynchronous" | "unknown"
   }[]
-  issues: { severity: "error" | "unknown" | "warning"; code: string; message: string }[]
+  /** courseCodes and classNumbers name the classes an issue is about; both empty for schedule-wide ones. */
+  issues: { severity: "error" | "unknown" | "warning"; code: string; message: string; courseCodes: string[]; classNumbers: string[] }[]
   /** What wasn't checked at all. Always shown with the result. */
   caveats: string[]
 }

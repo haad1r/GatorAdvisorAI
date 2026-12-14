@@ -60,6 +60,9 @@ export function following(t: Term): Term {
   return { season: "spring", year: t.year + 1 }
 }
 
+/** The first term a plan can hold: the summer after a spring, when the student plans one, otherwise the next fall or spring. */
+export const firstPlanTerm = (current: Term) => following(current)
+
 /** Fall and spring terms from the next one, for SEARCH_TERMS terms. */
 export function regularTargets(record: AcademicRecord): Term[] {
   const out = [nextRegularTerm(record.currentTerm)]
@@ -138,7 +141,7 @@ export function spreadHours(plan: Plan, filled?: Shape["covered"]): Plan {
 }
 
 export function createBalancer(engine: Planner, record: AcademicRecord) {
-  const start = nextRegularTerm(record.currentTerm)
+  const start = firstPlanTerm(record.currentTerm)
   const memo = new Map<string, Plan>()
   const lockCredits = (shape: Shape, t: Term) =>
     shape.locks
@@ -184,6 +187,7 @@ export function createBalancer(engine: Planner, record: AcademicRecord) {
     if (!plan) {
       const raw = engine.generatePlan(record, {
         targetTerm: target,
+        ...(terms.length && { startTerm: terms[0] }),
         creditCap: caps.fallSpring,
         termCaps,
         summer: shape.summer,

@@ -1,7 +1,7 @@
 import { codeOfTerm } from "@/lib/terms"
 import { describe, expect, it } from "vitest"
 import { mockPlan, planDefaults } from "@/lib/mocks/plan-fixtures"
-import { dropCard, holdOf, moveAll, moveCards } from "./plan-optimistic"
+import { dropCard, holdOf, moveAll, moveCards, withSummer, withoutSummer } from "./plan-optimistic"
 
 const plan = mockPlan(planDefaults)
 const [first, second] = plan.terms
@@ -55,5 +55,31 @@ describe("moveAll", () => {
     const swapped = moveAll(plan, [{ courseCode: code, term: second.term }, { courseCode: other, term: first.term }])
     expect(swapped.terms[0].courses.some((c) => c.courseCode === other)).toBe(true)
     expect(swapped.terms[1].courses.some((c) => c.courseCode === code)).toBe(true)
+  })
+})
+
+describe("a summer added by a move", () => {
+  const summer = "Summer 2031"
+
+  it("is planned while a class is there, and dropped once its last class moves back", () => {
+    const there = withSummer(planDefaults, summer)
+    expect(there).toMatchObject({ summer: true, summerTerms: [summer] })
+    const movedIn = moveCards(plan, [code], summer)
+    expect(withoutSummer(there, movedIn, summer)).toBe(there)
+    const movedBack = moveCards(movedIn, [code], first.term)
+    expect(withoutSummer(there, movedBack, summer)).toMatchObject({ summer: false, summerTerms: [] })
+  })
+
+  it("keeps a summer that still has classes, and the other chosen summers", () => {
+    const two = { ...planDefaults, summer: true, summerTerms: ["Summer 2030", summer] }
+    const movedIn = moveCards(moveCards(plan, [code], summer), [plan.terms[1].courses.find((c) => c.courseCode)!.courseCode!], summer)
+    expect(withoutSummer(two, moveCards(movedIn, [code], first.term), summer)).toBe(two)
+    expect(withoutSummer(two, dropCard(plan, code), summer)).toMatchObject({ summer: true, summerTerms: ["Summer 2030"] })
+  })
+
+  it("leaves fall, spring and summers chosen all at once alone", () => {
+    expect(withoutSummer(planDefaults, plan, first.term)).toBe(planDefaults)
+    const all = { ...planDefaults, summer: true }
+    expect(withoutSummer(all, plan, summer)).toBe(all)
   })
 })

@@ -19,6 +19,9 @@ PROGRAMS_INDEX_URL = f"{CATALOG_BASE_URL}/UGRD/programs/"
 EXAM_CREDIT_URL = f"{CATALOG_BASE_URL}/UGRD/academic-advising/exam-credit/"
 SOC_BASE_URL = "https://one.uf.edu/apix/soc"
 REGULATIONS_BASE_URL = f"{CATALOG_BASE_URL}/UGRD/academic-regulations"
+# A UF professor's copy of the catalog's dates-deadlines pages, one academic year
+# as plain data. The catalog pages it cites stay the source of truth.
+CALENDAR_URL = "https://vincevatter.com/misc/ufcalendar/dates.js"
 
 # The only regulation pages collected, for the advisor to quote. Keep it a handful.
 POLICY_PAGES = (
@@ -69,6 +72,7 @@ SOURCE_COOLDOWNS: dict[str, timedelta] = {
     "soc": timedelta(days=1),
     "examcredit": timedelta(days=30),
     "policies": timedelta(days=7),
+    "calendar": timedelta(days=7),
 }
 
 # How long a cached page is trusted before it is revalidated with UF.
@@ -80,6 +84,7 @@ CACHE_TTLS: dict[str, timedelta | None] = {
     "soc": timedelta(days=1),
     "examcredit": timedelta(days=30),
     "policies": timedelta(days=7),
+    "calendar": timedelta(days=7),
 }
 
 # ============================================================================

@@ -1,140 +1,139 @@
 "use client"
 
 import * as React from "react"
-import { AlertTriangleIcon, CheckIcon, HelpCircleIcon, ShieldCheckIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { CheckIcon } from "lucide-react"
+import { cn } from "cn"
+import { Switch } from "@/components/ui/switch"
 import { ErrorPanel } from "@/components/feedback/error-panel"
-import { formatCredits } from "@/components/courses/labels"
+import { IssueButton } from "@/components/calendar/issue-button"
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, ScheduleCheck } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
+import { type IssueItem, issueTitle, type Severity } from "@/lib/schedule"
 
-/* Words and an icon, never color alone; "pass" only means nothing was found in what was checked. */
-const STATUS = {
-  pass: { icon: CheckIcon, title: "Nothing found in what was checked", tone: "border-border" },
-  unknown: { icon: HelpCircleIcon, title: "Some things couldn't be checked", tone: "border-brand-orange/60 bg-brand-orange/5" },
-  fail: { icon: AlertTriangleIcon, title: "Problems found", tone: "border-destructive/60 bg-destructive/5" },
+const ORDER: Severity[] = ["error", "unknown", "warning"]
+const TILE = {
+  error: "bg-destructive/10 ring-destructive/40",
+  unknown: "bg-brand-orange/10 ring-brand-orange/40",
+  warning: "bg-muted ring-border",
 } as const
 
-const TIMES = {
-  no_conflict: "No overlaps between your classes or with your blocked times.",
-  unknown: "Overlaps can't be ruled out: some meeting times are missing.",
-  conflict: "Some classes overlap each other or a blocked time.",
+type Tile = { code: string; severity: Severity; title: string; courses: string[]; items: IssueItem[] }
+
+/** One tile per kind of finding, with the classes it is about. */
+function tilesOf(check: ScheduleCheck): Tile[] {
+  const tiles = new Map<string, Tile & { set: Set<string> }>()
+  for (const i of check.issues) {
+    const t = tiles.get(i.code) ?? { code: i.code, severity: i.severity, title: issueTitle(i.code), courses: [], items: [], set: new Set<string>() }
+    if (ORDER.indexOf(i.severity) < ORDER.indexOf(t.severity)) t.severity = i.severity
+    i.courseCodes.forEach((c) => t.set.add(formatCourseCode(c)))
+    t.items.push({ severity: i.severity, title: issueTitle(i.code), message: i.message })
+    tiles.set(i.code, t)
+  }
+  return [...tiles.values()]
+    .map(({ set, ...t }) => ({ ...t, courses: [...set] }))
+    .sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity))
 }
 
-const ELIGIBILITY = { eligible: "Eligible", pending: "Eligible once current courses finish", not_eligible: "Not eligible", unknown: "Unknown" } as const
-const TIMES_KNOWN = { known: "Times entered", asynchronous: "No set times", unknown: "Some times missing" } as const
-
-const GROUPS = [
-  ["error", "Problems"],
-  ["unknown", "Couldn't be checked"],
-  ["warning", "Worth knowing"],
-] as const
-
-/** Haadi's schedule engine on the saved schedule: conflicts, blocked times, eligibility, offering, credits. */
-export function RegistrationCheck({ scheduleId, dirty }: { scheduleId: string; dirty: boolean }) {
+/**
+ * Haadi's schedule engine on the saved schedule: conflicts, blocked times, eligibility, offering, credits.
+ * A switch: while on, it checks each save and the editor marks the findings on Your week.
+ */
+export function RegistrationCheck({
+  scheduleId,
+  version,
+  dirty,
+  on,
+  onToggle,
+  result,
+  onResult,
+}: {
+  scheduleId: string
+  version: number
+  dirty: boolean
+  on: boolean
+  onToggle: (on: boolean) => void
+  result: ScheduleCheck | null
+  onResult: (r: ScheduleCheck | null) => void
+}) {
   const api = useApi()
-  const [result, setResult] = React.useState<ScheduleCheck | null>(null)
   const [error, setError] = React.useState<ApiError | null>(null)
-  const [pending, setPending] = React.useState(false)
+  const stale = !result || result.scheduleId !== scheduleId || result.version !== version
 
-  async function run() {
-    setPending(true)
-    setError(null)
-    const r = await api.checkSchedule(scheduleId)
-    setPending(false)
-    if (r.ok) setResult(r.data)
-    else {
-      setResult(null)
-      setError(r.error)
+  React.useEffect(() => {
+    if (!on || dirty || !stale) return
+    let live = true
+    void api.checkSchedule(scheduleId).then((r) => {
+      if (!live) return
+      setError(r.ok ? null : r.error)
+      onResult(r.ok ? r.data : null)
+    })
+    return () => {
+      live = false
     }
-  }
+  }, [api, on, dirty, stale, scheduleId, version, onResult])
 
-  const status = result ? STATUS[result.status] : null
+  const tiles = result && !stale ? tilesOf(result) : []
+  const problems = tiles.some((t) => t.severity !== "warning")
 
   return (
-    <section aria-labelledby="check-heading" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-prose">
+    <section aria-labelledby="check-heading" className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
           <h3 id="check-heading" className="text-base font-semibold">
             Registration check
           </h3>
-          <p className="text-sm text-muted-foreground">
-            Checks the saved schedule for time conflicts, blocked times, prerequisites and whether each course is offered. It isn&apos;t UF
-            registration and doesn&apos;t hold a seat.
-          </p>
+          <p className="text-sm text-muted-foreground">Time conflicts, blocked times and prerequisites.</p>
         </div>
-        <Button type="button" variant="outline" className="h-10" disabled={dirty || pending} onClick={run}>
-          <ShieldCheckIcon aria-hidden="true" />
-          {pending ? "Checking…" : result ? "Check again" : "Check this schedule"}
-        </Button>
+        <Switch
+          checked={on}
+          aria-labelledby="check-heading"
+          onCheckedChange={(next) => {
+            setError(null)
+            onToggle(next)
+          }}
+        />
       </div>
-      {dirty && <p className="text-sm text-muted-foreground">Save your changes first: the check uses the saved schedule.</p>}
-      {error && <ErrorPanel {...toErrorPanel(error)} />}
 
-      <div role="status" className="flex flex-col gap-3">
-        {result && status && (
-          <>
-            <div className={`flex flex-col gap-1 rounded-lg border p-3 ${status.tone}`}>
-              <p className="flex items-center gap-2 font-semibold">
-                <status.icon aria-hidden="true" className="size-5 shrink-0" />
-                {status.title}
-              </p>
-              <p className="text-sm">{TIMES[result.timeStatus]}</p>
-              <p className="text-sm">{result.credits ? `${formatCredits(result.credits)} in total.` : "Total credits unknown: a course's hours aren't known."}</p>
-            </div>
-
-            {GROUPS.map(([severity, title]) => {
-              const list = result.issues.filter((i) => i.severity === severity)
-              return list.length ? (
-                <div key={severity} className="text-sm">
-                  <h4 className="font-semibold">{title}</h4>
-                  <ul className="list-disc pl-5">
-                    {list.map((i, n) => (
-                      <li key={n}>{i.message}</li>
+      {/* Kept in the page so results are announced; takes no room while empty. */}
+      <div role="status" className="flex flex-col gap-3 empty:hidden">
+        {on && dirty && <p className="text-sm text-muted-foreground">Save your changes to check again.</p>}
+        {on && !dirty && stale && !error && <p className="text-sm text-muted-foreground">Checking…</p>}
+        {on && error && <ErrorPanel {...toErrorPanel(error)} />}
+        {on && result && !stale && (
+          <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3", dirty && "opacity-60")}>
+            {!problems && (
+              <div className="flex items-center gap-3 rounded-xl bg-event-lab/10 p-4 ring-1 ring-event-lab/40">
+                <CheckIcon aria-hidden="true" className="size-6 shrink-0 text-event-lab" />
+                <p className="text-base font-semibold">No problems found</p>
+              </div>
+            )}
+            {tiles.map((t) => (
+              <div key={t.code} className={cn("flex flex-col gap-2 rounded-xl p-4 ring-1", TILE[t.severity])}>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-base font-semibold">{t.title}</p>
+                  <IssueButton severity={t.severity} items={t.items} about={t.title} className="size-8 shrink-0" />
+                </div>
+                {t.courses.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5" aria-label="Classes">
+                    {t.courses.map((c) => (
+                      <li key={c} className="rounded-md bg-card px-2 py-0.5 text-sm font-semibold ring-1 ring-foreground/10">
+                        {c}
+                      </li>
                     ))}
                   </ul>
-                </div>
-              ) : null
-            })}
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[26rem] text-left text-sm">
-                <caption className="sr-only">Each class in the check</caption>
-                <thead>
-                  <tr className="border-b border-border">
-                    <th scope="col" className="py-1.5 pr-3 font-medium">Class</th>
-                    <th scope="col" className="py-1.5 pr-3 font-medium">Prerequisites</th>
-                    <th scope="col" className="py-1.5 pr-3 font-medium">Meeting times</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.courses.map((c) => (
-                    <tr key={`${c.courseCode}-${c.classNumber}`} className="border-b border-border last:border-0">
-                      <th scope="row" className="py-1.5 pr-3 font-medium">
-                        {formatCourseCode(c.courseCode)}
-                        {c.classNumber ? <span className="font-mono font-normal text-muted-foreground"> {c.classNumber}</span> : null}
-                      </th>
-                      <td className="py-1.5 pr-3">{c.eligibility ? ELIGIBILITY[c.eligibility] : "Not checked"}</td>
-                      <td className="py-1.5 pr-3">{TIMES_KNOWN[c.times]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                )}
+              </div>
+            ))}
+            <div className="flex items-baseline gap-2 rounded-xl bg-muted p-4 ring-1 ring-border">
+              <p className="text-2xl font-semibold tabular-nums">{result.credits ? (result.credits.min === result.credits.max ? result.credits.min : `${result.credits.min}–${result.credits.max}`) : "?"}</p>
+              <p className="text-sm text-muted-foreground">credits</p>
             </div>
-
-            <div className="text-sm text-muted-foreground">
-              <h4 className="font-semibold text-foreground">Never checked</h4>
-              <ul className="list-disc pl-5">
-                {result.caveats.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-            </div>
-          </>
+          </div>
         )}
       </div>
+
     </section>
   )
 }

@@ -71,12 +71,12 @@ export function periodTimes(table: PeriodTable, from: string, through = ""): Per
   if (a < 0) return { ok: false, error: `Period ${from.trim().toUpperCase()} isn't in the ${chart(table)} chart.` }
   const b = through.trim() ? find(table, through) : a
   if (b < 0) return { ok: false, error: `Period ${through.trim().toUpperCase()} isn't in the ${chart(table)} chart.` }
-  if (b < a) return { ok: false, error: "The last period has to come after the first." }
+  if (b < a) return { ok: false, error: "The end period has to come after the start." }
   const list = PERIODS[table]
   return { ok: true, start: list[a].start, end: list[b].end }
 }
 
-export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[]; from: string; through?: string; location?: string }
+export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[]; from: string; through?: string; location?: string; online?: boolean }
 
 /**
  * Adds one meeting per chosen day. Existing meetings stay (exact duplicates are
@@ -84,7 +84,13 @@ export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[
  */
 export function addPeriodMeetings(existing: MeetingEntry[], fill: PeriodFill): { ok: true; meetings: MeetingEntry[] } | { ok: false; error: string } {
   const days = DAY_LETTERS.map((d) => d.day).filter((d) => fill.days.includes(d))
-  if (days.length === 0) return { ok: false, error: "Choose at least one day." }
+  // Online with no days or period: one online meeting with no set times.
+  if (fill.online && days.length === 0 && !fill.from.trim()) {
+    if (existing.some((m) => m.kind === fill.kind && m.online && !m.day)) return { ok: true, meetings: existing }
+    if (existing.length >= MAX_MEETINGS) return { ok: false, error: `A class can have up to ${MAX_MEETINGS} meeting times. Remove one first.` }
+    return { ok: true, meetings: [...existing, { ...emptyMeeting(), kind: fill.kind, online: true, location: fill.location?.trim() || null }] }
+  }
+  if (days.length === 0) return { ok: false, error: fill.online ? "Choose the days, or leave the period empty for online with no set times." : "Choose at least one day." }
   const t = periodTimes(fill.table, fill.from, fill.through)
   if (!t.ok) return t
   const blank = (m: MeetingEntry) => m.kind !== "exam" && !m.day && !m.start && !m.end && !m.location && !m.online
@@ -93,9 +99,10 @@ export function addPeriodMeetings(existing: MeetingEntry[], fill: PeriodFill): {
   const same = (m: MeetingEntry, day: Weekday | null) => m.kind === fill.kind && m.day === day && m.start === t.start && m.end === t.end
   const fresh = days
     .filter((day) => !kept.some((m) => same(m, day)))
-    .map((day): MeetingEntry => ({ ...emptyMeeting(), kind: fill.kind, day, start: t.start, end: t.end, location }))
-  // A time that's already listed takes the room instead of being added twice.
-  const placed = location ? kept.map((m) => (days.some((day) => same(m, day)) ? { ...m, location } : m)) : kept
+    .map((day): MeetingEntry => ({ ...emptyMeeting(), kind: fill.kind, day, start: t.start, end: t.end, location, online: !!fill.online }))
+  // A time that's already listed takes the room (and online) instead of being added twice.
+  const placed =
+    location || fill.online ? kept.map((m) => (days.some((day) => same(m, day)) ? { ...m, ...(location && { location }), ...(fill.online && { online: true }) } : m)) : kept
   if (kept.length + fresh.length > MAX_MEETINGS) return { ok: false, error: `A class can have up to ${MAX_MEETINGS} meeting times. Remove one first.` }
   return { ok: true, meetings: [...placed, ...fresh] }
 }

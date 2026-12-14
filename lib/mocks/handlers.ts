@@ -133,6 +133,7 @@ function mockPlanResponse(id: string | null) {
     plan: plan ? withClasses(mockPlan(plan.request)) : null,
     defaults: planDefaults,
     termOptions: planTermOptions,
+    firstTerm: planTermOptions[0],
   }
 }
 

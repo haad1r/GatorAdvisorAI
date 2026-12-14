@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
-import type { MeetingEntry, SavedSchedule, ScheduleExam, ScheduleMeeting } from "@/lib/api/types"
+import type { ClassDetail, MeetingEntry, SavedSchedule, ScheduleExam, ScheduleMeeting } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { toSave } from "@/lib/schedules"
 
@@ -12,6 +12,7 @@ export const sameClass = (a: ScheduleMeeting, b: ScheduleMeeting) => a.courseCod
 /**
  * The enlarged class card for a meeting or exam tapped on the Schedule page. Editing
  * saves its times to the term's primary schedule, which updates the class too.
+ * A term with no schedule shows the class as entered from the plan, and saves there.
  */
 export function ClassPeek({
   meeting,
@@ -28,15 +29,22 @@ export function ClassPeek({
 }) {
   const api = useApi()
   const [schedule, setSchedule] = React.useState<SavedSchedule | null>(null)
+  const [published, setPublished] = React.useState(true)
+  const [stored, setStored] = React.useState<ClassDetail | null>(null)
   React.useEffect(() => {
     let live = true
     void api.getSchedules(term.code).then((r) => {
-      if (live && r.ok && r.data.term.code === term.code) setSchedule(r.data.schedules.find((s) => s.isPrimary) ?? null)
+      if (!live || !r.ok) return
+      setPublished(r.data.terms.some((t) => t.code === term.code))
+      if (r.data.term.code === term.code) setSchedule(r.data.schedules.find((s) => s.isPrimary) ?? null)
+    })
+    void api.getClassDetails(term.code).then((r) => {
+      if (live && r.ok) setStored(r.data.details.find((d) => d.courseCode === meeting.courseCode) ?? null)
     })
     return () => {
       live = false
     }
-  }, [api, term.code])
+  }, [api, term.code, meeting.courseCode])
 
   const section = schedule?.sections.find((s) => (meeting.classNumber ? s.classNumber === meeting.classNumber : s.courseCode === meeting.courseCode))
   const shown: MeetingEntry[] = meetings
@@ -54,18 +62,31 @@ export function ClassPeek({
 
   return (
     <ClassDetailsDialog
-      // The saved schedule arrives after the dialog opens.
-      key={section ? "saved" : "shown"}
+      // The saved schedule and the class's details arrive after the dialog opens.
+      key={section ? "saved" : stored ? "stored" : "shown"}
       courseCode={meeting.courseCode}
       title={meeting.title}
       term={term}
-      detail={{
-        classNumber: section?.classNumber ?? meeting.classNumber ?? null,
-        delivery: section?.delivery ?? (meeting.online && !meeting.time ? "AD" : null),
-        instructors: section?.instructors ?? meeting.instructors,
-        meetings: section?.meetings ?? shown,
-      }}
+      published={published}
+      detail={
+        !section && stored
+          ? stored
+          : {
+              classNumber: section?.classNumber ?? meeting.classNumber ?? null,
+              delivery: section?.delivery ?? (meeting.online && !meeting.time ? "AD" : null),
+              instructors: section?.instructors ?? meeting.instructors,
+              meetings: section?.meetings ?? shown,
+            }
+      }
       onClose={onClose}
+      onSaved={
+        section
+          ? undefined
+          : () => {
+              onSaved()
+              onClose()
+            }
+      }
       save={
         schedule && section
           ? async (next) => {

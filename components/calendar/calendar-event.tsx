@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import type { MeetingKind, ScheduleMeeting } from "@/lib/api/types"
-import { KIND_LABEL, dayName, formatTimeRange, isOffGrid, meetingLabel } from "@/lib/schedule"
+import { type Severity, KIND_LABEL, dayName, formatTimeRange, isOffGrid, meetingLabel } from "@/lib/schedule"
 
 /* Kind is always shown as text; color only reinforces it. */
 const KIND_STYLE: Record<MeetingKind, string> = {
@@ -18,6 +18,7 @@ export function CalendarEvent({
   meeting,
   compact = false,
   fixedHeight = false,
+  flag,
   className,
 }: {
   meeting: ScheduleMeeting
@@ -25,6 +26,8 @@ export function CalendarEvent({
   compact?: boolean
   /** Set by the grid, where blocks have a fixed height: short blocks switch to one line. */
   fixedHeight?: boolean
+  /** A registration-check finding: the kind tag makes room for its icon (drawn by the parent), problems are ringed. */
+  flag?: Severity
   className?: string
 }) {
   const { time } = meeting
@@ -39,6 +42,8 @@ export function CalendarEvent({
         /* Size containment needs a set height, so only fixed-height grid blocks get it. */
         fixedHeight ? "[container-type:size]" : "@container",
         KIND_STYLE[meeting.kind],
+        flag === "error" && "ring-2 ring-destructive ring-inset",
+        flag === "unknown" && "ring-2 ring-brand-orange ring-inset",
         className
       )}
     >
@@ -55,17 +60,21 @@ export function CalendarEvent({
       >
         <p className="flex shrink-0 items-baseline gap-1.5">
           <span className="shrink-0 font-semibold text-foreground">{meeting.courseCode}</span>
-          {/* Narrow or short blocks drop the tag (screen readers still get it); exams always keep theirs. */}
-          <span
-            className={cn(
-              "ml-auto hidden shrink-0 rounded px-1 text-[0.85em] font-medium @min-[8.5rem]:inline",
-              meeting.kind === "exam"
-                ? "bg-brand-orange text-primary-foreground"
-                : "text-muted-foreground [@container(max-height:2.95rem)]:hidden"
-            )}
-          >
-            {KIND_LABEL[meeting.kind]}
-          </span>
+          {/* A finding's icon replaces the kind tag. Narrow or short blocks drop the tag (screen readers still get it); exams always keep theirs. */}
+          {flag ? (
+            <span className="ml-auto h-0 w-6 shrink-0" />
+          ) : (
+            <span
+              className={cn(
+                "ml-auto hidden shrink-0 rounded px-1 text-[0.85em] font-medium @min-[8.5rem]:inline",
+                meeting.kind === "exam"
+                  ? "bg-brand-orange text-primary-foreground"
+                  : "text-muted-foreground [@container(max-height:2.95rem)]:hidden"
+              )}
+            >
+              {KIND_LABEL[meeting.kind]}
+            </span>
+          )}
         </p>
         {/* Time at the left, room at the right, in every view; the time never truncates, the room does. */}
         <p className="flex min-w-0 items-baseline gap-1 text-muted-foreground">

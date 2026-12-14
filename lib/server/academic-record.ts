@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { CONTRACT_VERSION, compareTerms, toCourseId, type Season, type Term } from "../engines/schemas/common"
+import { termInSession, type TermDate } from "./term-dates"
 import { AcademicRecord, type CourseAttempt, type ElectiveCredit, type ExamCredit } from "../engines/schemas/record"
 
 /*
@@ -44,6 +45,8 @@ export type RecordInput = {
   examCredits: ExamCreditRow[]
   electiveCredits: ElectiveCreditRow[]
   now?: Date
+  /** UF's dates; data/calendar when left out. */
+  dates?: TermDate[]
 }
 
 const SEASONS: Record<string, Season> = { spring: "spring", summer: "summer", fall: "fall" }
@@ -55,12 +58,6 @@ export function parseTerm(text: string): Term {
   return { season: SEASONS[m[1].toLowerCase()], year: Number(m[2]) }
 }
 
-function calendarTerm(date: Date): Term {
-  const month = date.getMonth()
-  const season: Season = month < 4 ? "spring" : month < 7 ? "summer" : "fall"
-  return { season, year: date.getFullYear() }
-}
-
 /** source defaults to "uf" so callers that only know status and term still work. */
 type Dated = { status: string; grade?: string; term?: Term; source?: string }
 
@@ -68,22 +65,16 @@ const isWithdrawal = (a: Dated) => a.status === "completed" && a.grade === "W"
 const isUf = (a: Dated) => (a.source ?? "uf") === "uf"
 
 /**
- * The engine never reads the clock, so "now" is decided here: the calendar
- * term, or the earliest term the student is enrolled in after it, whichever is
- * later. Grades never move "now" on: a fall term graded in December is still
- * the current term until January, so the plan keeps the spring after it (the
- * engine only plans terms after the current one). Its grades show at once and
- * count once the calendar moves past it (see `early` in prepareRecord).
- * Enrollment never pulls "now" back before the calendar: an in-progress row
- * from a term that has ended is stale, not current.
+ * The engine never reads the clock, so "now" is decided here, from UF's
+ * official dates: a term is current from its first day of classes until the
+ * next term's. Neither grades nor registrations move it: a fall graded in
+ * December stays current until spring classes begin, so the plan keeps that
+ * spring (the engine only plans terms after the current one), and its grades
+ * show at once and count from then (see `early` in prepareRecord). A
+ * registration for a later term is held in that term in the plan.
  */
-export function currentTermFor(attempts: Dated[], now: Date): Term {
-  const current = calendarTerm(now)
-  const enrolled = attempts
-    .filter((a) => a.status === "in_progress" && a.term && compareTerms(a.term, current) >= 0)
-    .map((a) => a.term!)
-    .sort(compareTerms)
-  return enrolled[0] ?? current
+export function currentTermFor(now: Date, dates?: TermDate[]): Term {
+  return termInSession(now, dates)
 }
 
 /** A saved row the engine can't take as it stands, with why, so the audit can list it as unknown. */
@@ -137,7 +128,7 @@ export function prepareRecord(input: RecordInput): { record: AcademicRecord; lef
     ...(row.source !== "uf" && row.original_label !== null && { originalCode: row.original_label }),
   }))
 
-  const currentTerm = currentTermFor(all, input.now ?? new Date())
+  const currentTerm = currentTermFor(input.now ?? new Date(), input.dates)
   const leftOut: LeftOut[] = []
   const early: Record<string, string> = {}
   const attempts = all

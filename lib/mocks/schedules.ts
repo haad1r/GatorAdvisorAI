@@ -182,17 +182,18 @@ export function mockCheck(all: SavedSchedule[], id: string): ApiResult<ScheduleC
   const sections = toEngineSections(s)
   const blocked = toEngineBlocked(s)
   const issues: ScheduleCheck["issues"] = []
+  const about = (...of: typeof sections) => ({ courseCodes: of.map((x) => x.courseId.toUpperCase()), classNumbers: of.flatMap((x) => x.classNumber ?? []) })
   sections.forEach((a, i) => {
     sections.slice(i + 1).forEach((b) => {
       const c = compareSections(a, b)
-      if (c.status === "conflict") issues.push({ severity: "error", code: "time_conflict", message: `${a.courseId.toUpperCase()} and ${b.courseId.toUpperCase()} meet at the same time.` })
+      if (c.status === "conflict") issues.push({ severity: "error", code: "time_conflict", message: `${a.courseId.toUpperCase()} and ${b.courseId.toUpperCase()} meet at the same time.`, ...about(a, b) })
     })
     if (compareWithBlocked(a, blocked).status === "conflict")
-      issues.push({ severity: "error", code: "blocked_time", message: `${a.courseId.toUpperCase()} meets during a blocked time.` })
+      issues.push({ severity: "error", code: "blocked_time", message: `${a.courseId.toUpperCase()} meets during a blocked time.`, ...about(a) })
     if (timesKnown(a) === "unknown")
-      issues.push({ severity: "unknown", code: "meeting_time_unknown", message: `${a.courseId.toUpperCase()} has a meeting with no time, so conflicts with it can't be ruled out.` })
+      issues.push({ severity: "unknown", code: "meeting_time_unknown", message: `${a.courseId.toUpperCase()} has a meeting with no time, so conflicts with it can't be ruled out.`, ...about(a) })
   })
-  issues.push({ severity: "unknown", code: "eligibility_unknown", message: "Preview data: eligibility isn't checked here." })
+  issues.push({ severity: "unknown", code: "eligibility_unknown", message: "Preview data: eligibility isn't checked here.", courseCodes: [], classNumbers: [] })
   const has = (sev: string) => issues.some((x) => x.severity === sev)
   const conflict = issues.some((x) => x.code === "time_conflict" || x.code === "blocked_time")
   return {

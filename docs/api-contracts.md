@@ -331,7 +331,7 @@ Response:
 
 `{ term: "Fall 2026", courseCode, grade | null }` sets the grade of one UF class in the current term or an earlier one, from the UF grade list (`GRADES`), or takes it back (null). In the current term a grade marks the row completed and null puts it back in progress; an earlier term's row stays completed and its grade counts at once. A later term is `VALIDATION_ERROR`, a class not on the record that term is `NOT_FOUND`, and a record changed in between is `STALE_WRITE`. Returns the body as saved.
 
-The engine only counts grades from finished terms, so a class graded before the rest of its term is planned as in progress, shown with its grade, and counts toward the GPA and audit once the whole term has grades (then the current term moves on).
+The engine only counts grades from finished terms, so a class graded in the current term is planned as in progress, shown with its grade, and counts toward the GPA and audit once the next term's classes begin (UF's official dates).
 
 ### PUT /api/coursework
 
@@ -564,7 +564,7 @@ Response:
 
 ### GET /api/schedule?term=2268
 
-The primary schedule of one semester, as `TermSchedule`; without `term`, the current one (Jan-Apr spring, May-Jul summer, Aug-Dec fall, Gainesville time).
+The primary schedule of one semester, as `TermSchedule`; without `term`, the current one (by UF's official dates, as for the plan). With no saved schedule for the term, it lists the student's UF classes that term and any class with times entered from the plan (class details), with those times.
 Errors: 401, 400 (not a term code), 500.
 
 - `meetings` are the classes that repeat each week. Classes with no weekly meeting (online, or to be announced) have `time: null`.
@@ -683,6 +683,7 @@ Errors: 401, 404, 500.
 ### POST /api/schedules/:id/check
 
 Runs the registration check on a saved schedule. The credit limit is UF's university maximum of 18 credits per term (UF catalog, Course Load Requirements). Over 18 is an `error` issue `credit_cap` whose message says going over needs college approval (a petition) and that some colleges differ; a `caveats` entry says the check doesn't know the student's college. This is separate from the plan's `creditCap` (6-18, default 15), which is a planning choice.
+Each issue carries `courseCodes` and `classNumbers`, the classes it is about (both empty for schedule-wide ones such as `credit_cap`), so the builder can mark them in Your week.
 Errors: 401, 404, 500.
 
 ### POST /api/schedules/:id/primary
@@ -748,7 +749,9 @@ Every plan response also carries `plans` (the tabs: `id`, `name`, `primary`, `ad
 
 ### GET /api/plan
 
-Saved choices (or null), their plan, defaults and plannable terms. The page saves the defaults on a first visit, so a plan exists from then on.
+Saved choices (or null), their plan, defaults and plannable terms. The page saves the defaults on a first visit, so a plan exists from then on. `termOptions` are the fall and spring terms a plan can graduate in; `firstTerm` is the first term it can hold, summer included (Summer 2027 while Spring 2027 is under way), where the summers offered in settings start.
+
+The current term comes from UF's official dates (`data/calendar/dates.csv`): a term is current from its first day of classes until the next term's first day, whatever the grades or registrations say. Outside the dates on file, January to April is spring, May to July summer and August on fall.
 Errors: 401, 500, 404.
 
 Response:
@@ -767,7 +770,8 @@ Response:
   },
   "termOptions": [
     "Spring 2027"
-  ]
+  ],
+  "firstTerm": "Spring 2027"
 }
 ```
 

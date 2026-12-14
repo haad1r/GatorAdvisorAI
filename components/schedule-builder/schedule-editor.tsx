@@ -16,11 +16,11 @@ import { ClassDetailsDialog } from "@/components/classes/class-details-dialog"
 import { WeekGrid } from "@/components/calendar/week-grid"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel, toFormState } from "@/lib/api/errors"
-import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, ScheduleMeeting, ScheduleTerm } from "@/lib/api/types"
+import type { ApiError, ClassDetail, MeetingEntry, SavedSchedule, SavedSection, ScheduleCheck, ScheduleMeeting, ScheduleTerm } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { formatCourseCode } from "@/lib/format"
 import { errorState, fieldError, hasErrors, initialFormState, type FormState } from "@/lib/forms"
-import { KIND_LABEL, WEEK, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
+import { KIND_LABEL, WEEK, checkMarks, dayName, formatTimeRange, unscheduled } from "@/lib/schedule"
 import { MAX_SECTIONS, toSave, validateScheduleSave, weeklyMeetings } from "@/lib/schedules"
 import { AddClass } from "./add-class"
 import type { PlannedCourse } from "./schedule-builder"
@@ -71,6 +71,8 @@ export function ScheduleEditor({
   const [opened, setOpened] = React.useState<{ classNumber: string; at: number } | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   const [deleteError, setDeleteError] = React.useState<ApiError | null>(null)
+  const [check, setCheck] = React.useState<ScheduleCheck | null>(null)
+  const [checking, setChecking] = React.useState(false)
 
   const dirty = JSON.stringify(toSave(draft)) !== JSON.stringify(toSave(schedule))
   React.useEffect(() => onDirty(dirty), [dirty, onDirty])
@@ -124,6 +126,8 @@ export function ScheduleEditor({
   })
 
   const meetings = weeklyMeetings(draft)
+  /* Only while the check is of what's on screen: an edit or a newer save clears the marks. */
+  const marks = checkMarks(meetings, check?.version === schedule.version && !dirty ? check : null, draft.blocks)
   const peeked = draft.sections.find((s) => s.classNumber === peek)
   const select = (m: ScheduleMeeting) => setPeek(m.classNumber ?? null)
   const exams = draft.sections.flatMap((s) => s.meetings.filter((m) => m.kind === "exam").map((m) => ({ s, m })))
@@ -135,21 +139,21 @@ export function ScheduleEditor({
         Edit {schedule.name}
       </h2>
       <div className="flex flex-wrap items-end gap-3">
-        <FormField id="name" label="Schedule name" error={fieldError(form, "name")} className="min-w-0 flex-1 sm:max-w-sm">
+        <FormField id="name" label="Schedule name" error={fieldError(form, "name")} className="min-w-0 flex-1 basis-full sm:basis-0 sm:max-w-sm">
           {(p) => <Input {...p} maxLength={60} value={draft.name} onChange={(e) => change({ name: e.target.value })} />}
         </FormField>
-        <div className="flex flex-wrap gap-2">
-          {schedule.isPrimary ? (
-            <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
-              <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
-              Primary: shown on your Schedule page
-            </p>
-          ) : (
-            <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
-              <StarIcon aria-hidden="true" />
-              Make primary
-            </Button>
-          )}
+        {schedule.isPrimary ? (
+          <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
+            <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
+            Primary
+          </p>
+        ) : (
+          <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
+            <StarIcon aria-hidden="true" />
+            Make primary
+          </Button>
+        )}
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           <Button type="button" variant="outline" className="h-10" disabled={busy || dirty} onClick={onDuplicate}>
             <CopyIcon aria-hidden="true" />
             Duplicate
@@ -257,16 +261,16 @@ export function ScheduleEditor({
             Your week
           </h3>
           <p className="text-sm text-muted-foreground">
-            Overlaps aren&apos;t checked here.
+            The registration check below marks problems on your classes.
           </p>
         </div>
-        <OnlineTiles meetings={unscheduled(meetings)} onSelect={select} />
+        <OnlineTiles meetings={unscheduled(meetings)} onSelect={select} marks={marks} />
         {meetings.some((m) => m.time) ? (
           <>
             <div className="lg:hidden">
-              <AgendaList days={WEEK} meetings={meetings} onSelect={select} />
+              <AgendaList days={WEEK} meetings={meetings} onSelect={select} marks={marks} />
             </div>
-            <WeekGrid days={WEEK} meetings={meetings} onSelect={select} className="hidden h-[34rem] lg:block" />
+            <WeekGrid days={WEEK} meetings={meetings} onSelect={select} marks={marks} className="hidden lg:block" />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Add meeting times to see your week.</p>
@@ -285,8 +289,18 @@ export function ScheduleEditor({
         )}
       </section>
 
-      {/* Keyed by version: a check of an older save is cleared when a new one lands. */}
-      <RegistrationCheck key={schedule.version} scheduleId={schedule.id} dirty={dirty} />
+      <RegistrationCheck
+        scheduleId={schedule.id}
+        version={schedule.version}
+        dirty={dirty}
+        on={checking}
+        onToggle={(on) => {
+          setChecking(on)
+          if (!on) setCheck(null)
+        }}
+        result={check}
+        onResult={setCheck}
+      />
 
       {peeked && (
         <ClassDetailsDialog

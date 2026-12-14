@@ -6,6 +6,7 @@ Commands (one is added as each pipeline lands):
     examcredit  AP / IB / AICE / ... exam credit -> data/exam_credit/
     programs  majors, minors, certificates -> data/programs/ (run catalog first)
     policies  a few academic-regulation pages -> data/policies/
+    calendar  one academic year of UF dates -> data/calendar/
     review    one program's parse beside its override; --stamp marks it checked
     report    needs_review programs by blocker, plus published programs worth auditing
 
@@ -28,7 +29,7 @@ from datetime import date
 
 from bs4 import BeautifulSoup
 
-from . import catalog, config, examcredit, ids, output, policies, programs, qa, soc
+from . import calendar, catalog, config, examcredit, ids, output, policies, programs, qa, soc
 from .fetch import Fetcher, FetchError, NetworkBlockedError, Page
 from .overrides import OverrideError, apply_overrides, load_overrides
 from .validate import ValidationError, soc_index, validate_catalog
@@ -231,6 +232,30 @@ def cmd_policies(args: argparse.Namespace) -> int:
         return 0
     out_dir = config.DATA_DIR / "policies"
     output.write_policies(out_dir, results, config.CATALOG_YEAR, {"network_requests": requests_made})
+    log.info("wrote %s", out_dir)
+    return 0
+
+
+# ============================================================================
+# calendar
+# ============================================================================
+
+def cmd_calendar(args: argparse.Namespace) -> int:
+    try:
+        with Fetcher("calendar", force=args.force) as fetcher:
+            page = fetcher.get(config.CALENDAR_URL)
+            year = calendar.parse_dates_js(page.body)
+            requests_made = fetcher.requests_made
+    except (FetchError, calendar.CalendarParseError) as exc:
+        log.error("%s", exc)
+        log.error("nothing written")
+        return 1
+    log.info("%d-%d: %d dates", year.year, year.year + 1, len(year.rows))
+    if args.dry_run:
+        log.info("dry run: nothing written")
+        return 0
+    out_dir = config.DATA_DIR / "calendar"
+    output.write_calendar(out_dir, year, page, {"network_requests": requests_made})
     log.info("wrote %s", out_dir)
     return 0
 
@@ -669,6 +694,12 @@ def build_parser() -> argparse.ArgumentParser:
     pol.add_argument("--force", action="store_true", help="allow network requests during the cooldown")
     pol.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     pol.set_defaults(func=cmd_policies)
+
+    cal = sub.add_parser("calendar", help="one academic year of UF dates -> data/calendar/")
+    cal.add_argument("--dry-run", action="store_true", help="fetch and parse, but write nothing")
+    cal.add_argument("--force", action="store_true", help="allow network requests during the cooldown")
+    cal.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    cal.set_defaults(func=cmd_calendar)
 
     prg = sub.add_parser("programs", help="majors, minors, certificates -> data/programs/ (needs data/catalog/)")
     prg.add_argument("--program", help="only program ids containing this text (preview; writes nothing)")

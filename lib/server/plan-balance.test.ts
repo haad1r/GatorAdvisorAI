@@ -127,6 +127,31 @@ describe("summers", () => {
   })
 })
 
+describe("while a spring is under way", () => {
+  const spring = prepareRecord({
+    ...input,
+    attempts: input.attempts.map((a) => (a.source === "uf" ? { ...a, term: "Spring 2027" } : a)),
+    now: new Date(2027, 1, 15, 12),
+  }).record
+  const springPlan = (s: Shape) => createBalancer(engine, spring).plan(s, "earliest", { season: "spring", year: 2031 }).plan
+  const summer27: Term = { season: "summer", year: 2027 }
+
+  it("plans the summer right after it when that summer is chosen", () => {
+    expect(spring.currentTerm).toEqual({ season: "spring", year: 2027 })
+    expect(springPlan(shape({ summer: true, summerTerms: ["Summer 2027"] })).terms[0].term).toEqual(summer27)
+  })
+
+  it("starts at the next fall with summers off or that summer not chosen", () => {
+    expect(springPlan(shape()).terms[0].term).toEqual({ season: "fall", year: 2027 })
+    expect(springPlan(shape({ summer: true, summerTerms: ["Summer 2028"] })).terms.filter((t) => t.courses.length)[0].term).toEqual({ season: "fall", year: 2027 })
+  })
+
+  it("keeps a class pinned to that summer", () => {
+    const pinned = springPlan(shape({ summer: true, summerTerms: ["Summer 2027"], locks: [{ course: "ENC1101", term: summer27 }] }))
+    expect(termOfCourse(pinned, "enc1101")).toEqual(summer27)
+  })
+})
+
 describe("spreadHours", () => {
   it("leaves a plan without prose hours alone", () => {
     const p = { ...plan(shape()).plan }

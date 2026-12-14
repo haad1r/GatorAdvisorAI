@@ -1,0 +1,61 @@
+term_code,term,session,kind,label,starts,ends
+2268,Fall 2026,,registration,Fall: regular registration; $100 late fee afterward,2026-08-19,
+2268,Fall 2026,,classes,Fall classes,2026-08-20,2026-12-02
+2268,Fall 2026,,drop_add,Fall: drop/add and late registration (assigned start time),2026-08-20,2026-08-26
+2268,Fall 2026,,other,Fall: last day to withdraw without fee liability,2026-08-26,
+2268,Fall 2026,,other,Fall: fees due; residency reclassification and S/U option deadlines,2026-09-04,
+2268,Fall 2026,,holiday,Labor Day,2026-09-07,
+2268,Fall 2026,,other,Fall: degree applications; last day to withdraw with 25% refund,2026-09-11,
+2268,Fall 2026,,holiday,Homecoming,2026-10-09,2026-10-10
+2268,Fall 2026,,holiday,Veterans Day,2026-11-11,
+2268,Fall 2026,,withdraw_deadline,Fall: drop deadline (college approval); withdrawal deadline; W grades assigned,2026-11-16,
+2268,Fall 2026,,holiday,Thanksgiving break,2026-11-23,2026-11-28
+2268,Fall 2026,,other,Fall: honors theses due to college advising (confirm with college),2026-12-02,
+2268,Fall 2026,,reading,Fall reading days,2026-12-03,2026-12-04
+2268,Fall 2026,,exams,Fall final exams,2026-12-05,2026-12-11
+2268,Fall 2026,,commencement,Fall commencement (check ceremony schedule),2026-12-11,2026-12-12
+2268,Fall 2026,,grades_posted,Fall: final grades and degree status available on ONE.UF,2026-12-16,
+2268,Fall 2026,,holiday,Winter closure — university closed,2026-12-25,2027-01-01
+2271,Spring 2027,,registration,Spring: regular registration; $100 late fee afterward,2027-01-08,
+2271,Spring 2027,,classes,Spring classes,2027-01-11,2027-04-21
+2271,Spring 2027,,drop_add,Spring: drop/add and late registration (assigned start time),2027-01-11,2027-01-15
+2271,Spring 2027,,other,Spring: last day to withdraw without fee liability,2027-01-15,
+2271,Spring 2027,,holiday,"Martin Luther King, Jr. Day",2027-01-18,
+2271,Spring 2027,,other,Spring: fees due; residency reclassification deadline,2027-01-22,
+2271,Spring 2027,,other,Spring: S/U option deadline,2027-01-29,
+2271,Spring 2027,,other,Spring: degree applications; last day to withdraw with 25% refund,2027-02-05,
+2271,Spring 2027,,holiday,Spring break,2027-03-13,2027-03-20
+2271,Spring 2027,,withdraw_deadline,Spring: drop deadline (college approval); withdrawal deadline; W grades assigned,2027-04-09,
+2271,Spring 2027,,other,Spring: honors theses due to college advising (confirm with college),2027-04-21,
+2271,Spring 2027,,reading,Spring reading days,2027-04-22,2027-04-23
+2271,Spring 2027,,exams,Spring final exams,2027-04-24,2027-04-30
+2271,Spring 2027,,commencement,Spring commencement (check ceremony schedule),2027-04-30,2027-05-02
+2271,Spring 2027,,grades_posted,Spring: final grades and degree status available on ONE.UF,2027-05-05,
+2275,Summer 2027,A/C,registration,Summer A/C: regular registration; $100 late fee afterward,2027-05-07,
+2275,Summer 2027,A,classes,Summer A classes,2027-05-10,2027-06-17
+2275,Summer 2027,C,classes,Summer C classes,2027-05-10,2027-08-06
+2275,Summer 2027,A/C,drop_add,Summer A/C: drop/add and late registration (assigned start time),2027-05-10,2027-05-11
+2275,Summer 2027,A/C,other,Summer A/C: last day to withdraw without fee liability,2027-05-11,
+2275,Summer 2027,A,other,Summer A: degree applications due,2027-05-12,
+2275,Summer 2027,A,other,Summer A: S/U option; last day to withdraw with 25% refund,2027-05-19,
+2275,Summer 2027,A/C,other,Summer A/C: fees due; residency reclassification deadline,2027-05-21,
+2275,Summer 2027,C,other,Summer C: S/U option; last day to withdraw with 25% refund,2027-05-28,
+2275,Summer 2027,,holiday,Memorial Day,2027-05-31,
+2275,Summer 2027,A,other,Summer A: honors theses due to college advising (confirm with college),2027-06-09,
+2275,Summer 2027,A,withdraw_deadline,Summer A: drop deadline (college approval); withdrawal deadline; W grades assigned,2027-06-11,
+2275,Summer 2027,,holiday,Juneteenth (observed),2027-06-18,
+2275,Summer 2027,,holiday,Summer break,2027-06-21,2027-06-25
+2275,Summer 2027,A,grades_posted,Summer A: final grades and degree status available on ONE.UF,2027-06-23,
+2275,Summer 2027,B,registration,Summer B: regular registration; $100 late fee afterward,2027-06-25,
+2275,Summer 2027,B,classes,Summer B classes,2027-06-28,2027-08-06
+2275,Summer 2027,B,drop_add,Summer B: drop/add and late registration (assigned start time),2027-06-28,2027-06-29
+2275,Summer 2027,C,other,Summer C: honors theses due to college advising (catalog date; confirm with college),2027-06-28,
+2275,Summer 2027,B,other,Summer B: last day to withdraw without fee liability,2027-06-29,
+2275,Summer 2027,B/C,other,Summer B/C: degree applications due,2027-06-30,
+2275,Summer 2027,,holiday,Independence Day (observed),2027-07-05,
+2275,Summer 2027,B,other,Summer B: S/U option; last day to withdraw with 25% refund,2027-07-07,
+2275,Summer 2027,B,other,Summer B: fees due; residency reclassification deadline,2027-07-09,
+2275,Summer 2027,B,other,Summer B: honors theses due to college advising (confirm with college),2027-07-28,
+2275,Summer 2027,B/C,withdraw_deadline,Summer B/C: drop deadline (college approval); withdrawal deadline; W grades assigned,2027-07-30,
+2275,Summer 2027,,commencement,Summer commencement (check ceremony schedule),2027-08-06,2027-08-07
+2275,Summer 2027,B/C,grades_posted,Summer B/C: final grades and degree status available on ONE.UF,2027-08-11,

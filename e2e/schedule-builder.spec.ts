@@ -15,7 +15,7 @@ test("a new schedule gets a class, a meeting time and a blocked time, and saves"
   await expect(page.getByText("No schedules for Spring 2027 yet")).toBeVisible()
   await page.getByRole("button", { name: "New schedule" }).click()
   await expect(page.getByLabel("Schedule name")).toHaveValue("Schedule 1")
-  await expect(page.getByText("Primary: shown on your Schedule page")).toBeVisible()
+  await expect(page.getByText("Primary", { exact: true })).toBeVisible()
 
   await page.getByLabel("Course code or title").fill("cop3502")
   await page.getByRole("button", { name: "Search" }).click()
@@ -88,25 +88,23 @@ test("the builder fits a phone screen", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test("the registration check finds an overlap the student entered, and needs a save first", async ({ page }) => {
+test("the registration check finds an overlap the student entered, and rechecks each save", async ({ page }) => {
   await page.getByRole("group", { name: "Semester" }).getByRole("button", { name: "Fall 2026" }).click()
   const check = page.getByRole("region", { name: "Registration check" })
-  await check.getByRole("button", { name: "Check this schedule" }).click()
-  await expect(check.getByText("Some things couldn't be checked")).toBeVisible()
-  await expect(check.getByText("Overlaps can't be ruled out: some meeting times are missing.")).toBeVisible()
-  await expect(check.getByRole("heading", { name: "Never checked" })).toBeVisible()
+  await check.getByRole("switch", { name: "Registration check" }).click()
+  await expect(check.getByText("Prerequisites couldn't be checked")).toBeVisible()
+  await expect(check.getByText("credits", { exact: true })).toBeVisible()
 
   // Move COT 3100's Monday lecture onto PHY 2048's.
   await page.getByRole("button", { name: "COT 3100 details" }).click()
   await page.locator("#sections\\.0\\.meetings\\.0\\.start").fill("09:35")
   await page.locator("#sections\\.0\\.meetings\\.0\\.end").fill("10:25")
-  await expect(check.getByText("Save your changes first: the check uses the saved schedule.")).toBeVisible()
-  await expect(check.getByRole("button", { name: /Check/ })).toBeDisabled()
+  await expect(check.getByText("Save your changes to check again.")).toBeVisible()
   await page.getByRole("button", { name: "Save schedule" }).click()
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
-  await check.getByRole("button", { name: "Check this schedule" }).click()
-  await expect(check.getByText("Problems found")).toBeVisible()
-  await expect(check.getByText("COT3100 and PHY2048 meet at the same time.")).toBeVisible()
+  await expect(check.getByText("Time conflict")).toBeVisible()
+  await page.getByRole("button", { name: /^(COT 3100 and PHY 2048|PHY 2048 and COT 3100) overlap/ }).first().click()
+  await expect(page.getByText("COT3100 and PHY2048 meet at the same time.")).toBeVisible()
 })
 
 test("the plan's courses for the term are offered first, and one tap opens their sections", async ({ page }) => {
@@ -122,7 +120,6 @@ test("the plan's courses for the term are offered first, and one tap opens their
   await fromPlan.getByRole("button", { name: "Add MAS 3114" }).click()
   await page.getByRole("list", { name: "MAS 3114 sections in Spring 2027" }).getByRole("button", { name: /^Add class/ }).first().click()
   await page.getByRole("button", { name: "Back to results" }).click()
-  await expect(fromPlan.getByText("in this schedule")).toBeVisible()
   await expect(fromPlan.getByRole("button", { name: "Add MAS 3114" })).toHaveCount(0)
 })
 
@@ -139,8 +136,8 @@ test("class periods fill in meeting times, and times can still be typed", async 
 
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Wednesday").check()
-  await choose(fill.getByLabel("Period"), "4")
-  await choose(fill.getByLabel("Through"), "5")
+  await choose(fill.getByLabel("Period"), "4 · 10:40 AM")
+  await choose(fill.getByLabel("End", { exact: true }), "5 · 12:35 PM")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(fill.getByRole("status")).toHaveText("Added 2 meeting times to COP 3502C.")
   await expect(page.locator("[id='sections.0.meetings.0.start']")).toHaveValue("10:40")
@@ -219,7 +216,7 @@ test("a room typed with the period goes on each day", async ({ page }) => {
   const fill = page.getByRole("group", { name: "Add times by class period" })
   await fill.getByLabel("Monday").check()
   await fill.getByLabel("Friday").check()
-  await choose(fill.getByLabel("Period"), "4")
+  await choose(fill.getByLabel("Period"), "4 · 10:40 AM")
   await fill.getByLabel("Room").fill("CSE E119")
   await fill.getByRole("button", { name: /Add meeting times/ }).click()
   await expect(page.locator("[id='sections.0.meetings.0.location']")).toHaveValue("CSE E119")

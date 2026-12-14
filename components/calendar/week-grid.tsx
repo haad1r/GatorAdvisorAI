@@ -1,7 +1,9 @@
 import { cn } from "cn"
 import type { ScheduleMeeting, Weekday } from "@/lib/api/types"
-import { type CalendarDay, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
+import { formatCourseCode } from "@/lib/format"
+import { type CalendarDay, type CheckMarks, formatTime, layoutLanes, meetingsOn, toMinutes } from "@/lib/schedule"
 import { CalendarEvent, OpenClass } from "./calendar-event"
+import { IssueButton } from "./issue-button"
 import { NowLine } from "./now-line"
 
 /* Below this the grid scrolls inside itself instead of squashing meetings. 72px/hour gives a
@@ -21,16 +23,21 @@ export function WeekGrid({
   today,
   className,
   onSelect,
+  marks,
 }: {
   days: CalendarDay[]
   meetings: ScheduleMeeting[]
+  /** What the registration check found: conflict boxes and icons on classes. */
+  marks?: CheckMarks
   /** Today's weekday, when the semester shown is the current one. */
   today?: Weekday | null
   className?: string
   onSelect?: (m: ScheduleMeeting) => void
 }) {
   const timed = meetings.filter((m) => m.time && days.some((d) => d.weekday === m.time!.day))
-  const startHour = Math.min(8, ...timed.map((m) => Math.floor(toMinutes(m.time!.start) / 60)))
+  const boxed = new Set(marks?.conflicts.flatMap((c) => c.meetingIds))
+  /* A conflict box needs its warning strip (2rem, under half an hour) above the first class in it. */
+  const startHour = Math.min(8, ...timed.map((m) => Math.floor((toMinutes(m.time!.start) - (boxed.has(m.id) ? 30 : 0)) / 60)))
   const endHour = Math.max(18, ...timed.map((m) => Math.ceil(toMinutes(m.time!.end) / 60)))
   const hourCount = endHour - startHour
   const total = hourCount * 60
@@ -98,10 +105,31 @@ export function WeekGrid({
             >
               {isToday && <NowLine startHour={startHour} endHour={endHour} />}
               {dayMeetings.length === 0 && <p className="sr-only">No classes</p>}
+              {/* Behind the classes, with a strip above them for the warning. */}
+              {marks?.conflicts
+                .filter((c) => c.day === day.weekday)
+                .map((c) => (
+                  <div
+                    key={c.id}
+                    className="absolute inset-x-0.5 rounded-lg bg-destructive/10 ring-1 ring-destructive/50"
+                    style={{
+                      top: `calc(${pct(toMinutes(c.start) - startHour * 60)} - 2rem)`,
+                      height: `calc(${pct(toMinutes(c.end) - toMinutes(c.start))} + 2rem + 2px)`,
+                    }}
+                  >
+                    <IssueButton
+                      severity="error"
+                      items={c.items}
+                      about={`${[...new Set(c.meetingIds.map((id) => formatCourseCode(meetings.find((m) => m.id === id)!.courseCode)))].join(" and ")} overlap`}
+                      className="absolute top-0.5 right-1 z-10 size-6"
+                    />
+                  </div>
+                ))}
               <ol>
                 {dayMeetings.map((m) => {
                   const start = toMinutes(m.time!.start) - startHour * 60
                   const length = toMinutes(m.time!.end) - toMinutes(m.time!.start)
+                  const flag = marks?.flags.get(m.id)
                   return (
                     <li
                       key={m.id}
@@ -109,12 +137,13 @@ export function WeekGrid({
                       style={{
                         top: pct(start),
                         height: pct(length),
-                        left: `${(lane.get(m.id)! / count) * 100}%`,
-                        width: `${100 / count}%`,
+                        left: `${(lane.get(m.id)! / count.get(m.id)!) * 100}%`,
+                        width: `${100 / count.get(m.id)!}%`,
                       }}
                     >
-                      <CalendarEvent meeting={m} compact fixedHeight className="h-full text-[15px] leading-tight" />
+                      <CalendarEvent meeting={m} flag={flag?.severity} compact fixedHeight className="h-full text-[15px] leading-tight" />
                       {onSelect && <OpenClass meeting={m} onSelect={onSelect} />}
+                      {flag && <IssueButton {...flag} about={formatCourseCode(m.courseCode)} className="absolute top-1 right-1.5 z-10 size-6" />}
                     </li>
                   )
                 })}
