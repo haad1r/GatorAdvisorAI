@@ -14,3 +14,6 @@ export function programsLabel(programs: NamedProgram[]) {
     })
     .join(", ")
 }
+
+/** The id of a requirement's row on the plan's breakdown, for linking to it. */
+export const requirementAnchor = (requirementId: string) => `bd-${requirementId.replace(/[^a-z0-9]+/gi, "-")}`

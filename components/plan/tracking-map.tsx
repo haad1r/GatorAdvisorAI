@@ -20,7 +20,7 @@ const DOT: Record<TrackingStatus, { icon: typeof CheckIcon; className: string }>
  * a row and one opens below (the next deadline first); on phones every stop is
  * listed down the line with its details.
  */
-export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][number] }) {
+export function TrackingMap({ tracking, label }: { tracking: PlanBreakdown["tracking"][number]; label?: string }) {
   const [chosen, setChosen] = React.useState(tracking.nextDeadline ?? tracking.milestones[0]?.id ?? null)
   const bySemester = [...new Set(tracking.milestones.map((m) => m.semester))].map((semester) => ({
     semester,
@@ -36,6 +36,7 @@ export function TrackingMap({ tracking }: { tracking: PlanBreakdown["tracking"][
         <h2 id={headingId} className="text-lg font-semibold">
           Critical Tracking
         </h2>
+        {label && <p className="text-sm text-muted-foreground">{label}</p>}
       </div>
 
       {/* Wide screens: one row of stops, details for the chosen semester below. */}

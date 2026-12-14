@@ -465,6 +465,7 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
       catalog: engine.catalog,
       removedFrom,
       removed: (request.removed ?? []).map(toCourseId),
+      shared,
     })
     return { plan: result.plan, view }
   } catch {
