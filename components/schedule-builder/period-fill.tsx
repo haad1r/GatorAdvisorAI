@@ -44,8 +44,10 @@ export function PeriodFill({
   const [done, setDone] = React.useState("")
   const periods = PERIODS[table]
   const fromIndex = periods.findIndex((p) => p.period === from)
-  // Each period with the time it starts, as the chart gives it.
+  // Each period with the time it starts, or for End the time it ends, as the chart gives them.
   const choice = (x: (typeof periods)[number]) => ({ value: x.period, label: `${x.period} · ${formatTime(x.start)}` })
+  const ending = (x: (typeof periods)[number]) => ({ value: x.period, label: `${x.period} · ${formatTime(x.end)}` })
+  const first = periods[fromIndex]
 
   function apply() {
     const r = addPeriodMeetings(meetings, { table, kind, days, from, through, location: room, online })
@@ -90,13 +92,14 @@ export function PeriodFill({
             />
           )}
         </FormField>
-        <FormField id={`${id}.through`} label="Through" className="col-span-2 sm:col-span-1">
+        <FormField id={`${id}.through`} label="End" className="col-span-2 sm:col-span-1">
           {(p) => (
             <Select
               {...p}
               value={through}
               onValueChange={setThrough}
-              options={[{ value: "", label: "Same" }, ...periods.slice(Math.max(fromIndex + 1, 0)).map(choice)]}
+              // The start period itself means a single period ("" keeps that as the default).
+              options={[{ value: "", label: first ? ending(first).label : "Same as start" }, ...periods.slice(fromIndex + 1).map(ending)]}
             />
           )}
         </FormField>

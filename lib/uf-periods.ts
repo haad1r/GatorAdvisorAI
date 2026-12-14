@@ -71,7 +71,7 @@ export function periodTimes(table: PeriodTable, from: string, through = ""): Per
   if (a < 0) return { ok: false, error: `Period ${from.trim().toUpperCase()} isn't in the ${chart(table)} chart.` }
   const b = through.trim() ? find(table, through) : a
   if (b < 0) return { ok: false, error: `Period ${through.trim().toUpperCase()} isn't in the ${chart(table)} chart.` }
-  if (b < a) return { ok: false, error: "The last period has to come after the first." }
+  if (b < a) return { ok: false, error: "The end period has to come after the start." }
   const list = PERIODS[table]
   return { ok: true, start: list[a].start, end: list[b].end }
 }
