@@ -1,4 +1,6 @@
 import "server-only"
+import { listColors } from "@/lib/server/course-colors"
+import { withColors } from "@/lib/course-colors"
 import { db } from "@/lib/server/db"
 import { getEngine } from "@/lib/server/engine"
 import { ratingsFor } from "@/lib/server/courses"
@@ -28,8 +30,13 @@ type MeetingRow = {
   online: boolean
 }
 
-/** The student's primary schedule for one semester (`requested`, else the current one): weekly meetings and dated exams. */
+/** The student's primary schedule for one semester (`requested`, else the current one): weekly meetings and dated exams, in their course colours. */
 export async function termSchedule(userId: string, requested: string | null): Promise<TermSchedule> {
+  const [result, colors] = await Promise.all([primarySchedule(userId, requested), listColors(userId).catch(() => ({}))])
+  return { ...result, meetings: withColors(result.meetings, colors) }
+}
+
+async function primarySchedule(userId: string, requested: string | null): Promise<TermSchedule> {
   const current = codeOfTerm(termName(termInSession(new Date())))
   const code = requested ?? current
 

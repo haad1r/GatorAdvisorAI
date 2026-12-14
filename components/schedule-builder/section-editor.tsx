@@ -8,6 +8,8 @@ import { formatCredits } from "@/components/courses/labels"
 import { InstructorRating } from "@/components/ratings/instructor-rating"
 import { ClassCard } from "@/components/classes/class-card"
 import { MeetingFields } from "@/components/classes/meeting-fields"
+import { ColorPicker } from "@/components/classes/color-picker"
+import type { CourseColor } from "@/lib/course-colors"
 import type { MeetingEntry, SavedSection } from "@/lib/api/types"
 import { formatCourseCode } from "@/lib/format"
 import type { FormState } from "@/lib/forms"
@@ -22,6 +24,8 @@ export function SectionEditor({
   openedAt = 0,
   onChange,
   onRemove,
+  color,
+  onColors,
 }: {
   section: SavedSection
   index: number
@@ -32,6 +36,8 @@ export function SectionEditor({
   openedAt?: number
   onChange: (meetings: MeetingEntry[]) => void
   onRemove: () => void
+  color: CourseColor | null
+  onColors: (colors: Record<string, CourseColor>) => void
 }) {
   const code = formatCourseCode(section.courseCode)
   const [open, setOpen] = React.useState(() => section.meetings.length === 0 && !isOnline(section.delivery))
@@ -73,6 +79,7 @@ export function SectionEditor({
         }
       />
       <div id={fields} className={cn("flex flex-col gap-3 rounded-lg border border-border bg-card p-4", !shown && "hidden")}>
+        <ColorPicker courseCode={section.courseCode} value={color} onSaved={onColors} />
         {section.instructors.length > 0 && (
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             {section.instructors.map((t) => (

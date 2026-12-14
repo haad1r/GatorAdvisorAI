@@ -5,6 +5,7 @@
 
 import type { FieldErrors } from "@/lib/forms"
 import type { OnboardingProfile } from "@/lib/onboarding"
+import type { CourseColor } from "@/lib/course-colors"
 
 export type ApiResult<T> =
   | { ok: true; data: T }
@@ -721,6 +722,8 @@ export type ScheduleMeeting = {
   online: boolean
   /** Empty when UF hasn't named one yet ("Staff"). Same for every meeting of a section. */
   instructors: Instructor[]
+  /** The colour the student picked for the course; unset keeps the kind's colour. Exams stay orange. */
+  color?: CourseColor | null
 }
 
 /** A one-off exam. `time.day` is the date's weekday. */
@@ -813,6 +816,10 @@ export type GradeSave = { term: string; courseCode: string; grade: string | null
 export type TeacherSuggestions = { term: string; courseCode: string; inTerm: Instructor[]; otherTerms: Instructor[] }
 
 export type ClassDetailList = { details: ClassDetail[] }
+
+/** GET/PUT /api/course-colors: the colour picked for each course, by course code. Unlisted courses keep the defaults. */
+export type CourseColors = { colors: Record<string, CourseColor> }
+export type CourseColorSave = { courseCode: string; color: CourseColor | null }
 
 export type SavedSchedule = {
   id: string

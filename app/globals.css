@@ -14,6 +14,12 @@
   --color-attention-foreground: var(--attention-foreground);
   --color-canvas: var(--canvas);
   --color-event-lab: var(--event-lab);
+  --color-course-blue: var(--course-blue);
+  --color-course-violet: var(--course-violet);
+  --color-course-sky: var(--course-sky);
+  --color-course-teal: var(--course-teal);
+  --color-course-green: var(--course-green);
+  --color-course-slate: var(--course-slate);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -67,6 +73,13 @@
   --background: #FFFFFF;
   /* Calendar lab meetings and "met" status. */
   --event-lab: #16794A;
+  /* Course colours a student can pick for a class (lib/course-colors.ts): cool hues only, so none reads as a warning. */
+  --course-blue: var(--blue);
+  --course-violet: #6D28D9;
+  --course-sky: #0369A1;
+  --course-teal: #0F766E;
+  --course-green: #16794A;
+  --course-slate: #475569;
   /* Page behind the sidebar and the content sheet. */
   --canvas: #F3F4F7;
   --foreground: #0E1525;
@@ -123,6 +136,12 @@
   --background: #16171B;
   --canvas: #0D0E11;
   --event-lab: #4BD293;
+  --course-blue: #8EA7FF;
+  --course-violet: #C4B5FD;
+  --course-sky: #7DD3FC;
+  --course-teal: #5EEAD4;
+  --course-green: #4BD293;
+  --course-slate: #CBD5E1;
   --foreground: #ECEDF0;
   --card: #16171B;
   --card-foreground: #ECEDF0;

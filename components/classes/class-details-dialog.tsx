@@ -33,6 +33,8 @@ import { isOnline } from "@/lib/schedule"
 import { MAX_INSTRUCTOR, validateClassDetail } from "@/lib/schedules"
 import { ClassFacts, type ClassInfo } from "./class-card"
 import { MeetingFields } from "./meeting-fields"
+import { ColorPicker } from "./color-picker"
+import type { CourseColor } from "@/lib/course-colors"
 import { SectionLookup } from "./section-lookup"
 
 /* The meeting fields and their errors are named "class.meetings.0.start"; the API names them "meetings.0.start". */
@@ -50,6 +52,8 @@ type Props = {
   /** Terms already over have no sections to pick from: the teacher is typed instead. */
   published?: boolean
   grade?: GradeField
+  /** The course's colour as the caller knows it, and what to do once a pick saves. Without it the picker loads the colour itself. */
+  color?: { value: CourseColor | null; onSaved: (colors: Record<string, CourseColor>) => void }
 }
 
 const GRADE_CHOICES = [{ value: "", label: "No grade yet" }, ...GRADES.map((g) => ({ value: g, label: g }))]
@@ -69,6 +73,7 @@ export function ClassDetailsDialog({
   save,
   published = true,
   grade,
+  color,
 }: Props & {
   /** The saved details, or null once cleared. */
   onSaved?: (detail: ClassDetail | null) => void
@@ -86,9 +91,13 @@ export function ClassDetailsDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={editing ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl" : "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"}>
         <DialogHeader>
-          <DialogTitle className="pr-8 pl-0 text-left text-lg leading-snug">
-            <span className="font-mono">{code}</span> {title}
-          </DialogTitle>
+          {/* While editing, the course's colour sits right after its name. */}
+          <div className="flex items-center gap-1 pr-8">
+            <DialogTitle className="pl-0 text-left text-lg leading-snug">
+              <span className="font-mono">{code}</span> {title}
+            </DialogTitle>
+            {editing && <ColorPicker courseCode={courseCode} value={color?.value} onSaved={color?.onSaved} labelled={false} />}
+          </div>
           <p className="text-sm text-muted-foreground">{term.name}</p>
         </DialogHeader>
         {editing ? (

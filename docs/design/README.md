@@ -29,6 +29,7 @@
 | `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Progress bar track and fill; the empty slot of an unplanned term |
 | `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
 | `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring`, 3:1 or more) |
+| `--course-*` | blue `#0021A5`, violet `#6D28D9`, sky `#0369A1`, teal `#0F766E`, green `#16794A`, slate `#475569` | `#8EA7FF`, `#C4B5FD`, `#7DD3FC`, `#5EEAD4`, `#4BD293`, `#CBD5E1` | Course colours a student picks for a class (`lib/course-colors.ts`). Cool hues only: red, orange and amber mean problems. A block is the colour at 12%; exams stay orange |
 
 ### Status
 
@@ -160,6 +161,7 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 - Meetings without a time sit above the calendar, never placed. Exams happen once, so they are listed by date under it (past ones marked), with a link to them at the top.
 - Summer says that A, B and C classes show together: the data we keep has no section dates.
 - In the builder, Your week is drawn at full height, never scrolling inside itself. Classes side by side split the column only while they overlap. The registration check is a switch; while on it rechecks each save. Overlapping classes sit in one red box with a warning icon at its top; any other finding is an icon on the class (red problem, orange couldn't check, grey worth knowing). Icons have no words: each opens a focus card saying what and why. The panel shows one tile per kind of finding with the classes as chips, and the credits; nothing else.
+- A class's colour is picked while editing it (the builder's class panel, or Edit in the class dialog): a dot in the current colour, ringed in a lighter shade of it, and a chevron that drops the other colours down one after another. It saves at once and colours that course on the week everywhere.
 
 ### Advisor
 

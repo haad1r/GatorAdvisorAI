@@ -13,6 +13,7 @@ import { LoadingBlock } from "@/components/feedback/loading-block"
 import { formatCredits } from "@/components/courses/labels"
 import { toErrorPanel } from "@/lib/api/errors"
 import type { ApiError, ClassDetail, PlanResponse, SavedSchedule, ScheduleList } from "@/lib/api/types"
+import type { CourseColor } from "@/lib/course-colors"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { MAX_SCHEDULES } from "@/lib/schedules"
@@ -66,6 +67,15 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
       live = false
     }
   }, [api, term.code])
+
+  const [colors, setColors] = React.useState<Record<string, CourseColor>>({})
+  React.useEffect(() => {
+    let live = true
+    void api.getCourseColors().then((r) => live && r.ok && setColors(r.data.colors))
+    return () => {
+      live = false
+    }
+  }, [api])
 
   async function create(copyFrom?: SavedSchedule) {
     setBusy(true)
@@ -166,6 +176,8 @@ function Builder({ initial, planned, onTerm, onReload }: { initial: ScheduleList
           planned={planned}
           details={details}
           onDetails={refreshDetails}
+          colors={colors}
+          onColors={setColors}
           busy={busy}
           onSaved={saved}
           onDirty={setDirty}
