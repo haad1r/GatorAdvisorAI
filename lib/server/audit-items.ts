@@ -40,7 +40,7 @@ function fromReason(reason: Reason, program: { id: string; name: string }, requi
   }
   if (reason.code === "missing_grade") return { ...at, kind: "fix", title: course ? `${course} has no grade` : `${requirement}: a grade is missing`, action: { label: "Add the grade", href: FIX_COURSES } }
   if (reason.code === "unknown_course") return { ...at, kind: "fix", title: course ? `${course} isn't in UF's catalog` : `${requirement}: an unknown course`, action: { label: "Fix the course", href: FIX_COURSES } }
-  if (UNKNOWNS.has(reason.code)) return { ...at, kind: "warning", title: `Ask your advisor: ${requirement}`, action: null }
+  if (UNKNOWNS.has(reason.code)) return { ...at, kind: "warning", title: `Ask your advisor: ${requirement}`, action: null, stays: true }
   return null
 }
 
@@ -90,12 +90,14 @@ export function auditItems(audit: StudentAudit, leftOut: LeftOut[], tracking: Tr
   }
   for (const t of tracking) {
     for (const m of t.milestones) {
-      if (m.status !== "not_met" && m.status !== "at_risk") continue
+      if (m.status !== "not_met" && m.status !== "at_risk" && m.status !== "unknown") continue
       const at = { programId: t.programId, requirementId: m.id, detail: `${m.description} (due ${m.deadlineTerm}). ${m.reason}`, identity: `${m.deadlineTerm} ${m.description}` }
       drafts.push(
         m.status === "not_met"
           ? { ...at, kind: "fix", title: `Critical Tracking: ${m.description}`, action: { label: "See your plan", href: "/plan?view=breakdown" } }
-          : { ...at, kind: "warning", title: `Due ${m.deadlineTerm}: ${m.description}`, action: null }
+          : m.status === "at_risk"
+            ? { ...at, kind: "warning", title: `Due ${m.deadlineTerm}: ${m.description}`, action: null }
+            : { ...at, kind: "warning", title: `Couldn't check: ${m.description}`, action: null, stays: true }
       )
     }
   }

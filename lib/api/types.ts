@@ -982,8 +982,9 @@ export type DegreeAudit = {
     countedInProgress: number
     /** Earned credits no requirement here uses (extra transfer, exam or elective credit, free electives). 0 when none. */
     notCounted: number
-    /** UF credits as the plan counts them: finished (taken) and this term (now). No AP, transfer or later terms. */
-    uf: { taken: number; now: number }
+    /** UF credits as the plan counts them: finished (taken) and this term (now). No AP, transfer or later terms.
+     *  passed: finished classes with a passing grade on record, so none still waiting on one. */
+    uf: { taken: number; now: number; passed: number }
   }
   /** UF's official current term. */
   currentTerm: string
@@ -1020,6 +1021,8 @@ export type AuditItem = {
   programId: string | null
   requirementId: string | null
   action: { label: string; href: string } | null
+  /** A warning that can't be dismissed: the only to-do the student has for that unknown. */
+  stays?: true
 }
 
 /** #8 answer 4. */

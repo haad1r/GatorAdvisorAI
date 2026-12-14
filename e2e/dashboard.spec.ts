@@ -6,10 +6,10 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/dashboard?mock=off")
 })
 
-test("the summary names the programs and counts UF credits done, with no summer bars", async ({ page }) => {
+test("the summary names the programs and counts UF credits done, with no bar for a summer without classes", async ({ page }) => {
   const path = page.getByRole("region", { name: "Expected graduation" })
   await expect(path.getByText("Computer Science major", { exact: true })).toBeVisible()
-  await expect(path.getByText(/^35( of \d+)? credits done$/)).toBeVisible()
+  await expect(path.getByText(/^22( of \d+)? UF credits done, 13 in progress$/)).toBeVisible()
   await expect(path.getByText(/still needed|in progress ·|requirement credits/)).toHaveCount(0)
   await expect(path.getByRole("list", { name: /Your terms/ }).getByLabel(/^Summer /)).toHaveCount(0)
 })

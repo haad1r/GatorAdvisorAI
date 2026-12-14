@@ -167,14 +167,15 @@ function PathSummary({ profile, audit, plan }: { profile: Profile; audit: Degree
         </p>
       )}
       <p className="text-[15px] text-muted-foreground">
-        <span className="font-semibold text-foreground">{uf.taken + uf.now}</span>
-        {plan ? (
+        <span className="font-semibold text-foreground">{uf.passed}</span>
+        {/* The plan's own total, so only where the degree's total is known too. */}
+        {plan && audit.credits.required !== null ? (
           <>
             {" "}
             of <span className="font-semibold text-foreground">{plan.credits.uf.total}</span>
           </>
         ) : null}{" "}
-        credits done
+        UF credits done{uf.now > 0 ? `, ${uf.now} in progress` : ""}
       </p>
       <Link href="/audit" className={standaloneLink}>
         View degree audit
@@ -185,14 +186,15 @@ function PathSummary({ profile, audit, plan }: { profile: Profile; audit: Degree
 
 /**
  * One bar per fall and spring term from the student's first to their expected
- * graduation; summers are left out, so during a summer no bar is "now". Past
+ * graduation, plus any summer in that span with classes. Past
  * terms: UF credits passed. This term: UF credits being taken. Later terms: the
  * saved plan's, or an empty slot.
  */
 function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse | null): TermBar[] {
   const planned = new Map((plan?.plan?.terms ?? []).map((t) => [t.term, { credits: t.credits, courses: t.courses.map((c) => (c.courseCode ? formatCourseCode(c.courseCode) : c.label)) }]))
   const credits = new Map(audit.terms.map((t) => [t.term, t]))
-  const terms = termsBetween(profile.entryTerm, profile.expectedGraduation)
+  const summers = [...credits.keys(), ...[...planned].filter(([, p]) => p.courses.length).map(([t]) => t)].filter((t) => t.startsWith("Summer"))
+  const terms = termsBetween(profile.entryTerm, profile.expectedGraduation, summers)
   const now = termOrder(audit.currentTerm)
   if (now == null) return []
 

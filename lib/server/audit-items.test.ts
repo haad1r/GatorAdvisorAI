@@ -82,6 +82,13 @@ describe("auditItems", () => {
     ])
   })
 
+  it("keeps an unknown milestone listed, and doesn't let advisor notes be dismissed", () => {
+    const milestone = { id: "m1", semester: 3, description: "Complete MAC 2312", deadlineTerm: "Fall 2026", status: "unknown" as const, reason: "No grade to check.", sources: [] }
+    const tracking: TrackingProgram[] = [{ programId: "p1", programName: "CS", nextDeadline: null, milestones: [milestone] }]
+    const items = auditItems(audit([program("p1", "Computer Science")], [unknown("a", "Core", "rule_not_modeled", "Prose.")]), [], tracking)
+    expect(items.map((i) => [i.title, i.kind, i.stays])).toEqual(expect.arrayContaining([["Couldn't check: Complete MAC 2312", "warning", true], ["Ask your advisor: Core", "warning", true]]))
+  })
+
   it("orders fixes first and gives each item a stable key short enough to save", () => {
     const run = () =>
       auditItems(

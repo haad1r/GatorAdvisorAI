@@ -121,8 +121,7 @@ function ProgramHeader({
   credits: PlanBreakdown["programs"][number]["credits"]
   short: number
 }) {
-  const needed = credits.needed ?? credits.done + credits.inProgress + credits.planned + short
-  const pct = (n: number) => `${needed ? (n / needed) * 100 : 0}%`
+  const pct = (n: number) => `${credits.needed ? (n / credits.needed) * 100 : 0}%`
   const parts = [
     credits.inProgress && `${credits.inProgress} taking now`,
     credits.planned && `${credits.planned} planned`,
@@ -140,12 +139,15 @@ function ProgramHeader({
         <span className="text-5xl leading-none font-semibold tracking-[-0.04em] tabular-nums sm:text-6xl">{credits.done}</span>
         <span className="text-lg text-muted-foreground">{credits.needed === null ? "credits done" : `of ${credits.needed} credits done`}</span>
       </p>
-      <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">
-        <span className="h-full bg-track-done" style={{ width: pct(credits.done) }} />
-        <span className="h-full bg-primary" style={{ width: pct(credits.inProgress) }} />
-        <span className="h-full bg-brand-blue/35 dark:bg-brand-blue/45" style={{ width: pct(credits.planned) }} />
-        {short > 0 && <span className="h-full rounded-r-full border-2 border-dashed border-destructive" style={{ width: pct(short) }} />}
-      </div>
+      {/* No bar without a real total: there's nothing to draw a share of. */}
+      {credits.needed !== null && (
+        <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">
+          <span className="h-full bg-track-done" style={{ width: pct(credits.done) }} />
+          <span className="h-full bg-primary" style={{ width: pct(credits.inProgress) }} />
+          <span className="h-full bg-brand-blue/35 dark:bg-brand-blue/45" style={{ width: pct(credits.planned) }} />
+          {short > 0 && <span className="h-full rounded-r-full border-2 border-dashed border-destructive" style={{ width: pct(short) }} />}
+        </div>
+      )}
       {parts.length > 0 && <p className="text-[15px] text-muted-foreground">{sentence(parts)}.</p>}
     </div>
   )

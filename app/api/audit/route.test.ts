@@ -68,8 +68,8 @@ describe("GET /api/audit and /api/tracking", () => {
       return { data: [...saved].map((item_key) => ({ item_key })) }
     }
     const put = (body: unknown) => dismissals.PUT(new Request("http://test/api/audit/dismissals", { method: "PUT", body: JSON.stringify(body) }))
-    expect(await (await put({ key: "warning:a", dismissed: true })).json()).toEqual({ keys: ["warning:a"] })
-    expect(await (await put({ key: "warning:a", dismissed: false })).json()).toEqual({ keys: [] })
+    expect(await (await put({ key: "warning:p1:core:0123456789", dismissed: true })).json()).toEqual({ keys: ["warning:p1:core:0123456789"] })
+    expect(await (await put({ key: "warning:p1:core:0123456789", dismissed: false })).json()).toEqual({ keys: [] })
     expect((await put({ key: "x".repeat(201), dismissed: true })).status).toBe(400)
     clerk.userId = null
     expect((await dismissals.GET()).status).toBe(401)

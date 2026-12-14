@@ -76,8 +76,8 @@
   /* Course colours a student can pick for a class (lib/course-colors.ts): no reds, which mean problems. */
   --course-blue: #2F6BFF;
   --course-green: #1FA85B;
-  --course-yellow: #EAB308;
-  --course-orange: #F97316;
+  --course-yellow: #A87B00;
+  --course-orange: #E0590B;
   --course-purple: #8B5CF6;
   --course-grey: #6B7280;
   /* Page behind the sidebar and the content sheet. */

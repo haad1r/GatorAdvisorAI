@@ -56,8 +56,8 @@ export function AuditView() {
         <LoadingBlock />
       ) : (
         <NeedsYou
-          items={all.filter((i) => i.kind === "fix" || !hidden.has(i.key))}
-          dismissed={all.filter((i) => i.kind === "warning" && hidden.has(i.key))}
+          items={all.filter((i) => i.kind === "fix" || i.stays || !hidden.has(i.key))}
+          dismissed={all.filter((i) => i.kind === "warning" && !i.stays && hidden.has(i.key))}
           error={error}
           onDismiss={(key) => void dismiss(key, true)}
           onRestore={(key) => void dismiss(key, false)}

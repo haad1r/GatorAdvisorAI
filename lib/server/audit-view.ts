@@ -190,7 +190,11 @@ export function toDegreeAudit(
       // The engine counts each course once in totals; the floor guards a
       // record whose applied credits exceed its earned ones (ungraded rows).
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
-      uf: { taken: uf.taken, now: uf.now },
+      uf: {
+        taken: uf.taken,
+        now: uf.now,
+        passed: record.attempts.filter((r) => r.source === "uf" && r.status === "completed" && r.grade && meetsMinimum(r.grade)).reduce((n, r) => n + r.credits, 0),
+      },
     },
     currentTerm: termName(record.currentTerm),
     terms: termCredits(record),

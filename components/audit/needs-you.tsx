@@ -50,7 +50,7 @@ export function NeedsYou({
                   </Link>
                 )}
               </div>
-              {item.kind === "warning" && (
+              {item.kind === "warning" && !item.stays && (
                 <Button variant="ghost" size="icon" className="size-10 rounded-full text-muted-foreground" aria-label={`Dismiss: ${item.title}`} onClick={() => onDismiss(item.key)}>
                   <XIcon aria-hidden="true" />
                 </Button>

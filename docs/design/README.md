@@ -29,7 +29,7 @@
 | `--track` / `--track-done` | `#EEF0F5` / `#1C2539` | `#2A2D34` / `#D9DCE3` | Progress bar track and fill; the empty slot of an unplanned term |
 | `--destructive` | `#C0262D` | `#FF8A8A` | Errors and delete |
 | `--ring` | `#2F5BD8` | `#8EA7FF` | Focus rings (`ring-3 ring-ring`, 3:1 or more) |
-| `--course-*` | blue `#2F6BFF`, green `#1FA85B`, yellow `#EAB308`, orange `#F97316`, purple `#8B5CF6`, grey `#6B7280` | `#8EB4FF`, `#5EDB94`, `#FACC15`, `#FB923C`, `#C4A5FD`, `#A1A8B5` | Course colours a student picks for a class (`lib/course-colors.ts`). No red, which means a problem. A block is the colour at 20%; exams keep their orange tint, with an orange outline and an "Exam" tag |
+| `--course-*` | blue `#2F6BFF`, green `#1FA85B`, yellow `#A87B00`, orange `#E0590B`, purple `#8B5CF6`, grey `#6B7280` | `#8EB4FF`, `#5EDB94`, `#FACC15`, `#FB923C`, `#C4A5FD`, `#A1A8B5` | Course colours a student picks for a class (`lib/course-colors.ts`). No red, which means a problem. A block is the colour at 20%; exams keep their orange tint, with an orange outline and an "Exam" tag |
 
 ### Status
 
