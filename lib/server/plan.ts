@@ -533,9 +533,10 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
   const check = (d: PlanDraft) => timedSync("validate", () => engine.validatePlan(record, { ...d, creditCap: request.creditCap }))
   // A course's own notes name its term, so compare them without it: the same note in a new term isn't new.
   const plain = (message: string) => message.replace(/ in (Spring|Summer|Fall) \d{4}: /, ": ")
-  // Errors, and the credit limit; notes about rules the engine can't read yet are on the course wherever it goes.
-  const counted = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || /credit cap/.test(i.message))
-  const had = new Set(counted(draft).map((i) => plain(i.message)))
+  // Errors, and an offering that can't be confirmed there; only errors block the move.
+  // Notes about rules the engine can't read yet are on the course wherever it goes.
+  const found = (d: PlanDraft) => check(d).issues.filter((i) => i.severity === "error" || i.code === "offering_unconfirmed" || /credit cap/.test(i.message))
+  const had = new Set(found(draft).map((i) => plain(i.message)))
 
   const options = terms.map((term): PlanMoveOption => {
     if (term === from) return { term, current: true, ok: true, reason: null, graduation: now.view.targetTerm, delayed: 0, issues: [] }
@@ -545,13 +546,15 @@ export function moveOptions(record: AcademicRecord, request: PlanRequest, course
     if (at === -1 || compareTerms(moved[at].term, target) !== 0) moved.splice(at === -1 ? moved.length : at, 0, { term: target, courses: [] })
     const slot = moved.find((t) => compareTerms(t.term, target) === 0)!
     slot.courses = [...slot.courses, id]
-    const issues = moveIssues([...new Set(counted({ ...draft, terms: moved }).filter((i) => !had.has(plain(i.message))).map((i) => i.message))], id)
+    const added = found({ ...draft, terms: moved }).filter((i) => !had.has(plain(i.message)))
+    added.sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"))
+    const issues = moveIssues([...new Set(added.map((i) => i.message))], id)
     const there = [...before].flatMap(([c, t]) => (t === term ? [c.toLowerCase()] : []))
     const keeps = takenWith(engine.catalog, id, there).map((c) => c.toUpperCase())
     return {
       term,
       current: false,
-      ok: issues.length === 0,
+      ok: added.every((i) => i.severity !== "error"),
       reason: issues[0] ?? null,
       graduation: null,
       delayed: 0,

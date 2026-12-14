@@ -25,6 +25,7 @@ import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { formatCourseCode } from "@/lib/format"
 import { dropCard, moveCards } from "@/lib/plan-optimistic"
+import { drainSaves } from "@/lib/plan-saves"
 
 /** How long to wait after a change before saving, so a few quick clicks save once. */
 const SAVE_DELAY_MS = 400
@@ -102,7 +103,8 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
   const [registration, setRegistration] = React.useState<string | null>(null)
 
   const version = React.useRef(initial.saved?.version ?? 0)
-  const [lastSaved, setLastSaved] = React.useState<PlanRequest | null>(initial.saved?.request ?? null)
+  const savedRequest = React.useRef<PlanRequest | null>(initial.saved?.request ?? null)
+  const unsaved = React.useRef<PlanRequest | null>(null)
   const queued = React.useRef<PlanRequest | null>(null)
   const running = React.useRef(false)
   const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -111,32 +113,42 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     if (running.current) return
     running.current = true
     try {
-      while (queued.current) {
-        const next = queued.current
-        queued.current = null
-        setStatus("saving")
-        const result = await api.savePlan(version.current, next, planId.current)
-        if (!result.ok) {
-          setError(result.error)
+      await drainSaves<PlanRequest, PlanResponse>({
+        take: () => {
+          const next = queued.current
+          queued.current = null
+          if (next) setStatus("saving")
+          return next
+        },
+        send: (next) => api.savePlan(version.current, next, planId.current),
+        confirm: (next, data) => {
+          version.current = data.saved?.version ?? version.current
+          planId.current = data.saved?.id ?? planId.current
+          setActiveId(planId.current ?? null)
+          setPlans(data.plans)
+          confirmed.current = data.plan
+          savedRequest.current = next
+        },
+        done: (data) => {
+          setError(null)
+          setPlan(data.plan)
+          setStatus("saved")
+        },
+        // Show what the server has again, settings included; "Try saving again" resends the change.
+        fail: (next, failure) => {
+          unsaved.current = queued.current ?? next
+          queued.current = null
+          clearTimeout(timer.current)
+          setError(failure)
           setStatus("failed")
           setPlan(confirmed.current)
-          return
-        }
-        version.current = result.data.saved?.version ?? version.current
-        planId.current = result.data.saved?.id ?? planId.current
-        setActiveId(planId.current ?? null)
-        setPlans(result.data.plans)
-        setLastSaved(next)
-        if (queued.current) continue
-        setError(null)
-        confirmed.current = result.data.plan
-        setPlan(result.data.plan)
-        setStatus("saved")
-      }
+          setRequest(savedRequest.current ?? initial.defaults)
+        },
+      })
     } finally {
       running.current = false
     }
-  }, [api])
+  }, [api, initial])
 
   const save = React.useCallback(
     (next: PlanRequest, wait = SAVE_DELAY_MS) => {
@@ -170,10 +182,13 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
     save(next)
   }
 
-  function undo() {
-    if (!lastSaved) return
+  function retry() {
+    const next = unsaved.current
+    if (!next) return
     setError(null)
-    change(lastSaved, "Back to your last saved plan.")
+    setRequest(next)
+    setStatus("saving")
+    save(next, 0)
   }
 
   // Moving a course chosen for credits to choose keeps it counted for them.
@@ -244,7 +259,7 @@ function Planner({ initial, onReload, onShow }: { initial: PlanResponse; onReloa
         <LoadingBlock />
       )}
 
-      {error && <SaveError error={error} onRetry={() => save(request, 0)} onUndo={lastSaved ? undo : null} onReload={onReload} />}
+      {error && <SaveError error={error} onRetry={retry} onDismiss={() => setError(null)} onReload={onReload} />}
 
       {plan && (
         <>
@@ -415,7 +430,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => 
   )
 }
 
-function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRetry: () => void; onUndo: (() => void) | null; onReload: () => void }) {
+function SaveError({ error, onRetry, onDismiss, onReload }: { error: ApiError; onRetry: () => void; onDismiss: () => void; onReload: () => void }) {
   if (error.code === "STALE_WRITE")
     return (
       <Alert>
@@ -439,11 +454,9 @@ function SaveError({ error, onRetry, onUndo, onReload }: { error: ApiError; onRe
               <li key={m}>{m}</li>
             ))}
           </ul>
-          {onUndo && (
-            <Button variant="outline" onClick={onUndo}>
-              Undo the change
-            </Button>
-          )}
+          <Button variant="outline" onClick={onDismiss}>
+            Dismiss
+          </Button>
         </AlertDescription>
       </Alert>
     )
