@@ -61,8 +61,7 @@ export function RegistrationCheck({ scheduleId, dirty }: { scheduleId: string; d
             Registration check
           </h3>
           <p className="text-sm text-muted-foreground">
-            Checks the saved schedule for time conflicts, blocked times, prerequisites and whether each course is offered. It isn&apos;t UF
-            registration and doesn&apos;t hold a seat.
+            Checks the saved schedule for time conflicts, blocked times and prerequisites.
           </p>
         </div>
         <Button type="button" variant="outline" className="h-10" disabled={dirty || pending} onClick={run}>
