@@ -135,7 +135,7 @@ export function ScheduleEditor({
         Edit {schedule.name}
       </h2>
       <div className="flex flex-wrap items-end gap-3">
-        <FormField id="name" label="Schedule name" error={fieldError(form, "name")} className="min-w-0 flex-1 sm:max-w-sm">
+        <FormField id="name" label="Schedule name" error={fieldError(form, "name")} className="min-w-0 flex-1 basis-full sm:basis-0 sm:max-w-sm">
           {(p) => <Input {...p} maxLength={60} value={draft.name} onChange={(e) => change({ name: e.target.value })} />}
         </FormField>
         {schedule.isPrimary ? (

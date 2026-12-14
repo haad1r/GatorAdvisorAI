@@ -55,7 +55,7 @@ export function RegistrationCheck({ scheduleId, dirty }: { scheduleId: string; d
 
   return (
     <section aria-labelledby="check-heading" className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-prose">
           <h3 id="check-heading" className="text-base font-semibold">
             Registration check
@@ -72,7 +72,8 @@ export function RegistrationCheck({ scheduleId, dirty }: { scheduleId: string; d
       {dirty && <p className="text-sm text-muted-foreground">Save your changes first: the check uses the saved schedule.</p>}
       {error && <ErrorPanel {...toErrorPanel(error)} />}
 
-      <div role="status" className="flex flex-col gap-3">
+      {/* Kept in the page so results are announced; takes no room while empty. */}
+      <div role="status" className="flex flex-col gap-3 empty:-mt-3">
         {result && status && (
           <>
             <div className={`flex flex-col gap-1 rounded-lg border p-3 ${status.tone}`}>
