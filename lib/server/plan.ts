@@ -1,4 +1,5 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import { db } from "@/lib/server/db"
 import { timed, timedSync } from "@/lib/server/timing"
 import { getEngine } from "@/lib/server/engine"
@@ -10,6 +11,7 @@ import { listDetails } from "@/lib/server/class-details"
 import { openTerms } from "@/lib/server/schedules"
 import { planBreakdown } from "@/lib/server/plan-breakdown"
 import { createBalancer, following, type Shape } from "@/lib/server/plan-balance"
+import { createCache } from "@/lib/server/rate-limit"
 import { termName } from "@/lib/server/audit-view"
 import { DEFAULT_CREDIT_CAP, MAX_CREDIT_CAP, MIN_CREDIT_CAP, regularTerms, termIndex, validatePlanRequest } from "@/lib/plan"
 import { hasErrors } from "@/lib/forms"
@@ -728,6 +730,9 @@ function sameChoices(a: PlanRequest, b: PlanRequest, feasible: boolean) {
  * The plan to show: one saved plan built from its choices. `fresh` is a plan
  * just built from the same choices (by a save), so it isn't built again.
  */
+// A saved plan rebuilt for the same record shows the same thing, so reloads within a minute skip the planner. Per server instance.
+const builds = createCache<Built>(60_000, 100)
+
 export async function planResponse(
   userId: string,
   planId?: string,
@@ -740,8 +745,12 @@ export async function planResponse(
 
   const { row, courses, request } = saved
   const reuse = fresh && sameChoices(fresh.request, request, fresh.built.view.status === "feasible")
-  const built = reuse ? fresh.built : buildPlan(student.record, request, { leftOut: student.leftOut })
+  // Everything the planner reads about the student, so a profile or coursework change can't be served an old build.
+  const inputs = createHash("sha256").update(JSON.stringify([student.record, student.leftOut, request])).digest("base64url")
+  const key = `${userId}|${row.id}|${row.version}|${inputs}`
+  const built = reuse ? fresh.built : (builds.get(key) ?? buildPlan(student.record, request, { leftOut: student.leftOut }))
   if ("response" in built) return built
+  builds.set(key, built)
   const current = planned(built.view)
   const shown = new Set(current.map((c) => `${c.term}|${c.code}`))
   // A saved lock the planner couldn't place is listed in the plan's blockers, not as a change.
@@ -749,7 +758,8 @@ export async function planResponse(
   const stale =
     String(row.record_version) !== student.record.recordVersion ||
     keysOf(savedCourses.map((c) => ({ term: c.term, code: c.course_code }))) !== keysOf(current)
-  await timed("details", () => attachClassDetails(userId, built.view))
+  const view = structuredClone(built.view)
+  await timed("details", () => attachClassDetails(userId, view))
   // Keep the tab's total in step with what the plan shows now.
   const total = built.view.credits.uf.total
   if (row.total_credits !== undefined && row.total_credits !== total) {
@@ -760,7 +770,7 @@ export async function planResponse(
     data: {
       plans: tabsOf(loaded.rows),
       saved: { id: row.id, name: row.name, version: row.version, savedAt: row.updated_at, request, stale },
-      plan: built.view,
+      plan: view,
       defaults,
       termOptions,
     },

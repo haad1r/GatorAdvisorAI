@@ -19,6 +19,8 @@ Version 1 (2026-11-29). The TypeScript source of truth is `lib/api/types.ts`; sc
 
 - **Server-Timing.** `GET`/`PUT /api/plan`, `POST /api/plans`, `/api/plan/add`, `/api/plan/move` and `/api/plan/estimate` send a `Server-Timing` header: `record` (reading the student's record), `plan-read`, `build`, `planner` and `validate` (with `desc="N runs"` when a step ran more than once), `details`, and `total`. It's for measuring speed in the browser's network panel; nothing reads it.
 
+- **Caching.** The browser client (`lib/api/cache.ts`) keeps successful GET answers for 5 minutes and shares identical GETs in flight, so moving between pages doesn't load them again. Any write clears it, and a plan write's answer is stored as the `GET /api/plan` it equals. Failures are never kept. On the server, `GET /api/plan` keeps a built plan for 60 seconds per user, plan version, record version and choices (per instance, in memory).
+
 ## Server functions for the AI team
 
 - `consumeUsage(userId, { requests, tokens })` in `lib/server/ai-usage.ts`: call before spending. Limits come from `AI_DAILY_REQUESTS_PER_STUDENT` (30), `AI_DAILY_TOKENS_PER_STUDENT` (60000) and `AI_DAILY_TOKENS_OVERALL` (1000000). It throws if it can't check.
