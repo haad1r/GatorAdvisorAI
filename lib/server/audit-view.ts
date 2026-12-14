@@ -61,21 +61,21 @@ function counted(c: AppliedCourse, inProgress: boolean): CountedCourse {
 }
 
 /**
- * Credits per term from the record's dated attempts. A passing grade counts, by
- * the engine's rule (W, E and U earn nothing); transfer credit without a UF
- * grade counts too, as the audit does. A UF course finished without a grade
- * makes that term unknown.
+ * UF credits per term from the record's dated attempts, the way the plan counts
+ * them. UF posts AP, IB, dual enrollment and transfer credit under the first UF
+ * term, so those aren't counted in it. A passing grade counts, by the engine's
+ * rule (W, E and U earn nothing). A UF course finished without a grade makes
+ * that term unknown.
  */
 export function termCredits(record: AcademicRecord): DegreeAudit["terms"] {
   const byTerm = new Map<string, { at: Term; passed: number | null; inProgress: number }>()
   for (const a of record.attempts) {
-    if (!a.term) continue
+    if (!a.term || a.source !== "uf") continue
     const key = termName(a.term)
     const t = byTerm.get(key) ?? { at: a.term, passed: 0, inProgress: 0 }
     if (a.status === "in_progress") t.inProgress += a.credits
-    else if (a.grade) t.passed = t.passed === null ? null : t.passed + (meetsMinimum(a.grade) ? a.credits : 0)
-    else if (a.source === "uf") t.passed = null
-    else if (t.passed !== null) t.passed += a.credits
+    else if (!a.grade) t.passed = null
+    else if (t.passed !== null && meetsMinimum(a.grade)) t.passed += a.credits
     byTerm.set(key, t)
   }
   return [...byTerm.entries()].sort(([, x], [, y]) => compareTerms(x.at, y.at)).map(([term, t]) => ({ term, passed: t.passed, inProgress: t.inProgress }))
