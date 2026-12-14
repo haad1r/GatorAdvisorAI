@@ -75,13 +75,13 @@ export function PlanYears({ plan, actions, editing = true, moving }: { plan: Pla
   const unused = moving?.terms ? [...moving.terms.keys()].filter((t) => t.startsWith("Summer") && !plan.terms.some((p) => p.term === t)) : []
   const terms = unused.length ? [...plan.terms, ...unused.map(emptySummer)].sort((a, b) => codeOfTerm(a.term).localeCompare(codeOfTerm(b.term))) : plan.terms
   const slots: Slot[] = [...plan.history.map((term): Slot => ({ kind: "history", term })), ...terms.map((term): Slot => ({ kind: "plan", term }))]
-  const withSummer = slots.some((s) => s.term.term.startsWith("Summer"))
-  const columns = withSummer ? SEASONS : SEASONS.slice(0, 2)
-  const years = new Map<number, { label: string; slots: Slot[] }>()
+  const years = new Map<number, { label: string; slots: Slot[]; summer: boolean }>()
   for (const s of slots) {
     const y = schoolYear(s.term.term)
-    if (!years.has(y.key)) years.set(y.key, { label: y.label, slots: [] })
-    years.get(y.key)!.slots.push(s)
+    if (!years.has(y.key)) years.set(y.key, { label: y.label, slots: [], summer: false })
+    const year = years.get(y.key)!
+    year.slots.push(s)
+    if (s.term.term.startsWith("Summer")) year.summer = true
   }
   const first = plan.terms.find((t) => t.credits > 0)?.term
   // A chosen summer with nothing in it yet doesn't take Upcoming from the fall after it.
@@ -101,8 +101,9 @@ export function PlanYears({ plan, actions, editing = true, moving }: { plan: Pla
               <span className="sr-only">School year </span>
               {year.label}
             </h3>
-            <ul className={cn("grid gap-x-8 gap-y-4", withSummer ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-              {columns.map((season) => {
+            {/* Only a year with a summer gives up width for a third column. */}
+            <ul className={cn("grid gap-x-8 gap-y-4", year.summer ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+              {(year.summer ? SEASONS : SEASONS.slice(0, 2)).map((season) => {
                 const slot = year.slots.find((s) => s.term.term.startsWith(season))
                 if (!slot) return <li key={season} aria-hidden="true" className="hidden lg:block" />
                 return slot.kind === "history" ? (
