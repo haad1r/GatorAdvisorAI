@@ -122,7 +122,6 @@ test("the plan's courses for the term are offered first, and one tap opens their
   await fromPlan.getByRole("button", { name: "Add MAS 3114" }).click()
   await page.getByRole("list", { name: "MAS 3114 sections in Spring 2027" }).getByRole("button", { name: /^Add class/ }).first().click()
   await page.getByRole("button", { name: "Back to results" }).click()
-  await expect(fromPlan.getByText("in this schedule")).toBeVisible()
   await expect(fromPlan.getByRole("button", { name: "Add MAS 3114" })).toHaveCount(0)
 })
 

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { CheckIcon, PlusIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ErrorPanel } from "@/components/feedback/error-panel"
 import { CourseSearchBox } from "@/components/courses/course-search-box"
@@ -53,11 +53,11 @@ export function AddClass({
 
   const [editing, setEditing] = React.useState<PlannedCourse | null>(null)
   const detailOf = (code: string) => details.find((d) => d.courseCode === code) ?? null
-  // The plan's classes, then any other class with something entered for this term.
+  // The plan's classes, then any other class with something entered for this term; none already in the schedule.
   const classes = [
     ...planned,
     ...details.filter((d) => !planned.some((p) => p.courseCode === d.courseCode)).map((d) => ({ courseCode: d.courseCode, title: null, credits: d.credits?.max ?? 0 })),
-  ]
+  ].filter((c) => !inSchedule.includes(c.courseCode.toUpperCase()))
 
   /** A class whose section is already chosen goes straight in with its times; otherwise choose one first. */
   function take(c: PlannedCourse) {
@@ -90,7 +90,6 @@ export function AddClass({
           </p>
           <ul className="grid gap-2 md:grid-cols-2" aria-label={`Courses your plan has in ${term.name}`}>
             {classes.map((c) => {
-              const added = inSchedule.includes(c.courseCode.toUpperCase())
               const code = formatCourseCode(c.courseCode)
               return (
                 <li key={c.courseCode}>
@@ -102,17 +101,10 @@ export function AddClass({
                     onOpen={() => setEditing(c)}
                     className="h-full"
                     actions={
-                      added ? (
-                        <span className="flex h-10 items-center gap-1 text-sm text-muted-foreground">
-                          <CheckIcon aria-hidden="true" className="size-4" />
-                          <span className="sr-only">{code} </span>in this schedule
-                        </span>
-                      ) : (
-                        <Button variant="outline" className="h-10" disabled={pending} onClick={() => take(c)}>
-                          <PlusIcon aria-hidden="true" />
-                          Add<span className="sr-only"> {code}</span>
-                        </Button>
-                      )
+                      <Button variant="outline" className="h-10" disabled={pending} onClick={() => take(c)}>
+                        <PlusIcon aria-hidden="true" />
+                        Add<span className="sr-only"> {code}</span>
+                      </Button>
                     }
                   />
                 </li>
