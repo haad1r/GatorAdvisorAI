@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { FormField } from "@/components/forms/form-field"
 import type { MeetingEntry, MeetingKind, Weekday } from "@/lib/api/types"
-import { KIND_LABEL } from "@/lib/schedule"
+import { KIND_LABEL, formatTime } from "@/lib/schedule"
 import { DAY_LETTERS, PERIODS, addPeriodMeetings, periodTableFor } from "@/lib/uf-periods"
 
 const KINDS: MeetingKind[] = ["lecture", "discussion", "lab"]
@@ -28,6 +28,8 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
   const [done, setDone] = React.useState("")
   const periods = PERIODS[table]
   const fromIndex = periods.findIndex((p) => p.period === from)
+  // Each period with the time it starts, as the chart gives it.
+  const choice = (x: (typeof periods)[number]) => ({ value: x.period, label: `${x.period} · ${formatTime(x.start)}` })
 
   function apply() {
     const r = addPeriodMeetings(meetings, { table, kind, days, from, through, location: room })
@@ -52,7 +54,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
           {table === "summer" ? "Summer periods, 75 minutes each." : "Fall and spring periods, 50 minutes each."}
         </p>
       </div>
-      <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_7rem_7rem_minmax(8rem,12rem)]">
+      <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[8rem_9rem_9rem_minmax(8rem,12rem)]">
         <FormField id={`${id}.kind`} label="Type" className="col-span-2 sm:col-span-1">
           {(p) => (
             <Select {...p} value={kind} onValueChange={(v) => setKind(v as MeetingKind)} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
@@ -68,7 +70,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
                 setFrom(v)
                 if (through && periods.findIndex((x) => x.period === through) < periods.findIndex((x) => x.period === v)) setThrough("")
               }}
-              options={[{ value: "", label: "Choose" }, ...periods.map((x) => ({ value: x.period, label: x.period }))]}
+              options={[{ value: "", label: "Choose" }, ...periods.map(choice)]}
             />
           )}
         </FormField>
@@ -78,7 +80,7 @@ export function PeriodFill({ id, code, termCode, meetings, onChange }: { id: str
               {...p}
               value={through}
               onValueChange={setThrough}
-              options={[{ value: "", label: "Same" }, ...periods.slice(Math.max(fromIndex + 1, 0)).map((x) => ({ value: x.period, label: x.period }))]}
+              options={[{ value: "", label: "Same" }, ...periods.slice(Math.max(fromIndex + 1, 0)).map(choice)]}
             />
           )}
         </FormField>
