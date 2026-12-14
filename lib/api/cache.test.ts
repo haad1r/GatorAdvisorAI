@@ -47,6 +47,14 @@ describe("cachedGets", () => {
     expect(await send({ method: "GET", path: "/api/plan" })).toEqual(ok("fresh"))
   })
 
+  it("keeps what it has through a POST that only previews", async () => {
+    const transport = counting()
+    const send = cachedGets(transport, newCache())
+    await send({ method: "GET", path: "/api/plan" })
+    await send({ method: "POST", path: "/api/plan/move", body: {} })
+    expect(await send({ method: "GET", path: "/api/plan" })).toEqual(ok(1))
+  })
+
   it("never keeps a failure", async () => {
     const transport = vi.fn<Transport>().mockResolvedValueOnce({ ok: false, error: { code: "SERVER", message: "down" } }).mockResolvedValue(ok(2))
     const send = cachedGets(transport)

@@ -121,6 +121,19 @@ describe("eligibility: already taken, offered, default term", () => {
     expect(new CourseHistory(noGrade, catalog).taken("chm2045").status).toBe("no_grade");
   });
 
+  it("counts a coding class as programming experience, and otherwise leaves it to an advisor", () => {
+    const status = (courses: string[]) => {
+      const record = withRecord((r) => {
+        r.attempts = courses.map((courseId, i) => ({ attemptId: `p${i}`, courseId, status: "completed", grade: "A", credits: 3, source: "uf", term: { season: "spring", year: 2026 } }));
+        r.examCredits = [];
+      });
+      return engine.eligibility(record, "COP 3504C").status;
+    };
+    // AP and transfer experience can't be seen, so its absence isn't a no.
+    expect(status(["mac2311"])).toBe("unknown");
+    expect(status(["mac2311", "cop2271"])).not.toBe("unknown");
+  });
+
   it("defaults to the next fall/spring term and accepts any spelling", () => {
     const e = engine.eligibility(json, "GLY 4043");
     expect(e.term).toEqual(SPRING_2027);

@@ -118,13 +118,14 @@ type Dated = { term: string; session: string; label: string; starts: string; end
 
 /** UF's official dates for this term and the next, one fact each, upcoming ones marked. */
 export function calendarFacts(
-  { today, current, dates }: { today: string; current: string; dates: Dated[] },
+  { today, current, dates, missing = [] }: { today: string; current: string; dates: Dated[]; missing?: string[] },
   source: SourceReference
 ): Draft[] {
   if (!dates.length) return [{ status: "unknown", text: "Unknown: UF's dates for this term aren't on file. Check the UF catalog's dates and deadlines page." }]
   const sources = [source]
   return cap([
-    { status: "info", text: `The current term is ${current}, by UF's academic calendar.`, sources },
+    { status: "info", text: `The current term is ${current}, by UF's academic calendar. These dates are a copy: check the UF catalog's dates and deadlines page before relying on one.`, sources },
+    ...missing.map((term): Draft => ({ status: "unknown", text: `Unknown: UF's dates for ${term} aren't on file. Check the UF catalog's dates and deadlines page.` })),
     ...dates.map((d): Draft => {
       const when = d.ends ? `${spoken(d.starts)} to ${spoken(d.ends)}` : spoken(d.starts)
       const prefix = /^(Fall|Spring|Summer)(?: [ABC](?:\/[ABC])*)?: /.exec(d.label)
