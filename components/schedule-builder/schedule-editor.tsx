@@ -138,18 +138,18 @@ export function ScheduleEditor({
         <FormField id="name" label="Schedule name" error={fieldError(form, "name")} className="min-w-0 flex-1 sm:max-w-sm">
           {(p) => <Input {...p} maxLength={60} value={draft.name} onChange={(e) => change({ name: e.target.value })} />}
         </FormField>
-        <div className="flex flex-wrap gap-2">
-          {schedule.isPrimary ? (
-            <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
-              <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
-              Primary
-            </p>
-          ) : (
-            <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
-              <StarIcon aria-hidden="true" />
-              Make primary
-            </Button>
-          )}
+        {schedule.isPrimary ? (
+          <p className="flex h-10 items-center gap-1.5 text-sm font-medium">
+            <StarIcon aria-hidden="true" className="size-4 fill-current text-brand-orange" />
+            Primary
+          </p>
+        ) : (
+          <Button type="button" variant="outline" className="h-10" disabled={busy} onClick={onMakePrimary}>
+            <StarIcon aria-hidden="true" />
+            Make primary
+          </Button>
+        )}
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           <Button type="button" variant="outline" className="h-10" disabled={busy || dirty} onClick={onDuplicate}>
             <CopyIcon aria-hidden="true" />
             Duplicate
