@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarContent />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col bg-background lg:my-3 lg:mr-3 lg:rounded-2xl lg:shadow-[0_1px_2px_rgba(14,21,37,0.05)] lg:ring-1 lg:ring-border">
+        <div className="flex min-w-0 flex-1 flex-col bg-background lg:my-3 lg:mr-3 lg:rounded-2xl lg:shadow-xs lg:ring-1 lg:ring-border">
           <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md lg:static lg:rounded-t-2xl lg:bg-transparent lg:backdrop-blur-none">
             <PageHeader
               leading={

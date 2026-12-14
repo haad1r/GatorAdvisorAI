@@ -57,7 +57,7 @@ export function TermSwitcher({
               onClick={() => !on && onChange(t.code)}
               className={cn(
                 "h-9 shrink-0 snap-center rounded-full px-4 text-[15px] whitespace-nowrap text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent",
-                on && "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(14,21,37,0.08)] hover:bg-background disabled:opacity-100 dark:hover:bg-background"
+                on && "bg-background font-semibold text-foreground shadow-xs hover:bg-background disabled:opacity-100 dark:hover:bg-background"
               )}
             >
               {t.name}

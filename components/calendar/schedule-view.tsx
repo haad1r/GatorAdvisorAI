@@ -107,7 +107,7 @@ export function ScheduleView() {
                   onClick={() => setView(value)}
                   className={cn(
                     "h-9 gap-2 rounded-full px-4 text-[15px] text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent",
-                    view === value && "bg-background font-semibold text-foreground shadow-[0_1px_2px_rgba(14,21,37,0.08)] hover:bg-background dark:hover:bg-background"
+                    view === value && "bg-background font-semibold text-foreground shadow-xs hover:bg-background dark:hover:bg-background"
                   )}
                 >
                   <Icon aria-hidden="true" />

@@ -215,6 +215,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
                   <ConversationMenu
                     conversation={c}
                     {...actions(c)}
+                    disabled={!!pending}
                     className={cn("absolute top-0 right-0", c.id !== current && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100")}
                   />
                 </li>
@@ -225,7 +226,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
 
         <section
           aria-labelledby="advisor-title"
-          className="flex h-[calc(100dvh-14rem)] min-h-[26rem] flex-col overflow-hidden rounded-2xl bg-background shadow-[0_1px_2px_rgba(14,21,37,0.05)] ring-1 ring-border lg:h-[calc(100dvh-17rem)]"
+          className="flex h-[calc(100dvh-14rem)] min-h-[26rem] flex-col overflow-hidden rounded-2xl bg-background shadow-xs ring-1 ring-border lg:h-[calc(100dvh-17rem)]"
         >
           <header className="flex items-center gap-2 border-b border-border py-2 pr-2 pl-4">
             <h2 id="advisor-title" className="line-clamp-1 min-w-0 flex-1 text-base font-semibold">
@@ -250,7 +251,7 @@ function Chat({ initial }: { initial: Conversation[] }) {
                 </MenuContent>
               </Menu>
             </div>
-            {active && <ConversationMenu conversation={active} {...actions(active)} />}
+            {active && <ConversationMenu conversation={active} {...actions(active)} disabled={!!pending} />}
           </header>
 
           <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
@@ -342,10 +343,11 @@ function Chat({ initial }: { initial: Conversation[] }) {
   )
 }
 
-function ConversationMenu({ conversation, onRename, onDelete, className }: { conversation: Conversation; onRename: () => void; onDelete: () => void; className?: string }) {
+/** disabled: a reply on its way is written to its conversation, so none can be deleted under it. */
+function ConversationMenu({ conversation, onRename, onDelete, disabled, className }: { conversation: Conversation; onRename: () => void; onDelete: () => void; disabled?: boolean; className?: string }) {
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="ghost" size="icon" className={cn("size-10 text-muted-foreground", className)} aria-label={`Change ${conversation.title || "Untitled"}`} />}>
+      <MenuTrigger render={<Button variant="ghost" size="icon" className={cn("size-10 text-muted-foreground", className)} disabled={disabled} aria-label={`Change ${conversation.title || "Untitled"}`} />}>
         <EllipsisIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuContent>
