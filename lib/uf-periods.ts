@@ -84,7 +84,13 @@ export type PeriodFill = { table: PeriodTable; kind: MeetingKind; days: Weekday[
  */
 export function addPeriodMeetings(existing: MeetingEntry[], fill: PeriodFill): { ok: true; meetings: MeetingEntry[] } | { ok: false; error: string } {
   const days = DAY_LETTERS.map((d) => d.day).filter((d) => fill.days.includes(d))
-  if (days.length === 0) return { ok: false, error: "Choose at least one day." }
+  // Online with no days or period: one online meeting with no set times.
+  if (fill.online && days.length === 0 && !fill.from.trim()) {
+    if (existing.some((m) => m.kind === fill.kind && m.online && !m.day)) return { ok: true, meetings: existing }
+    if (existing.length >= MAX_MEETINGS) return { ok: false, error: `A class can have up to ${MAX_MEETINGS} meeting times. Remove one first.` }
+    return { ok: true, meetings: [...existing, { ...emptyMeeting(), kind: fill.kind, online: true, location: fill.location?.trim() || null }] }
+  }
+  if (days.length === 0) return { ok: false, error: fill.online ? "Choose the days, or leave the period empty for online with no set times." : "Choose at least one day." }
   const t = periodTimes(fill.table, fill.from, fill.through)
   if (!t.ok) return t
   const blank = (m: MeetingEntry) => m.kind !== "exam" && !m.day && !m.start && !m.end && !m.location && !m.online

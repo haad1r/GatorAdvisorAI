@@ -77,7 +77,7 @@ export function ClassCard({
 export function ClassFacts({ detail, timesOnly = false }: { detail: ClassInfo | null; timesOnly?: boolean }) {
   if (!detail) return null
   const rows = timeRows(detail.meetings)
-  const online = rows.length === 0 && isOnline(detail.delivery)
+  const online = rows.length === 0 && (isOnline(detail.delivery) || detail.meetings.some((m) => m.online && m.kind !== "exam"))
   return (
     <>
       {!timesOnly && (detail.instructors.length > 0 || detail.classNumber) && (
