@@ -69,7 +69,7 @@ export function ColorPicker({
         >
           <Dot color={current} ringed />
           {/* The name too: hue alone doesn't tell every colour apart. */}
-          <span className="ml-1 text-sm">{COLOR_LABEL[current]}</span>
+          <span className="ml-1 hidden text-sm sm:inline">{COLOR_LABEL[current]}</span>
           <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-data-popup-open:rotate-180 motion-reduce:transition-none" />
         </Select.Trigger>
         <Select.Portal>
