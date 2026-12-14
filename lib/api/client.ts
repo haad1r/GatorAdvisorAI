@@ -19,6 +19,8 @@ import type {
   CourseEligibility,
   CourseFilters,
   CourseSearchResult,
+  AuditDismissals,
+  AuditDismissalSave,
   DegreeAudit,
   DataFreshness,
   ImportDocument,
@@ -78,6 +80,8 @@ export function createApiClient(transport: Transport) {
 
     /** #8 answer 1. Provisional shape. */
     getAudit: () => call<DegreeAudit>({ method: "GET", path: "/api/audit" }),
+    getAuditDismissals: () => call<AuditDismissals>({ method: "GET", path: "/api/audit/dismissals" }),
+    setAuditDismissal: (body: AuditDismissalSave) => call<AuditDismissals>({ method: "PUT", path: "/api/audit/dismissals", body }),
     /** #8 answer 4. Provisional shape. */
     getTracking: () => call<TrackingResult>({ method: "GET", path: "/api/tracking" }),
 

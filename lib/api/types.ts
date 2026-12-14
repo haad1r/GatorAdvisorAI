@@ -821,6 +821,10 @@ export type ClassDetailList = { details: ClassDetail[] }
 export type CourseColors = { colors: Record<string, CourseColor> }
 export type CourseColorSave = { courseCode: string; color: CourseColor | null }
 
+/** GET/PUT /api/audit/dismissals: the keys of the audit warnings the student dismissed. */
+export type AuditDismissals = { keys: string[] }
+export type AuditDismissalSave = { key: string; dismissed: boolean }
+
 export type SavedSchedule = {
   id: string
   /** "2271" */
@@ -915,6 +919,8 @@ export type CountedCourse = {
 
 export type RequirementResult = {
   id: string
+  /** The program it belongs to; a Gen Ed row shared by programs names one of them. */
+  programId: string
   category: RequirementCategory
   title: string
   status: AuditStatus
@@ -996,6 +1002,24 @@ export type DegreeAudit = {
   unknowns: { requirementId: string | null; message: string }[]
   /** UF Gen Ed by area, which the program's own requirements only partly check. */
   genEd: GenEdProgress
+  /** Every program audited (the main plan's), with its own requirements' progress; Gen Ed apart. */
+  programs: AuditProgram[]
+  /** What to fix, then warnings that can be dismissed. */
+  items: AuditItem[]
+}
+
+export type AuditProgram = { id: string; name: string; kind: "major" | "minor" | "certificate"; requirementsDone: number; requirementsTotal: number }
+
+export type AuditItem = {
+  /** Stable across loads, so a dismissed warning stays dismissed. */
+  key: string
+  /** fix: goes away once done. warning: can only be dismissed. */
+  kind: "fix" | "warning"
+  title: string
+  detail: string | null
+  programId: string | null
+  requirementId: string | null
+  action: { label: string; href: string } | null
 }
 
 /** #8 answer 4. */
@@ -1014,10 +1038,14 @@ export type TrackingMilestone = {
   sources: SourceReference[]
 }
 
+export type TrackingProgram = { programId: string; programName: string; milestones: TrackingMilestone[]; nextDeadline: TrackingMilestone | null }
+
 export type TrackingResult = {
   milestones: TrackingMilestone[]
   /** The earliest milestone that isn't met yet, or null. */
   nextDeadline: TrackingMilestone | null
+  /** Every program with tracking; the fields above are the first's. */
+  programs?: TrackingProgram[]
 }
 
 /*

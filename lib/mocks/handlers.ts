@@ -1,4 +1,5 @@
 import type {
+  AuditDismissalSave,
   CourseColorSave,
   ClassDetail,
   ClassDetailSave,
@@ -61,6 +62,8 @@ type Store = {
   grades: Map<string, string | null>
   /** Course colours by course code. */
   colors: Record<string, CourseColor>
+  /** Audit warnings the student dismissed. */
+  auditDismissed: Set<string>
 }
 
 let store: Store = freshStore()
@@ -78,6 +81,7 @@ function freshStore(): Store {
     classes: new Map<string, ClassDetail>(),
     grades: new Map<string, string | null>(),
     colors: {} as Record<string, CourseColor>,
+    auditDismissed: new Set<string>(),
   })
 }
 
@@ -205,6 +209,13 @@ export const routes: Record<string, Handler> = {
   /* Fixed results: they don't recompute when profile or courses change. */
   "GET /api/audit": () => ok({ ...auditFixture, recordVersion: store.coursework.version }),
   "GET /api/tracking": () => ok(trackingFixture),
+  "GET /api/audit/dismissals": () => ok({ keys: [...store.auditDismissed] }),
+  "PUT /api/audit/dismissals": (body) => {
+    const { key, dismissed } = body as AuditDismissalSave
+    if (dismissed) store.auditDismissed.add(key)
+    else store.auditDismissed.delete(key)
+    return ok({ keys: [...store.auditDismissed] })
+  },
 
   "GET /api/profile": () => ok(store.profile),
 
@@ -245,6 +256,7 @@ export const routes: Record<string, Handler> = {
       classes: new Map(),
       grades: new Map(),
       colors: {},
+      auditDismissed: new Set(),
     }
     return ok(null)
   },

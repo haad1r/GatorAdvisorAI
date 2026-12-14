@@ -413,6 +413,25 @@ export function buildPlan(record: AcademicRecord, request: PlanRequest, inputs: 
   return timedSync("build", () => build(record, request, inputs))
 }
 
+/** The record with these programs declared, on a copy when they differ from its own. */
+export function withPrograms(record: AcademicRecord, programIds: string[]): AcademicRecord {
+  if (programIds.join() === record.programs.map((p) => p.programId).join()) return record
+  const programs = programIds.map((programId) => record.programs.find((p) => p.programId === programId) ?? { programId })
+  return { ...structuredClone(record), programs: structuredClone(programs), recordVersion: `${record.recordVersion}+plan` }
+}
+
+/** The programs the degree audit covers: the main plan's, the declared major first. */
+export async function auditPrograms(userId: string, record: AcademicRecord): Promise<string[]> {
+  const declared = record.programs.map((p) => p.programId)
+  const read = await savedPlan(userId)
+  const row = "error" in read || "missing" in read ? null : read.saved?.row
+  if (!row) return declared
+  const { catalog } = getEngine()
+  const ids = (row.program_ids ?? [...declared, ...(row.extra_programs ?? [])]).filter((id) => catalog.programs[id])
+  if (!ids.length) return declared
+  return [...new Set(ids)].sort((a, b) => Number(declared.includes(b)) - Number(declared.includes(a)))
+}
+
 function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs): { plan: Plan; view: PlanView } | { response: Response } {
   const refused = checkRequest(record, request)
   if (refused) return { response: refused }
@@ -424,9 +443,8 @@ function build(record: AcademicRecord, request: PlanRequest, inputs: PlanInputs)
   const declared = record.programs[0]?.programId
   const own = request.programIds?.filter((id) => engine.catalog.programs[id])
   const added = own ? own.filter((id) => id !== declared) : (request.programs ?? []).filter((id) => engine.catalog.programs[id])
-  if (own?.length) record = { ...structuredClone(record), programs: own.map((programId) => ({ programId })), recordVersion: `${record.recordVersion}+plan` }
-  else if (added.length)
-    record = { ...structuredClone(record), programs: [...structuredClone(record.programs), ...added.map((programId) => ({ programId }))], recordVersion: `${record.recordVersion}+plan` }
+  if (own?.length) record = withPrograms(record, own)
+  else if (added.length) record = withPrograms(record, [...record.programs.map((p) => p.programId), ...added])
   try {
     const computed = computePlan(record, request, createBalancer(engine, record), inputs)
     const { shared, held: takenFor, pinned, registered } = computed
