@@ -65,7 +65,7 @@ A 4px scale (Tailwind's). Cards use `px-5 py-4` (`lg:px-6 lg:py-5`), sections `g
 
 | Page | Route | Main parts |
 | --- | --- | --- |
-| Dashboard | `/dashboard` | Expected graduation, requirement credits, term bars (hover or focus for each term's credits), Next up, Today, Top recommendations, Continue planning |
+| Dashboard | `/dashboard` | Programs, expected graduation, credits done, term bars (hover, focus or tap for each term's classes), Next up, Today, Top recommendations, Continue planning |
 | Degree audit | `/audit` | Summary with GPA, "couldn't check" panel, Major / Gen Ed / Minor / Tracking tabs, status filter, requirement cards with sources |
 | Courses | `/courses`, `/courses/[id]` | Search and filters; detail with eligibility, prerequisites, sections and professor ratings |
 | Recommendations | `/recommendations` | Ranked cards with reasons, the requirement filled, eligibility in words, feedback |
@@ -92,8 +92,8 @@ The pages are built, so these are annotated screenshots of `main` on the mock da
 | --- | --- |
 | ![Dashboard, desktop](screens/dashboard-1280.png) | ![Dashboard, phone](screens/dashboard-375.png) |
 
-- Graduation first, then requirement credits. The percentage is counted / required, so the numbers agree; credits that don't fill a requirement are explained underneath.
-- One bar per term, all solid: done in grey (`--input`), now in blue, planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it, in a strip kept clear so the hover details (which sit above the whole chart) never cover a number. Hover or focus shows the details; a click or tap opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Each class has a thin rail in its bar's colour instead of a box.
+- The programs (short names, no degree letters), then the graduation term, then "X of Z credits done": UF credits finished plus this term's, out of the plan's UF total.
+- One bar per fall and spring term, no summers, all solid: done in grey (`--input`), now in blue, planned (from the saved plan) in orange, and a pale empty slot when nothing is planned. Colour is never the only cue: "Now" is written under the current term, finished terms have a tick under their label, a past term with unknown credits is an outline with "?", and a key under the bars names each. Each bar has its credits written above it. Hovering a bar (or focusing it from the keyboard, or tapping it) dims the others and opens that term's classes under the chart: code, credits and title, then the instructor and times entered, or "No class or times yet". Leaving the chart and the classes, or Escape, goes back to normal. Each class has a thin rail in its bar's colour instead of a box.
 - Keyboard order: summary link, term bars, Next up links, Today, recommendations, plan.
 
 ### Degree audit

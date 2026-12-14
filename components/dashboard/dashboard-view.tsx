@@ -6,19 +6,19 @@ import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 import { LoadFailed } from "@/components/feedback/load-failed"
 import { LoadingBlock } from "@/components/feedback/loading-block"
-import { creditLines } from "@/components/audit/stats"
 import { ContinuePlanning, TopRecommendations } from "./dashboard-cards"
 import { TermClasses } from "./term-classes"
 import { ResultStatusBadge } from "@/components/feedback/result-status-badge"
-import type { DegreeAudit, PlanResponse, Profile } from "@/lib/api/types"
+import type { DegreeAudit, PlanResponse, PlanView, Profile } from "@/lib/api/types"
 import { useApi } from "@/lib/api/use-api"
 import { useLoad } from "@/lib/api/use-load"
 import { reviewCount } from "@/lib/coursework"
 import { formatCourseCode } from "@/lib/format"
+import { programsLabel } from "@/lib/programs-label"
 import { termOrder } from "@/lib/onboarding"
 import { formatTime, meetingsOn, todayInGainesville } from "@/lib/schedule"
 import { weekdayOf } from "@/lib/schedules"
-import { shortTerm, termForDate, termsBetween } from "@/lib/terms"
+import { shortTerm, termsBetween } from "@/lib/terms"
 
 /*
  * Dashboard (#21): the student's path to graduation, what needs attention,
@@ -28,7 +28,7 @@ export function DashboardView() {
   const [today] = React.useState(() => todayInGainesville())
   return (
     <div className="flex flex-col gap-12 lg:gap-14">
-      <PathSection today={today} />
+      <PathSection />
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-14">
         <NextUpSection />
         <TodaySection today={today} />
@@ -72,13 +72,34 @@ export type TermBar = {
   plan: { credits: number; courses: string[] } | null
 }
 
-function PathSection({ today }: { today: string }) {
+function PathSection() {
   const api = useApi()
   const profile = useLoad(React.useCallback(() => api.getProfile(), [api]))
   const audit = useLoad(React.useCallback(() => api.getAudit(), [api]))
   // Optional: without a saved plan the later bars just say "Not planned yet".
   const plan = useLoad(React.useCallback(() => api.getPlan(), [api]))
-  const [selected, setSelected] = React.useState<string | null>(null)
+  const [active, setActive] = React.useState<string | null>(null)
+  const chart = React.useRef<HTMLDivElement>(null)
+  const panel = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActive(null)
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [])
+
+  const within = (node: EventTarget | null) => node instanceof Node && (chart.current?.contains(node) || panel.current?.contains(node))
+  // The chart and the classes under it are one area: leaving both goes back to normal.
+  const leave = {
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && !within(e.relatedTarget)) setActive(null)
+    },
+    onBlur: (e: React.FocusEvent) => {
+      if (e.relatedTarget && !within(e.relatedTarget)) setActive(null)
+    },
+  }
 
   const failed = [profile, audit].find((l) => l.state.kind === "error")
   const heading = (
@@ -94,18 +115,22 @@ function PathSection({ today }: { today: string }) {
           {heading}
           <LoadFailed error={failed.state.error} onRetry={failed.retry} />
         </>
-      ) : profile.state.kind === "ok" && audit.state.kind === "ok" ? (
+      ) : profile.state.kind === "ok" && audit.state.kind === "ok" && plan.state.kind !== "loading" ? (
         (() => {
           const saved = plan.state.kind === "ok" ? plan.state.data : null
-          const bars = buildTermBars(profile.state.data, audit.state.data, saved, today)
-          const open = bars.find((b) => b.term === selected)
+          const bars = buildTermBars(profile.state.data, audit.state.data, saved)
+          const open = bars.find((b) => b.term === active)
           return (
-            <div className="flex flex-col gap-8">
-              <div className="grid items-end gap-10 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-14">
-                <PathSummary profile={profile.state.data} audit={audit.state.data} />
-                <TermTimeline bars={bars} selected={selected} onSelect={(term) => setSelected((t) => (t === term ? null : term))} />
+            <div className="grid items-end xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-14">
+              <PathSummary profile={profile.state.data} audit={audit.state.data} plan={saved?.plan ?? null} />
+              <div ref={chart} {...leave} className="min-w-0 pt-10 xl:pt-0">
+                <TermTimeline bars={bars} active={open?.term ?? null} onActivate={setActive} />
               </div>
-              {open && <TermClasses key={open.term} bar={open} plan={saved} onClose={() => setSelected(null)} />}
+              {open && (
+                <div ref={panel} {...leave} className="pt-8 xl:col-span-2">
+                  <TermClasses key={open.term} bar={open} plan={saved} onClose={() => setActive(null)} />
+                </div>
+              )}
             </div>
           )
         })()
@@ -119,16 +144,17 @@ function PathSection({ today }: { today: string }) {
   )
 }
 
-function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit }) {
+function PathSummary({ profile, audit, plan }: { profile: Profile; audit: DegreeAudit; plan: PlanView | null }) {
   const graduation = profile.expectedGraduation
-  const { credits } = audit
-  const lines = creditLines(audit)
+  const { uf } = audit.credits
+  const programs = programsLabel(plan?.programs.length ? plan.programs : [{ name: audit.program.name, kind: "major" }])
 
   return (
     <div className="flex flex-col items-start gap-3">
       <h2 id="dash-path" className="text-base text-muted-foreground">
         Expected graduation
       </h2>
+      <p className="text-[15px] text-muted-foreground">{programs}</p>
       {graduation ? (
         <p className="text-5xl leading-none font-semibold tracking-[-0.04em] sm:text-6xl">{graduation}</p>
       ) : (
@@ -139,25 +165,16 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
           </Link>
         </p>
       )}
-      <div className="flex flex-col gap-0.5 text-[15px] text-muted-foreground">
-        {/* All from the audit: counted / required is the percentage, so the numbers agree. */}
-        <p>
-          <span className="font-semibold text-foreground">{credits.counted}</span> {lines.of}
-        </p>
-        <p>
-          {lines.detail}
-        </p>
-        {credits.notCounted > 0 && (
-          <p className="max-w-md text-sm">
-            You&apos;ve earned {credits.earned} credits in all; {credits.notCounted} aren&apos;t used by a requirement yet, such as extra transfer,
-            exam or elective credit.
-          </p>
-        )}
-        {/* The top bar hides the program on phones. */}
-        <p className="sm:hidden">
-          {audit.program.name} · {audit.program.catalogYear} catalog
-        </p>
-      </div>
+      <p className="text-[15px] text-muted-foreground">
+        <span className="font-semibold text-foreground">{uf.taken + uf.now}</span>
+        {plan ? (
+          <>
+            {" "}
+            of <span className="font-semibold text-foreground">{plan.credits.uf.total}</span>
+          </>
+        ) : null}{" "}
+        credits done
+      </p>
       <Link href="/audit" className={standaloneLink}>
         View degree audit
       </Link>
@@ -166,29 +183,28 @@ function PathSummary({ profile, audit }: { profile: Profile; audit: DegreeAudit 
 }
 
 /**
- * One bar per term from the student's first term to their expected graduation.
- * Past terms: credits passed, from the audit's per-term totals (exam credit has no term,
- * so it is left out). This term: the audit's in-progress credits. Later terms:
- * an empty slot, never a guessed number.
+ * One bar per fall and spring term from the student's first to their expected
+ * graduation; summers are left out, so during a summer no bar is "now". Past
+ * terms: UF credits passed. This term: UF credits being taken. Later terms: the
+ * saved plan's, or an empty slot.
  */
-function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse | null, today: string): TermBar[] {
+function buildTermBars(profile: Profile, audit: DegreeAudit, plan: PlanResponse | null): TermBar[] {
   const planned = new Map((plan?.plan?.terms ?? []).map((t) => [t.term, { credits: t.credits, courses: t.courses.map((c) => (c.courseCode ? formatCourseCode(c.courseCode) : c.label)) }]))
   const credits = new Map(audit.terms.map((t) => [t.term, t]))
-  const summers = audit.terms.flatMap((t) => (t.term.startsWith("Summer") ? [t.term] : []))
-  const terms = termsBetween(profile.entryTerm, profile.expectedGraduation, summers)
-  const now = termOrder(termForDate(today))
+  const terms = termsBetween(profile.entryTerm, profile.expectedGraduation)
+  const now = termOrder(audit.currentTerm)
   if (now == null) return []
 
   return terms.map((term) => {
     const order = termOrder(term)!
     // From the API (#49): passed credits per term; a term with no courses passed nothing.
     if (order < now) return { term, state: "done", credits: credits.has(term) ? credits.get(term)!.passed : 0, plan: null }
-    if (order === now) return { term, state: "now", credits: audit.credits.inProgress, plan: null }
+    if (order === now) return { term, state: "now", credits: audit.credits.uf.now, plan: null }
     return { term, state: "planned", credits: null, plan: planned.get(term) ?? null }
   })
 }
 
-export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBar[]; selected?: string | null; onSelect?: (term: string) => void }) {
+export function TermTimeline({ bars, active = null, onActivate }: { bars: TermBar[]; active?: string | null; onActivate?: (term: string | null) => void }) {
   /* Escape closes the open details until the pointer or focus moves to a term again (WCAG 1.4.13). */
   const [dismissed, setDismissed] = React.useState(false)
   React.useEffect(() => {
@@ -203,7 +219,7 @@ export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBa
   const first = bars[0].term
   const last = bars[bars.length - 1].term
 
-  /* Bars share the width, so every term fits without sideways scrolling. Each one shows its details on hover, focus or tap. */
+  /* Bars share the width, so every term fits without sideways scrolling. Hover, focus or tap one to see its classes. */
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <ol aria-label={`Your terms, ${first} to ${last}`} className="flex min-w-0 items-end gap-1 sm:gap-2">
@@ -213,11 +229,14 @@ export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBa
           const side = i < bars.length / 2 ? "left-0" : "right-0"
           const pct = height == null || (b.state === "planned" && !b.plan) ? null : Math.max(4, (height / scale) * 100)
           const shown = b.state === "planned" ? (b.plan?.credits ?? null) : unknown ? null : b.credits
-          const on = selected === b.term
+          const on = active === b.term
           return (
             <li
               key={b.term}
-              onPointerEnter={() => setDismissed(false)}
+              onPointerEnter={(e) => {
+                setDismissed(false)
+                if (e.pointerType === "mouse") onActivate?.(b.term)
+              }}
               onFocus={() => setDismissed(false)}
               className="group relative flex min-w-0 flex-1 flex-col items-stretch gap-2.5"
             >
@@ -245,7 +264,7 @@ export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBa
                         b.state === "now" && BAR.now,
                         b.state === "planned" && (b.plan ? BAR.planned : cn("h-full", BAR.empty)),
                         unknown && cn("flex h-full items-center justify-center text-sm font-semibold text-foreground", BAR.unknown),
-                        selected && !on && "opacity-45"
+                        active && !on && "opacity-45"
                       )}
                       style={pct == null ? undefined : { height: `${pct}%` }}
                     >
@@ -254,8 +273,18 @@ export function TermTimeline({ bars, selected = null, onSelect }: { bars: TermBa
                   </div>
                 )
                 const box = "flex h-36 flex-col justify-end rounded-md pt-5 outline-none focus-visible:ring-3 focus-visible:ring-ring sm:h-40"
-                return onSelect ? (
-                  <button type="button" aria-label={termDescription(b)} aria-pressed={on} onClick={() => onSelect(b.term)} className={cn(box, "cursor-pointer")}>
+                return onActivate ? (
+                  <button
+                    type="button"
+                    aria-label={termDescription(b)}
+                    aria-pressed={on}
+                    onFocus={(e) => {
+                      if (e.target.matches(":focus-visible")) onActivate(b.term)
+                    }}
+                    // A mouse has already opened it by hovering; a tap or a key toggles.
+                    onClick={(e) => onActivate((e.nativeEvent as PointerEvent).pointerType !== "mouse" && on ? null : b.term)}
+                    className={cn(box, "cursor-pointer")}
+                  >
                     {fill}
                   </button>
                 ) : (
@@ -332,7 +361,7 @@ function TermKey({ bars }: { bars: TermBar[] }) {
 
 function termDetail(b: TermBar) {
   if (b.state === "done") return b.credits == null ? "Credits unknown: a grade is missing." : `${b.credits} credits passed`
-  if (b.state === "now") return `This term: ${b.credits} credits in progress`
+  if (b.state === "now") return `${b.credits} credits in progress`
   if (!b.plan) return "Not planned yet"
   const courses = b.plan.courses.slice(0, 4).join(", ")
   return `${b.plan.credits} credits planned${courses ? `: ${courses}${b.plan.courses.length > 4 ? ", …" : ""}` : ""}`

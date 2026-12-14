@@ -12,7 +12,7 @@ export async function GET() {
   const student = await studentRecord(user.userId)
   if ("response" in student) return student.response
   try {
-    return ok(toDegreeAudit(getEngine().audit(student.record), student.record, student.leftOut, new Date()))
+    return ok(toDegreeAudit(getEngine().audit(student.record), student.record, student.leftOut, new Date(), student.early))
   } catch {
     return fail("SERVER", "We couldn't run your degree audit.")
   }

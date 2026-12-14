@@ -60,7 +60,7 @@ export function TermClasses({ bar, plan, onClose }: { bar: TermBar; plan: PlanRe
             {bar.term}
           </h3>
           <p className="text-sm text-muted-foreground tabular-nums">
-            {rows.length > 0 ? `${credits} credits · ${rows.length} ${rows.length === 1 ? "class" : "classes"}` : bar.state === "done" ? "Done" : bar.state === "now" ? "This term" : "Planned"}
+            {rows.length > 0 ? `${credits} credits · ${rows.length} ${rows.length === 1 ? "class" : "classes"}` : bar.state === "done" ? "Done" : bar.state === "now" ? "In progress" : "Planned"}
           </p>
         </div>
         <Button variant="ghost" size="icon" className="size-10 rounded-full text-muted-foreground" aria-label={`Close ${bar.term}`} onClick={onClose}>

@@ -247,7 +247,8 @@ export const auditFixture: DegreeAudit = {
   program: { id: "ugeng-cps_bscs", name: "Computer Science", catalogYear: "2026-2027" },
   recordVersion: 1,
   generatedAt: "2026-11-17T14:00:00Z",
-  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3 },
+  credits: { earned: 34, inProgress: 13, required: 120, remaining: 76, counted: 31, countedInProgress: 13, notCounted: 3, uf: { taken: 22, now: 13 } },
+  currentTerm: "Fall 2026",
   // Matches courseworkFixture: Fall 2025 and Spring 2026 passed; this term's courses aren't in the mock's list.
   terms: [
     { term: "Fall 2025", passed: 11, inProgress: 0 },

@@ -8,6 +8,8 @@ import type { AppliedCourse, MilestoneResult } from "@/lib/engines/schemas/resul
 import type { StudentAudit, StudentTracking } from "@/lib/engines/schemas/student"
 import type { LeftOut } from "@/lib/server/academic-record"
 import { getEngine } from "@/lib/server/engine"
+import { termName, ufTimeline } from "@/lib/server/history"
+import { ufCredits } from "@/lib/plan"
 import type {
   AuditStatus,
   CountedCourse,
@@ -27,6 +29,8 @@ import type {
  * whatever the engine couldn't decide goes into `unknowns` with its reason.
  */
 
+export { termName }
+
 const STATUS: Record<string, AuditStatus> = {
   satisfied: "met",
   in_progress: "in_progress",
@@ -40,10 +44,6 @@ const GPA_KIND: Record<string, GpaKind | undefined> = {
 
 /** How many remaining options to list before "and N more". */
 const OPTIONS_SHOWN = 6
-
-export function termName(t: Term) {
-  return `${t.season.charAt(0).toUpperCase()}${t.season.slice(1)} ${t.year}`
-}
 
 function source(s: EngineSource): SourceReference {
   return { label: s.label, url: s.url ?? "", fetchedAt: s.fetchedAt ?? "" }
@@ -119,7 +119,7 @@ export function genEdProgress(record: AcademicRecord, leftOut: LeftOut[]): GenEd
   return { areas: [...areas.values()], writingWords, floridaAA: record.facts?.hasFloridaAA ?? false }
 }
 
-export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date): DegreeAudit {
+export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftOut: LeftOut[], now: Date, early?: Record<string, string>): DegreeAudit {
   const program = audit.programs[0]
   const unknowns: DegreeAudit["unknowns"] = audit.unknowns
     .filter((u) => u.programId === program.programId)
@@ -148,6 +148,7 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       }
     })
 
+  const uf = ufCredits(ufTimeline(record, getEngine().catalog, early).history, 0)
   const required = program.totals.required.credits
   const remaining = program.totals.remaining.credits
   if (required === null) unknowns.push({ requirementId: null, message: "The total credits this program needs couldn't be worked out from the catalog." })
@@ -169,7 +170,9 @@ export function toDegreeAudit(audit: StudentAudit, record: AcademicRecord, leftO
       // The engine counts each course once in totals; the floor guards a
       // record whose applied credits exceed its earned ones (ungraded rows).
       notCounted: Math.max(0, audit.credits.earned - program.totals.completed.credits),
+      uf: { taken: uf.taken, now: uf.now },
     },
+    currentTerm: termName(record.currentTerm),
     terms: termCredits(record),
     percentComplete: required === null ? null : required > 0 ? Math.min(100, Math.round((program.totals.completed.credits / required) * 100)) : 0,
     gpa: program.gpa.flatMap((g) => {

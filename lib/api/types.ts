@@ -976,9 +976,13 @@ export type DegreeAudit = {
     countedInProgress: number
     /** Earned credits no requirement here uses (extra transfer, exam or elective credit, free electives). 0 when none. */
     notCounted: number
+    /** UF credits as the plan counts them: finished (taken) and this term (now). No AP, transfer or later terms. */
+    uf: { taken: number; now: number }
   }
+  /** UF's official current term. */
+  currentTerm: string
   /**
-   * Credits per term from the record, oldest first, for the dashboard's term bars.
+   * UF credits per term from the record, oldest first, for the dashboard's term bars.
    * passed is null when a finished UF course there has no grade yet.
    */
   terms: { term: string; passed: number | null; inProgress: number }[]
