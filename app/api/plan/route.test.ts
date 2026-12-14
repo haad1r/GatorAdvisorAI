@@ -215,6 +215,38 @@ describe("plan routes", () => {
     expect(await built()).toBe(true)
   })
 
+  it("never serves a grade or a class detail from before an edit", async () => {
+    const read = async () => {
+      const res = await plan.GET(new Request("http://test/api/plan"))
+      const data = (await res.json()) as PlanResponse
+      return { built: /(^|, )build;/.test(res.headers.get("Server-Timing")!), courses: data.plan!.terms[0].courses }
+    }
+    const base = student()
+    database.respond = base
+    await send(plan.PUT, { version: 0, ...request, creditCap: 12 }, "PUT")
+    const [first] = (await read()).courses
+
+    const term = (await read()).courses
+    expect(term.every((c) => !c.details)).toBe(true)
+    database.respond = (q) =>
+      q.table === "terms"
+        ? { data: [{ term: "2271", name: "Spring 2027" }] }
+        : q.table === "class_details"
+          ? { data: [{ term: "2271", course_code: first.courseCode, class_number: null, meetings: [], instructor: "Ada Lovelace" }] }
+          : base(q)
+    const edited = await read()
+    expect(edited.built).toBe(false)
+    expect(edited.courses[0].details).toMatchObject({ instructor: "Ada Lovelace" })
+    database.respond = base
+    expect((await read()).courses.every((c) => !c.details)).toBe(true)
+
+    database.respond = (q) =>
+      q.table === "coursework"
+        ? { data: [{ id: "a1", course_code: "MAC2311", grade: "A", credits: 4, term: "Fall 2025", source: "uf", institution: null, status: "completed", original_label: null }] }
+        : base(q)
+    expect((await read()).built).toBe(true)
+  })
+
   it("saves a first plan with its courses and settings, only for the signed-in student", async () => {
     const res = await send(plan.PUT, { version: 0, ...request, summer: true, prefer: ["ENC2210"], avoid: ["CIS4930"], userId: "user_b" }, "PUT")
     expect(res.status).toBe(200)

@@ -17,6 +17,9 @@ export function clearCache(cache: GetCache) {
   cache.generation++
 }
 
+/* POSTs that only work something out and change nothing, so what's cached still holds. */
+const PREVIEWS = new Set(["/api/plan/move", "/api/plan/estimate", "/api/what-if"])
+
 type Options = {
   ttlMs?: number
   now?: () => number
@@ -33,6 +36,7 @@ type Options = {
  */
 export function cachedGets(transport: Transport, cache: GetCache = newCache(), { ttlMs = 5 * 60_000, now = Date.now, scope = () => "", seed }: Options = {}): Transport {
   return async (request) => {
+    if (request.method === "POST" && PREVIEWS.has(request.path)) return transport(request)
     if (request.method !== "GET") {
       clearCache(cache)
       const result = await transport(request)
